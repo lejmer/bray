@@ -11,21 +11,6 @@ using internal bray.runtime.bootstrap.activation;
 using internal bray.runtime.bootstrap.activation.run;
 using internal bray.runtime.bootstrap.host.product;
 
-// Native scheduling consumes a metadata view. These fields grant neither a
-// dispatch claim nor another source result owner.
-@layout(c)
-internal struct Snapshot
-{
-    root: usize;
-    callback: usize;
-    phase: u32;
-    resumable: u8;
-    retiring: u8;
-    retired: u8;
-    dispatching: u8;
-    execution: bray.runtime.bootstrap.activation.requirements.Execution;
-}
-
 internal func execution_value(pos owner: &Control) -> bray.runtime.bootstrap.activation.requirements.Execution
 {
     return
@@ -38,41 +23,23 @@ internal func execution_value(pos owner: &Control) -> bray.runtime.bootstrap.act
     };
 }
 
-internal func snapshot_value(pos owner: &Control) -> Snapshot
-{
-    let phase: u32 = match owner.phase
+// Returns what the task needs in order to run next.
+trusted internal func next_execution(pos owner: &Reference) -> bray.runtime.bootstrap.activation.requirements.Execution
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+    when(trusted owned_reference(owner = owner))
     {
-        case Phase.Admitted { yield 0; }
-        case Phase.Active { yield 1; }
-        case Phase.Executing { yield 2; }
-        case Phase.Terminal(_) { yield 3; }
-        case Phase.Resolved { yield 4; }
-    };
-
-    return
-    {
-        root = owner.root,
-        callback = owner.callback,
-        phase = phase,
-        resumable = flag(owner.resumable),
-        retiring = flag(owner.retirement matches Retirement.Requested | Retirement.Complete),
-        retired = flag(owner.retirement matches Retirement.Complete),
-        dispatching = flag(owner.dispatching),
-        execution = execution_value(owner)
-    };
-}
-
-internal func flag(pos value: bool) -> u8
-    executes(pure, total)
-{
-    return if value
-    {
-        yield 1;
+        ensures(trusted owned_reference(owner = owner))
     }
-    else
+    when(trusted resolution_owner(owner = owner))
     {
-        yield 0;
-    };
+        ensures(trusted resolution_owner(owner = owner))
+    }
+{
+    let mut guard = trusted lock_cell(owner);
+    let control = guard.get();
+
+    return execution_value(&control.*);
 }
 
 // A dispatch keeps its own cell reference until all producer and notification
@@ -93,35 +60,57 @@ internal struct Dispatch
     services: &Services;
     root: usize;
     active: bool;
+    // The task has an outcome, so its frame has nothing left to run.
+    finished: bool;
+    // The source took the outcome and asked for the retirement of the frame.
+    retires: bool;
+    // The dispatch started with a worker failure, which only it can clear.
+    failed: bool;
 }
 
 // Producer callbacks contain abnormal outcomes in Progress. This claim stays
 // inside dispatch and is released once after every returned scheduling outcome.
 // Explicit release avoids admitting a fallible local destructor during cleanup.
-trusted internal func release_dispatch(pos owner: Dispatch, pos failure: &bray.runtime.bootstrap.worker.Failure)
-    requires(trusted dispatch_acquired(owner = &owner.acquisition))
+// A task without an outcome suspends here with what it needs next. The result
+// tells whether the task has a worker failure, which another thread can have
+// recorded in the meantime.
+trusted internal func release_dispatch(
+    pos owner: Dispatch,
+    pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
+    pos failure: &bray.runtime.bootstrap.worker.Failure
+) -> bool
+    requires(owner.active, trusted dispatch_acquired(owner = &owner.acquisition))
     uses(intrinsic)
 {
-    if owner.active
+    let reference = trusted dispatch_reference(&owner);
+    let mut guard = trusted lock_cell(reference);
+
+    let control = guard.get();
+
+    if owner.failed
     {
-        let reference = trusted dispatch_reference(&owner);
-        let mut guard = trusted lock_cell(reference);
-
-        let control = guard.get();
-
         control.failure =
         {
             stage = failure.stage,
             category = failure.category,
             native_code = failure.native_code
         };
-
-        if end_dispatch(control)
-        {
-            // The enclosing native reference remains owned through return.
-            trusted core.target.abort();
-        }
     }
+
+    if !owner.finished && control.phase matches Phase.Executing
+    {
+        suspend(control, execution.*);
+    }
+
+    let failed = control.failure.stage != 0;
+
+    if end_dispatch(control)
+    {
+        // The enclosing native reference remains owned through return.
+        trusted core.target.abort();
+    }
+
+    return failed;
 }
 
 trusted internal func dispatch_reference(pos owner: &Dispatch) -> &Reference
@@ -162,7 +151,7 @@ trusted internal func acquire_dispatch(
 
     let available = trusted withdraw_wait(reference, preserve_unready_event);
 
-    let root =
+    let (root, finished, retires) =
     {
         let mut guard = trusted lock_cell(reference);
         let control = guard.get();
@@ -175,11 +164,20 @@ trusted internal func acquire_dispatch(
                 reference = reference,
                 services = services,
                 root = 0,
-                active = false
+                active = false,
+                finished = false,
+                retires = false,
+                failed = worker_failed
             };
         }
 
-        yield control.root;
+        let resolved = control.phase matches Phase.Resolved;
+
+        yield (
+            control.root,
+            resolved || control.phase matches Phase.Terminal(_),
+            resolved && control.retirement matches Retirement.Requested
+        );
     };
 
     if root == 0
@@ -193,7 +191,10 @@ trusted internal func acquire_dispatch(
         reference = reference,
         services = services,
         root = root,
-        active = true
+        active = true,
+        finished = finished,
+        retires = retires,
+        failed = worker_failed
     };
 }
 

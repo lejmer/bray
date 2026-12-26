@@ -94,7 +94,7 @@ trusted func a_task_keeps_the_cause_of_its_first_wake()
             &owner,
             task,
             bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT,
-            40
+            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER
         ) == 1
     );
 
@@ -103,7 +103,7 @@ trusted func a_task_keeps_the_cause_of_its_first_wake()
             &owner,
             task,
             bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_CANCELLATION,
-            50
+            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER
         ) == 0
     );
 
@@ -112,7 +112,6 @@ trusted func a_task_keeps_the_cause_of_its_first_wake()
         case ?ready
         {
             assert(ready.cause == bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
-            assert(ready.queued_at == 40);
             assert(ready.wakes == 1);
         }
         case none { panic("the task isn't ready"); }
@@ -134,7 +133,8 @@ trusted func cancellation_during_a_run_queues_the_suspended_task()
             task,
             MIGRATABLE,
             bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_CANCELLATION,
-            0
+            false,
+            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER
         ) == 0
     );
 
@@ -241,6 +241,43 @@ trusted func a_task_bound_to_a_thread_waits_for_that_thread()
         case ?ready { assert(ready.registration == task); }
         case none { panic("the thread of the task must receive it"); }
     }
+}
+
+@test
+func a_task_wakes_only_the_threads_that_can_take_it()
+{
+    let bound: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Lane =
+    {
+        placement = 2,
+        thread = THREAD
+    };
+
+    let own: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Follower =
+    {
+        thread = THREAD,
+        lanes = LANES
+    };
+
+    let other: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Follower =
+    {
+        thread = OTHER_THREAD,
+        lanes = LANES
+    };
+
+    assert(
+        bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.ready_audience(bound, own) matches
+            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Audience.Nobody
+    );
+
+    assert(
+        bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.ready_audience(bound, other) matches
+            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Audience.Everyone
+    );
+
+    assert(
+        bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.ready_audience(MIGRATABLE, own) matches
+            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Audience.Workers
+    );
 }
 
 @test
@@ -444,7 +481,7 @@ trusted func wake(
         owner,
         registration,
         bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT,
-        0
+        bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER
     );
 }
 
@@ -481,6 +518,7 @@ trusted func suspend(
         registration,
         MIGRATABLE,
         0,
-        0
+        false,
+        bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER
     );
 }

@@ -60,7 +60,6 @@ trusted internal func retire_dispatch(pos owner: &Dispatch) -> u32
     _ = trusted bray.runtime.bootstrap.consume_record_values(unused, 0);
 
     trusted finish_retirement(owner);
-    trusted notify_waiters(owner, 1);
 
     return 3;
 }

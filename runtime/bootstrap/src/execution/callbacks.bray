@@ -85,7 +85,10 @@ trusted internal func enter_producer(
         std.memory.address_of<bray.runtime.bootstrap.activation.callback.Invocation>(owner)
     );
 
-    let previous = core.atomic.exchange<usize, 0>(&value.invocation, address);
+    let previous = core.atomic.load<usize, 0>(&value.invocation);
+
+    core.atomic.store<usize, 0>(&value.invocation, address);
+
     let task = trusted current_task(&selected);
 
     if task matches ?_

@@ -157,7 +157,7 @@ trusted internal func unlink(pos state: &mut State, pos index: usize)
     }
 }
 
-trusted internal func enqueue(pos state: &mut State, pos index: usize, pos cause: u32, pos now: u64)
+trusted internal func enqueue(pos state: &mut State, pos index: usize, pos cause: u32)
 {
     let (lane, cached) =
     {
@@ -177,7 +177,6 @@ trusted internal func enqueue(pos state: &mut State, pos index: usize, pos cause
     row.order = order;
     row.phase = 1;
     row.cause = cause;
-    row.queued_at = now;
     row.queue = owner;
     row.previous = tail;
     row.next = 0;
@@ -198,14 +197,14 @@ trusted internal func wake_registration(
     pos owner: &Reference,
     pos registration: u64,
     pos cause: u32,
-    pos now: u64
+    pos follower: Follower
 ) -> u32
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
     let value = trusted domain(owner);
 
-    let notifications: u32 =
+    let audience: Audience =
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
@@ -240,12 +239,12 @@ trusted internal func wake_registration(
             return 0;
         }
 
-        enqueue(state, index, cause, now);
+        enqueue(state, index, cause);
 
-        yield prepare_signal(value, &state.*);
+        yield ready_audience(entry(state, index).lane, follower);
     };
 
-    notify(value, notifications);
+    announce(value, audience);
 
     return 1;
 }
@@ -256,7 +255,7 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
 {
     let value = trusted domain(owner);
 
-    let notifications: u32 =
+    let audience: Audience =
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
@@ -284,16 +283,23 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
         row.previous = 0;
         row.pending = 0;
 
-        if slot
-        {
-            state.running -= 1;
-        }
-
         state.free = index;
         state.available += 1;
 
-        yield prepare_signal(value, &state.*);
+        let freed = slot && release_running(state, value.limit);
+
+        yield everyone_if(freed || state.selective);
     };
 
-    notify(value, notifications);
+    announce(value, audience);
+}
+
+// Gives a slot back. A thread can wait for it only if every slot was in use.
+trusted internal func release_running(pos state: &mut State, pos limit: usize) -> bool
+{
+    let full = state.running == limit;
+
+    state.running -= 1;
+
+    return full;
 }

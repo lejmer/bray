@@ -10,7 +10,7 @@ trusted internal func release_slot(pos owner: &Reference, pos registration: u64)
 {
     let value = trusted domain(owner);
 
-    let notifications: u32 =
+    let audience: Audience =
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
@@ -34,12 +34,11 @@ trusted internal func release_slot(pos owner: &Reference, pos registration: u64)
         }
 
         row.slot = false;
-        state.running -= 1;
 
-        yield prepare_signal(value, &state.*);
+        yield everyone_if(release_running(state, value.limit));
     };
 
-    notify(value, notifications);
+    announce(value, audience);
 
     return 1;
 }

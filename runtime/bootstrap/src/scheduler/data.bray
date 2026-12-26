@@ -50,7 +50,6 @@ internal struct Observation
     phase: u32;
     cause: u32;
     wakes: u64;
-    queued_at: u64;
 }
 
 internal struct Entry
@@ -78,10 +77,11 @@ internal struct Entry
     mut cause: u32;
     mut pending: u32;
     mut wakes: u64;
-    mut queued_at: u64;
     // The value of `readied` when the row became ready.
     mut order: u64;
     mut slot: bool;
+    // A thread waits for the end of this task.
+    mut watched: bool;
     mut driver: Lane?;
 }
 
@@ -100,10 +100,31 @@ internal struct State
     mut running: usize;
     mut readied: u64;
     mut walks: u64;
-    mut waiters: [usize; 2];
     // A wait has taken only the tasks that it depends on. A new dependency can then make a queued task eligible.
     mut selective: bool;
 }
+
+// The number of changes that the threads of one kind can act on, and whether one of them sleeps until the next change.
+internal struct Idle
+{
+    changes: core.atomic.Atomic<u32>;
+    sleeping: core.atomic.Atomic<u32>;
+}
+
+// The thread that makes a task ready, and the lanes that it serves as soon as its current task pauses. It has no lanes
+// when it runs no task or doesn't look for the next one by itself.
+@copy
+internal struct Follower
+{
+    thread: u64;
+    lanes: u32;
+}
+
+internal const NO_FOLLOWER: Follower =
+{
+    thread = 0,
+    lanes = 0
+};
 
 internal struct Domain
 {
@@ -113,7 +134,9 @@ internal struct Domain
     main: core.atomic.Atomic<u64>;
     limit: usize;
     state: std.sync.SpinLock<State>;
-    signals: [core.atomic.Atomic<u32>; 2];
+    // The threads that take movable tasks, and the other ones.
+    workers: Idle;
+    others: Idle;
 }
 
 trusted internal predicate reference_retained(owner: &Acquisition);
@@ -152,9 +175,9 @@ internal func empty_entry(pos next: usize) -> Entry
         cause = 0,
         pending = 0,
         wakes = 0,
-        queued_at = 0,
         order = 0,
         slot = false,
+        watched = false,
         driver = none
     };
 }
