@@ -11,7 +11,6 @@ using internal std.os.unix;
 using internal std.platform;
 using internal std.thread;
 using internal bray.runtime.bootstrap.host;
-using internal bray.runtime.bootstrap.execution;
 
 // One more than the key of the slot that marks a thread whose exit callback is registered, or zero before the first
 // use. A thread can't unregister its callback, so the slot outlives every attachment and every host.
@@ -102,18 +101,11 @@ trusted internal func observed_thread_exit(pos value: DataPointer<u8>)
     // A later callback of the thread can attach it again.
     _ = mark_exit_callback(core.atomic.load<u64, 1>(&EXIT_KEY) - 1, 0);
 
-    // The C function `exit` runs this callback too. A run that called it is still active and never returns, so its
-    // attachment stays as it is until the process ends.
-    if !internal bray.runtime.bootstrap.execution.thread_driver_idle()
-    {
-        return;
-    }
-
     let identity = internal bray.runtime.bootstrap.host.current_native_thread_identity();
 
     if identity != 0
     {
-        trusted finish_native_attachment(trusted core.target.from_exposed_address<u8>(address = identity as usize));
+        trusted finish_inactive_attachment(trusted core.target.from_exposed_address<u8>(address = identity as usize));
     }
 }
 
