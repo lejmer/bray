@@ -186,6 +186,51 @@ BRAY_EXPORT double bray_foreign_wrapped_double(double value)
     return value + 1;
 }
 
+// Repeats the structures until they no longer fit in registers.
+BRAY_EXPORT int32_t bray_foreign_variadic_values(int32_t count, ...)
+{
+    int32_t correct = 1;
+    va_list arguments;
+
+    va_start(arguments, count);
+
+    correct &= va_arg(arguments, double) == 1.5;
+    correct &= va_arg(arguments, int) == -3;
+    correct &= va_arg(arguments, int) == 65535;
+
+    for (int32_t index = 0; index < count; index += 1)
+    {
+        BraySmallRecord small = va_arg(arguments, BraySmallRecord);
+        BrayFloatPair floats = va_arg(arguments, BrayFloatPair);
+        BrayMixedRecord mixed = va_arg(arguments, BrayMixedRecord);
+        BrayLargeRecord large = va_arg(arguments, BrayLargeRecord);
+
+        correct &= small.narrow == -5 && small.unsigned_narrow == 7 && small.signed_value == index;
+        correct &= floats.first == 1.25f && floats.second == 2.5f;
+        correct &= mixed.integer == index && mixed.real == 6.5;
+        correct &= large.first == 1 && large.second == 2 && large.third == 3;
+    }
+
+    va_end(arguments);
+
+    return correct;
+}
+
+BRAY_EXPORT unsigned __int128 bray_foreign_wide(int32_t before, unsigned __int128 value, int32_t after)
+{
+    return value + (unsigned)(before + after);
+}
+
+// Returns all bits of the argument that C may rely on.
+BRAY_EXPORT int32_t bray_foreign_wrapped_flag(_Bool value)
+{
+    uint8_t bits;
+
+    memcpy(&bits, &value, sizeof(bits));
+
+    return bits;
+}
+
 BRAY_EXPORT int32_t bray_foreign_widened(int8_t narrow, uint16_t unsigned_narrow)
 {
     return (int32_t)narrow + (int32_t)unsigned_narrow;

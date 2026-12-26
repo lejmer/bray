@@ -509,6 +509,10 @@ trusted func audit_native_data()
     assert(trusted native_read_counter(FOREIGN_COUNTER) == 40);
     assert(trusted native_read_exported_value() == 41);
     assert(trusted native_sum_variadic(3, signed_byte, unsigned_short, true) == 23);
+
+    let sum: @abi(c) trusted func(pos count: i32, ...) -> i32 uses(foreign_call) = native_sum_variadic;
+
+    assert(trusted sum(3, signed_byte, unsigned_short, true) == 23);
 }
 
 trusted func main() -> i32

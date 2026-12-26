@@ -77,7 +77,7 @@ pub(in crate::compilation::product::realization) fn callable_type_signature(
             .map(|parameter| CodegenParameterMapping::direct(parameter.ty(), None, [])),
         result,
         callable.abi(),
-        false,
+        callable.is_variadic(),
     );
 
     Ok(invocation_signature(signature, invocation, callable.execution()))

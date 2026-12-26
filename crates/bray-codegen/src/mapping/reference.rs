@@ -6,7 +6,7 @@ use bray_runtime_abi::NativeReportFormat;
 use bray_source::{SourceVersion, TextSpan};
 use bray_symbols::{CallableExecution, ConstantValueId, TypeId};
 
-use crate::{CodegenInstanceKey, CodegenSymbolKey};
+use crate::{CodegenCallableSignature, CodegenInstanceKey, CodegenSymbolKey};
 
 /// Maps one semantic callable reference in MIR to its concrete generated definition.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -179,6 +179,7 @@ pub struct CodegenOperationMapping {
     outgoing_requirements: Option<Arc<[CodegenCleanupRequirement]>>,
     cleanup_report_format: Option<Arc<[u8]>>,
     source: Option<(TextSpan, SourceVersion)>,
+    call_signature: Option<CodegenCallableSignature>,
 }
 
 /// Extra realization inputs required by one MIR terminator.
@@ -229,6 +230,7 @@ impl CodegenOperationMapping {
             outgoing_requirements: None,
             cleanup_report_format: None,
             source: None,
+            call_signature: None,
         }
     }
 
@@ -251,6 +253,18 @@ impl CodegenOperationMapping {
         self.source = source;
 
         self
+    }
+
+    /// Retains how a call passes its arguments when it gives a variadic function more than the fixed ones.
+    pub fn with_call_signature(mut self, signature: Option<CodegenCallableSignature>) -> Self {
+        self.call_signature = signature;
+
+        self
+    }
+
+    /// Returns how the call passes all arguments when it gives a variadic function more than the fixed ones.
+    pub const fn call_signature(&self) -> Option<&CodegenCallableSignature> {
+        self.call_signature.as_ref()
     }
 
     /// Returns the source text that the operation reports at run time and the version of its source.

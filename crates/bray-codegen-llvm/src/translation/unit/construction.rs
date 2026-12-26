@@ -339,8 +339,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         match conversion.target() {
             ConversionTarget::CallableContract => Ok(value),
-            ConversionTarget::Identity | ConversionTarget::BuiltInScalar | ConversionTarget::CVariadicPromotion => {
+            ConversionTarget::Identity | ConversionTarget::BuiltInScalar => {
                 self.convert(value, conversion.source_type(), conversion.target_type())
+            }
+            ConversionTarget::CVariadicPromotion => {
+                let mut value = value;
+                let mut source = conversion.source_type();
+
+                // A transparent wrapper receives the promotion of the scalar that it contains.
+                while let Some(CodegenTypeKind::Aggregate(fields)) = self.type_mapping(source).map(|ty| ty.kind()) {
+                    value = self.layout_field_value(value, fields, 0)?;
+                    source = fields[0].ty();
+                }
+
+                self.convert(value, source, conversion.target_type())
             }
             ConversionTarget::NullablePresent => self.construct_nullable_present(conversion.target_type(), value),
             ConversionTarget::Trait { .. } | ConversionTarget::TraitConstraint { .. } => {

@@ -1,7 +1,7 @@
 use bray_bound_tree::{CheckedExpressionTypes, SelectedCall};
 
 use crate::unit::assert_unit_inputs;
-use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
+use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 use super::super::{
     CallableCandidate, CallableCandidateState, CallableSelectionRequest, CandidateSelection,
@@ -95,7 +95,7 @@ where
                 &mut |_| {},
                 &mut |_| {},
                 &mut |_| {},
-            ) {
+            )? {
                 CandidateApplicability::Applicable { .. } => {
                     inaccessible.push(failure_candidate(candidate));
                 }
@@ -157,12 +157,12 @@ pub(crate) fn viable_candidate_indices<C>(
     types: &CheckedExpressionTypes,
     input: &CallableSelectionRequest,
     candidates: &[CallableCandidate],
-) -> Option<Vec<usize>>
+) -> CheckerQueryResult<Option<Vec<usize>>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
     if request.is_cancelled() {
-        return None;
+        return Ok(None);
     }
 
     assert_unit_inputs(request, [("expression types", (types.unit(), types.kind()))]);
@@ -183,7 +183,7 @@ where
 
     for (index, candidate) in candidates.iter().enumerate() {
         if request.is_cancelled() {
-            return None;
+            return Ok(None);
         }
 
         if !matches!(
@@ -193,7 +193,7 @@ where
             continue;
         }
 
-        match check_candidate_applicability(request, candidate_input, candidate, &mut |_| {}, &mut |_| {}, &mut |_| {})
+        match check_candidate_applicability(request, candidate_input, candidate, &mut |_| {}, &mut |_| {}, &mut |_| {})?
         {
             CandidateApplicability::Applicable { .. } | CandidateApplicability::Recovered => {
                 viable.push(index);
@@ -202,7 +202,7 @@ where
         }
     }
 
-    Some(viable)
+    Ok(Some(viable))
 }
 
 fn callable_selection_mode<C>(

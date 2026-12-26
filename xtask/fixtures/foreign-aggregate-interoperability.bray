@@ -95,6 +95,21 @@ extern trusted func native_wrapped_scalars(
 extern trusted func native_wrapped_double(pos value: std.ffi.c.Double) -> std.ffi.c.Double
     uses(foreign_call);
 
+@symbol(name = "bray_foreign_variadic_values")
+@abi(c)
+extern trusted func native_variadic_values(pos count: i32, ...) -> i32
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_wide")
+@abi(c)
+extern trusted func native_wide(pos before: i32, pos value: u128, pos after: i32) -> u128
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_wrapped_flag")
+@abi(c)
+extern trusted func native_wrapped_flag(pos value: std.ffi.c.Boolean) -> i32
+    uses(foreign_call);
+
 @symbol(name = "bray_foreign_widened")
 @abi(c)
 extern trusted func native_widened(pos narrow: i8, pos unsigned_narrow: u16) -> i32
@@ -331,13 +346,111 @@ trusted func audit_scalar_abi()
 
     assert((trusted native_wrapped_double(std.ffi.c.double_exact(2.5))).value() == 3.5);
 
+    // Each flag is one bit of a value whose other bits C must not see.
+    let even: i32 = trusted native_widened(-3, 65535);
+
+    let odd: i32 = trusted native_widened(-2, 65535);
+
+    assert(trusted native_wrapped_flag(std.ffi.c.boolean_exact(even & 1 == 1)) == 0);
+    assert(trusted native_wrapped_flag(std.ffi.c.boolean_exact(odd & 1 == 1)) == 1);
+
     assert(trusted native_widened(-3, 65535) == 65532);
+
+    assert(
+        trusted native_wide(1, 340282366920938463463374607431768211000, 2) == 340282366920938463463374607431768211003
+    );
+}
+
+trusted func audit_variadic_abi(
+    pos values: @abi(c) trusted func(pos count: i32, ...) -> i32
+        uses(foreign_call)
+)
+    uses(foreign_call)
+{
+    let real: std.ffi.c.Float = std.ffi.c.float_exact(1.5);
+    let narrow: std.ffi.c.SignedChar = std.ffi.c.signed_char_exact(-3);
+    let unsigned: std.ffi.c.UnsignedShort = std.ffi.c.unsigned_short_exact(65535);
+
+    let floats: NativeFloatPair =
+    {
+        first = 1.25,
+        second = 2.5
+    };
+
+    let large: NativeLargeRecord =
+    {
+        first = 1,
+        second = 2,
+        third = 3
+    };
+
+    let small_first: NativeSmallRecord =
+    {
+        narrow = -5,
+        unsigned_narrow = 7,
+        signed_value = 0
+    };
+
+    let small_second: NativeSmallRecord =
+    {
+        narrow = -5,
+        unsigned_narrow = 7,
+        signed_value = 1
+    };
+
+    let small_third: NativeSmallRecord =
+    {
+        narrow = -5,
+        unsigned_narrow = 7,
+        signed_value = 2
+    };
+
+    let mixed_first: NativeMixedRecord =
+    {
+        integer = 0,
+        real = 6.5
+    };
+
+    let mixed_second: NativeMixedRecord =
+    {
+        integer = 1,
+        real = 6.5
+    };
+
+    let mixed_third: NativeMixedRecord =
+    {
+        integer = 2,
+        real = 6.5
+    };
+
+    let direct: i32 = trusted native_variadic_values(
+        3,
+        real,
+        narrow,
+        unsigned,
+        small_first,
+        floats,
+        mixed_first,
+        large,
+        small_second,
+        floats,
+        mixed_second,
+        large,
+        small_third,
+        floats,
+        mixed_third,
+        large
+    );
+
+    assert(direct == 1);
+    assert(trusted values(1, real, narrow, unsigned, small_first, floats, mixed_first, large) == 1);
 }
 
 trusted func audit_aggregate_abi()
     uses(foreign_call)
 {
     audit_scalar_abi();
+    audit_variadic_abi(native_variadic_values);
 
     let bytes: NativeByteTriple = trusted native_byte_triple(
         {
