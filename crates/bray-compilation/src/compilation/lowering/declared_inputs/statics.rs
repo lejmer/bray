@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use bray_binder::SymbolQueryProvider;
 use bray_checker::flow::{DeclaredInputs, InputPart, OutsideResult, StaticPart};
 use bray_ir::{
-    MirAsyncOperation, MirFrameInitializer, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjection,
-    MirProjectionKind, MirSourceAnchor, MirStorageId, MirStorageKind, MirUnit,
+    MirAsyncOperation, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
+    MirSourceAnchor, MirStorageId, MirStorageKind, MirUnit,
 };
 use bray_symbols::{
     AccessPath, AccessPathRoot, CallFacts, GenericSubstitutionId, StaticDeclaredTypeQuery, StaticInstanceKey,
@@ -157,11 +157,7 @@ impl Compilation {
         let ty = mir.value(result).expect("an operation's result belongs to its body").ty();
 
         let inputs = match operation.kind() {
-            MirOperationKind::Call(call)
-            | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::Callable(call),
-                ..
-            }) => call
+            MirOperationKind::Call(call) | MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => call
                 .arguments()
                 .iter()
                 .map(|argument| (call.input_position(argument), argument.value()))

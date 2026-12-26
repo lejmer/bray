@@ -122,14 +122,12 @@ define_executable_template_fields! {
     FrameCompletionState => "frame_completion_state";
     FrameSynchronousDisposal => "frame_synchronous_disposal";
     FrameCompletionCleanup => "frame_completion_cleanup";
-    FrameInitializer => "frame_initializer";
     FrameComposition => "frame_composition";
     FrameReference => "frame_reference";
     AsyncOperation => "async_operation";
     TaskTerminalState => "task_terminal_state";
     ExecutionLane => "execution_lane";
     ExecutionLaneCount => "execution_lane_count";
-    RequestCancellation => "request_cancellation";
     AwaitedCompletion => "awaited_completion";
     Terminator => "terminator";
     SwitchCaseCount => "switch_case_count";

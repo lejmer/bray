@@ -212,6 +212,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 bray_ir::MirSuspensionKind::Awaited => bray_runtime_abi::NativeFrameProgressKind::SUSPENDED,
                 bray_ir::MirSuspensionKind::Yield => bray_runtime_abi::NativeFrameProgressKind::YIELDED,
                 bray_ir::MirSuspensionKind::TaskEvent => bray_runtime_abi::NativeFrameProgressKind::TASK_EVENT,
+                bray_ir::MirSuspensionKind::Task => bray_runtime_abi::NativeFrameProgressKind::TASK,
             };
 
             let payload = match payload.map(|payload| self.operand(payload)).transpose()? {

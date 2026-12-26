@@ -178,9 +178,8 @@ trusted internal func dispatch_task(
 
     match turn.end
     {
-        case Finished { trusted bray.runtime.bootstrap.task.notify_waiters(reference, services, 0); }
-        case Retired { trusted bray.runtime.bootstrap.task.notify_waiters(reference, services, 1); }
-        case Suspended | Yielded | Waiting(_) | Idle {}
+        case Finished { trusted bray.runtime.bootstrap.task.notify_waiters(reference, services); }
+        case Suspended | Yielded | Waiting(_) | Retired | Idle {}
     }
 
     return (turn, failed);

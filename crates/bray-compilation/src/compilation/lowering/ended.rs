@@ -4,8 +4,8 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundUnitKey, BoundUnitRoot, LifecycleCallable};
 use bray_checker::flow::{BodyFacts, FinalizerPromise, UnfinishedEnd};
 use bray_ir::{
-    MirAsyncOperation, MirCallTarget, MirFieldReference, MirFrameInitializer, MirOperationKind, MirProjection,
-    MirProjectionKind, MirUnit, MirValueId,
+    MirAsyncOperation, MirCallTarget, MirFieldReference, MirOperationKind, MirProjection, MirProjectionKind, MirUnit,
+    MirValueId,
 };
 use bray_symbols::{
     CallableExecution, DeclaredStorageShape, ExecutionProperty, SemanticValueStore, SymbolOrdinal,
@@ -278,11 +278,7 @@ impl Compilation {
         let mut waitless = Vec::new();
 
         for operation in mir.operations() {
-            let MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::Callable(call),
-                ..
-            }) = operation.kind()
-            else {
+            let MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) = operation.kind() else {
                 continue;
             };
 

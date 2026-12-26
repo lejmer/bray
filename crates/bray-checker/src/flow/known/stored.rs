@@ -16,7 +16,9 @@ impl MemoryOrigins<'_, '_> {
     pub(super) fn loads_memory(&self, operation: &MirOperation) -> bool {
         match operation.kind() {
             MirOperationKind::Memory(memory) => loads_memory(memory.kind()),
-            MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion { .. }) => true,
+            MirOperationKind::Async(
+                MirAsyncOperation::CommitAwaitedCompletion { .. } | MirAsyncOperation::ResolveTask { .. },
+            ) => true,
             kind => matches!(kind, MirOperationKind::Call(_)) || ContractCall::of(operation).is_some(),
         }
     }

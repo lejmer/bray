@@ -60,8 +60,7 @@ fn operation_text(operation: &InspectionMirOperation) -> String {
         | "publish_terminal_state"
         | "execute_cleanup_broadcast"
         | "execute_lifecycle_resolution"
-        | "report_cleanup_incident"
-        | "destroy_terminal_task" => async_operation(operation),
+        | "report_cleanup_incident" => async_operation(operation),
         "materialize_static"
         | "select_test_entry"
         | "execute_root"
@@ -343,24 +342,14 @@ fn cleanup_operation(operation: &InspectionMirOperation) -> String {
 fn async_operation(operation: &InspectionMirOperation) -> String {
     match operation.operation_kind {
         "create_frame" => {
-            if attribute_text(operation, "initializer").as_deref() == Some("task_observation") {
-                let task = operand_for(operation, "task");
-                let completion = type_for(operation, "completion").unwrap_or("<completion>");
-                let result = type_for(operation, "result").unwrap_or("<result>");
+            let target = operation
+                .symbols
+                .iter()
+                .find(|symbol| symbol.role == "callee")
+                .map(|symbol| format!("@{}", symbol.symbol.display_name()))
+                .unwrap_or_else(|| String::from("<frame>"));
 
-                let cancellation = attribute_text(operation, "request_cancellation").unwrap_or_else(|| "false".into());
-
-                format!("async observe_task {task} -> {result} completion {completion} cancel={cancellation}")
-            } else {
-                let target = operation
-                    .symbols
-                    .iter()
-                    .find(|symbol| symbol.role == "callee")
-                    .map(|symbol| format!("@{}", symbol.symbol.display_name()))
-                    .unwrap_or_else(|| String::from("<frame>"));
-
-                format!("async create_frame {target}")
-            }
+            format!("async create_frame {target}")
         }
         "move_inactive_frame" => {
             format!(
@@ -400,7 +389,6 @@ fn async_operation(operation: &InspectionMirOperation) -> String {
         "report_cleanup_incident" => {
             format!("async report_cleanup_incident {}", operand_for(operation, "incident"))
         }
-        "destroy_terminal_task" => format!("async destroy_terminal_task {}", operand_for(operation, "task")),
         _ => generic_operation(operation),
     }
 }
@@ -565,20 +553,6 @@ mod tests {
         assert_eq!(
             operation_text(&operation),
             "memory.atomic_compare_exchange(%3, success_order = release, failure_order = relaxed)"
-        );
-    }
-
-    #[test]
-    fn task_observation_frames_show_the_observed_task() {
-        let operation = operation(
-            "create_frame",
-            vec![attribute("initializer", "task_observation")],
-            vec![value("task", 4)],
-        );
-
-        assert_eq!(
-            operation_text(&operation),
-            "async observe_task %4 -> <result> completion <completion> cancel=false"
         );
     }
 

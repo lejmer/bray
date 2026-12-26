@@ -36,8 +36,6 @@ pub enum RuntimeAbiType {
     InactiveFrame,
     /// Frame progress kind, state and payload.
     FrameProgress,
-    /// Frame affinity and required execution lanes.
-    FrameState,
 }
 
 /// Native field order shared by panic report type realization and source binding checks.

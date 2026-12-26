@@ -21,6 +21,18 @@ async func yield_now()
     return unit;
 }
 
+// Runs for a call of `Task<T>.join` that its caller doesn't wait for in place.
+internal async func join<T>(pos task: Task<T>) -> RunResult<T>
+{
+    return await task.join();
+}
+
+// Runs for a call of `Task<T>.cancel` that its caller doesn't wait for in place.
+internal async func cancel<T>(pos task: Task<T>) -> RunResult<T>
+{
+    return await task.cancel();
+}
+
 internal struct TaskEvent
 {
     value: usize;

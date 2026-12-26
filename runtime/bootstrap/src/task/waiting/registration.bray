@@ -17,7 +17,6 @@ using internal bray.runtime.bootstrap.host.product;
 internal struct WaitRegistration
 {
     resources: WaitResources;
-    retirement: u8;
     mut previous: WaitLink;
     mut next: WaitLink;
 }
@@ -94,7 +93,7 @@ trusted internal func registration_target(pos owner: &WaitRegistration) -> &Refe
 
 // The resident acquisition excludes notification commitment. The borrowed
 // native input keeps this observed cell live until checking returns.
-trusted internal func check_wait(pos observed: &Reference, pos retirement: u8) -> (u32, bool)
+trusted internal func check_wait(pos observed: &Reference) -> (u32, bool)
     requires(trusted retained(owner = observed))
 {
     let mut guard = trusted lock_cell(observed);
@@ -105,36 +104,19 @@ trusted internal func check_wait(pos observed: &Reference, pos retirement: u8) -
         return (7, false);
     }
 
-    if retirement == 0
+    return if child.phase matches Phase.Terminal(_) | Phase.Resolved
     {
-        return if child.phase matches Phase.Terminal(_) | Phase.Resolved
-        {
-            yield (0, false);
-        }
-        else
-        {
-            yield (6, true);
-        };
+        yield (0, false);
     }
-
-    if !(child.phase matches Phase.Resolved)
+    else
     {
-        return (6, false);
-    }
-
-    if child.retirement matches Retirement.Complete
-    {
-        return (0, false);
-    }
-
-    child.retirement = Retirement.Requested;
-
-    return (6, true);
+        yield (6, true);
+    };
 }
 
 // Both native inputs retain their actual cells through the resident lease.
 // Admission duplicates those owners, without another directory lookup.
-trusted internal func admit_wait(pos child: &Reference, pos parent: &Reference, pos retirement: u8) -> WaitRegistration
+trusted internal func admit_wait(pos child: &Reference, pos parent: &Reference) -> WaitRegistration
     requires(trusted retained(owner = child), trusted retained(owner = parent))
     ensures(trusted registration_owned(owner = &result.resources))
 {
@@ -148,7 +130,6 @@ trusted internal func admit_wait(pos child: &Reference, pos parent: &Reference, 
             target = WaitTarget.Task(observed),
             waiter = waiter
         },
-        retirement = retirement,
         previous = no_wait_link(),
         next = no_wait_link()
     };
@@ -173,7 +154,6 @@ trusted internal func publish_wait(
     let waiter = trusted registration_waiter(&registration);
     let child = trusted registration_target(&registration);
     let parent = trusted wait_link(waiter);
-    let retirement = registration.retirement;
 
     {
         let mut access = trusted task_slot_access(waiter, lease);
@@ -181,7 +161,7 @@ trusted internal func publish_wait(
 
         if let ?existing = slot.registration
         {
-            let status: u32 = if same_task_wait(&existing, child, retirement)
+            let status: u32 = if same_task_wait(&existing, child)
             {
                 yield 6;
             }
@@ -201,19 +181,12 @@ trusted internal func publish_wait(
         let mut access = trusted task_slot_access(child, lease);
         let slot = trusted link_slot(lease, &mut access);
 
-        yield if retirement == 0
-        {
-            yield slot.terminal_waiters;
-        }
-        else
-        {
-            yield slot.retirement_waiters;
-        };
+        yield slot.terminal_waiters;
     };
 
     if !head.empty()
     {
-        let mut access = trusted task_head_access(child, lease, retirement);
+        let mut access = trusted task_head_access(child, lease);
         let slot = trusted link_slot(lease, &mut access);
 
         if let ?mut prior = slot.registration
@@ -230,14 +203,7 @@ trusted internal func publish_wait(
         let mut access = trusted task_slot_access(child, lease);
         let slot = trusted link_slot(lease, &mut access);
 
-        if retirement == 0
-        {
-            slot.terminal_waiters = parent;
-        }
-        else
-        {
-            slot.retirement_waiters = parent;
-        }
+        slot.terminal_waiters = parent;
     }
 
     registration.next = head;
@@ -246,14 +212,13 @@ trusted internal func publish_wait(
     return (6, none);
 }
 
-trusted internal func same_task_wait(pos owner: &WaitRegistration, pos child: &Reference, pos retirement: u8) -> bool
+trusted internal func same_task_wait(pos owner: &WaitRegistration, pos child: &Reference) -> bool
 {
     return match owner.resources.target
     {
         case WaitTarget.Task(reference)
         {
-            yield reference.runtime == child.runtime && reference.handle == child.handle && owner.retirement ==
-                retirement;
+            yield reference.runtime == child.runtime && reference.handle == child.handle;
         }
         case WaitTarget.Event(_) { yield false; }
     };

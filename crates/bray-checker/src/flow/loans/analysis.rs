@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
-    ConversionTarget, MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirFrameComposition, MirFrameInitializer,
-    MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
-    MirProjection, MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit, MirValue,
+    ConversionTarget, MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirFrameComposition, MirMemoryOperation,
+    MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection,
+    MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit, MirValue,
 };
 use bray_symbols::{ExecutionProperty, SemanticValueStore, TypeData};
 
@@ -682,10 +682,9 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
                 self.borrow(state, place, self.loans.created_by(result)).into()
             }
             kind @ MirOperationKind::Call(call) => self.call(state, id, kind, call, false).into(),
-            kind @ MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::Callable(call),
-                ..
-            }) => self.call(state, id, kind, call, true).into(),
+            kind @ MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => {
+                self.call(state, id, kind, call, true).into()
+            }
             kind @ MirOperationKind::Memory(memory) => self.memory(state, id, kind, memory).into(),
             operation => self.combined(state, operation),
         };

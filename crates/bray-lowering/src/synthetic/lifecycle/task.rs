@@ -9,6 +9,7 @@ use bray_runtime_interface::RuntimeAbiRole;
 use super::super::{SyntheticLowerer, SyntheticLoweringContext, SyntheticLoweringError};
 
 impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
+    /// Ends a task and then its result.
     pub(super) fn push_task_resolution(
         &self,
         builder: &mut MirUnitBuilder,
@@ -43,7 +44,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 block,
                 source.clone(),
                 MirOperationKind::Async(MirAsyncOperation::ResolveTask {
-                    task,
+                    task: MirOperand::Move(task),
                     variants,
                     runtime: MirRuntimeReference::new(RuntimeAbiRole::TaskResolution, runtime_abi),
                 }),

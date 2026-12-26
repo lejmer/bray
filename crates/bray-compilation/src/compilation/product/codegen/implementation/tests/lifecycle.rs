@@ -720,10 +720,7 @@ fn scoped_exit_errors_with_inactive_captures_plan_native_cleanup() {
                         for operation in instance.mir().operations() {
                             let call = match operation.kind() {
                                 MirOperationKind::Call(call)
-                                | MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-                                    initializer: bray_ir::MirFrameInitializer::Callable(call),
-                                    ..
-                                }) => call,
+                                | MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { call, .. }) => call,
                                 _ => continue,
                             };
 

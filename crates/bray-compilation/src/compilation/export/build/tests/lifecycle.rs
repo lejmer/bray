@@ -1314,7 +1314,7 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
 
     assert!(imported.operations().iter().any(|operation| matches!(operation.kind(),
     MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-        initializer: bray_ir::MirFrameInitializer::Callable(call), ..
+        call, ..
     }) if matches!(call.arguments(), [bray_ir::MirCallArgument::Explicit {
         ordinal: 0, value: bray_ir::MirOperand::Move(_), ..
     }]))));
@@ -2213,10 +2213,11 @@ fn imported_async_admission_retains_the_checked_trait_selection() {
         .operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-                initializer: bray_ir::MirFrameInitializer::Callable(call),
-                ..
-            }) if call.trait_dispatch().is_some() => call.callable_selection(),
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { call, .. })
+                if call.trait_dispatch().is_some() =>
+            {
+                call.callable_selection()
+            }
             _ => None,
         })
         .collect::<Vec<_>>();

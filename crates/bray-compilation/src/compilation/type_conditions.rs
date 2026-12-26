@@ -40,8 +40,8 @@ impl Compilation {
     }
 
     /// Returns the values that an async body keeps across an `await` although they can't move to another thread, and the
-    /// statics of the current thread that it still borrows there, each at the first `await` that keeps it. A body with a parameter that can never move to another thread has none,
-    /// because its declaration already shows that it stays on one.
+    /// statics of the current thread that it still borrows there, each at the first `await` that keeps it. A task changes
+    /// its thread only when its inputs can move, so a value that can move whenever they can isn't one.
     pub(in crate::compilation) fn untransferable_kept_values(
         &self,
         key: &bray_bound_tree::BoundUnitKey,
@@ -80,30 +80,64 @@ impl Compilation {
             }
         }
 
-        if !untransferable.is_empty() && self.has_input_that_never_moves(key, cancellation)? {
-            untransferable.clear();
+        if untransferable.is_empty() {
+            return Ok(untransferable);
         }
 
-        Ok(untransferable)
+        let Some(needed) = self.types_needed_by_inputs(key, cancellation)? else {
+            return Ok(Vec::new());
+        };
+
+        let premises = needed
+            .into_iter()
+            .map(|ty| (TypeCondition::Transferable, ty))
+            .chain(premises)
+            .collect::<Vec<_>>();
+
+        let mut kept = Vec::new();
+
+        for value in untransferable {
+            let data = unit.storage(value.storage).expect("a kept value belongs to its body");
+
+            if matches!(data.kind(), bray_ir::MirStorageKind::Static(_))
+                || !self.type_condition_holds(TypeCondition::Transferable, data.ty(), &premises, cancellation)?
+            {
+                kept.push(value);
+            }
+        }
+
+        Ok(kept)
     }
 
-    /// Returns whether the type of a body's parameter isn't transferable for any type argument.
-    fn has_input_that_never_moves(
+    /// Returns the types that must be transferable for all inputs of a body to be, or `None` when an input isn't
+    /// transferable for any type argument.
+    fn types_needed_by_inputs(
         &self,
         key: &bray_bound_tree::BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<bool, FactQueryError> {
+    ) -> Result<Option<Vec<TypeId>>, FactQueryError> {
+        let inputs = self.input_types(key, cancellation)?;
         let mut search = ConditionSearch::new(self, &[], cancellation);
 
         search.open_types_satisfy = true;
 
-        for ty in self.input_types(key, cancellation)? {
-            if !search.holds(TypeCondition::Transferable, ty)? {
-                return Ok(true);
-            }
+        if !search.all_hold(TypeCondition::Transferable, &inputs)? {
+            return Ok(None);
         }
 
-        Ok(false)
+        let mut walk = TypeWalk::new(self.semantic_value_store()?, inputs);
+        let mut needed = Vec::new();
+
+        while let Some(ty) = walk.next_type() {
+            // A type that satisfies the condition in several ways doesn't need the parts of any one of them.
+            if let [parts] = search.needed_types(TypeCondition::Transferable, ty)?.as_slice() {
+                walk.add_parts(parts.iter().copied());
+            }
+
+            needed.push(ty);
+        }
+
+        Ok(Some(needed))
     }
 
     /// Returns whether a value of `ty` can end on a successful exit, given what the enclosing declarations state: its end

@@ -39,7 +39,7 @@ struct Owned
     counts: &Counts;
     fail: bool = false;
 
-    async finalize()
+    async finalize() -> Result<unit, string>
     {
         await std.task.yield_now();
 
@@ -47,8 +47,10 @@ struct Owned
 
         if self.fail
         {
-            panic("owned finalizer");
+            return Error("owned finalizer");
         }
+
+        return Ok(unit);
     }
 
     destruct()
@@ -109,7 +111,10 @@ async func endless_owner(pos owned: Owned) -> i32
 {
     count(&owned.counts.started);
 
-    return await endless();
+    while true
+    {
+        await std.task.yield_now();
+    }
 }
 
 @test
@@ -322,15 +327,14 @@ async func cancelling_before_the_start_ends_values_whose_finalizers_fail()
 
     let race: Task<RunResult<i32>> = std.concurrent.first<i32, 2>(failing_owners(&counts)).start();
 
-    // A failure can replace the cancellation when the computations didn't start.
-    _ = await race.cancel();
+    std.testing.assert_cancelled<RunResult<i32>>(await race.cancel());
 
     assert(counted(&counts.finalized) == 2);
     assert(counted(&counts.destroyed) == 2);
 
     let run: Task<[RunResult<i32>; 2]> = std.concurrent.all<i32, 2>(failing_owners(&counts)).start();
 
-    _ = await run.cancel();
+    std.testing.assert_cancelled<[RunResult<i32>; 2]>(await run.cancel());
 
     assert(counted(&counts.finalized) == 4);
     assert(counted(&counts.destroyed) == 4);

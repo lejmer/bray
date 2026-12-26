@@ -8,8 +8,8 @@ use bray_checker::flow::{ConstantCallee, ValueEnding, condition_callees};
 use bray_checker::semantic_unit_context;
 use bray_codegen::{child_constants, demanded_constants};
 use bray_ir::{
-    MirAnonymousCallableReference, MirAsyncOperation, MirCallableSelection, MirEndAction, MirFrameInitializer,
-    MirHelperReference, MirOperation, MirOperationKind, MirStorage, MirStorageKind, MirUnit, MirValue, MirValueEnd,
+    MirAnonymousCallableReference, MirAsyncOperation, MirCallableSelection, MirEndAction, MirHelperReference,
+    MirOperation, MirOperationKind, MirStorage, MirStorageKind, MirUnit, MirValue, MirValueEnd,
 };
 use bray_lowering::TypeFormPart;
 use bray_symbols::{
@@ -152,10 +152,9 @@ impl Compilation {
     ) -> Result<(), FactQueryError> {
         let (call, inputs) = match operation.kind() {
             MirOperationKind::Call(call) => (call.callable_selection(), Inputs::Operands),
-            MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::Callable(call),
-                ..
-            }) => (call.callable_selection(), Inputs::Anything),
+            MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => {
+                (call.callable_selection(), Inputs::Anything)
+            }
             _ => (None, Inputs::Anything),
         };
 

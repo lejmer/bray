@@ -8,8 +8,7 @@ use bray_bound_tree::{BoundUnitKey, LifecycleCallable};
 use bray_checker::flow::{EndChanges, TypeRequirements, ValueEnding, changed_types};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirAsyncOperation, MirCleanupPlan, MirCleanupScalars, MirEndAction, MirFrameInitializer, MirOperand,
-    MirOperationKind, MirUnit,
+    MirAsyncOperation, MirCleanupPlan, MirCleanupScalars, MirEndAction, MirOperand, MirOperationKind, MirUnit,
 };
 use bray_lowering::{EndCall, EndCalls, EndedPart, TypeEndCalls};
 use bray_symbols::{BorrowKind, CallablePhaseBehaviors, TypeAssociatedLifecycleSlot, TypeData, TypeId};
@@ -64,10 +63,7 @@ impl Compilation {
         let checked = cleanup.result().value();
 
         let captured = mir.operations().iter().flat_map(|operation| match operation.kind() {
-            MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::Callable(call),
-                ..
-            }) => call.arguments(),
+            MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => call.arguments(),
             _ => &[],
         });
 

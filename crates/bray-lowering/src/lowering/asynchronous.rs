@@ -1,9 +1,9 @@
 use bray_bound_tree::{AsyncTaskOperationKind, BoundAwaitExpression, BoundCallResult, BoundExpressionId};
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirBlockKind, MirCall, MirCallArgument, MirEdge, MirFrameInitializer,
-    MirFrameReference, MirFrameState, MirFrameStateId, MirOperand, MirOperationKind, MirRuntimeReference,
-    MirSourceAnchor, MirTerminatorKind,
+    MirAsyncOperation, MirBlockId, MirBlockKind, MirCall, MirCallArgument, MirEdge, MirFrameReference, MirFrameState,
+    MirFrameStateId, MirOperand, MirOperationKind, MirRuntimeReference, MirSourceAnchor, MirSuspensionKind,
+    MirTerminatorKind,
 };
 use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeAbiRole};
 
@@ -18,6 +18,12 @@ impl Lowerer<'_> {
         expression: BoundAwaitExpression,
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
+        if let Some(kind @ (AsyncTaskOperationKind::Join | AsyncTaskOperationKind::Cancel)) =
+            self.input.task_operation(expression.operand())
+        {
+            return self.lower_task_wait(id, expression, kind, current);
+        }
+
         let lowered = self.lower_expression(expression.operand(), current)?;
 
         let Some(current) = lowered.block else {
@@ -59,6 +65,110 @@ impl Lowerer<'_> {
         let (resume, value) = self.continue_committed_frame(block, &source, Some(value))?;
 
         Ok(LoweredExpression::continuing(resume, value, source))
+    }
+
+    /// Waits for a task on the frame of the body itself. The call that names the task never runs, so the task stays in
+    /// the input slot of that call until it has ended, and a cancellation ends it with the other inputs.
+    fn lower_task_wait(
+        &mut self,
+        id: BoundExpressionId,
+        expression: BoundAwaitExpression,
+        kind: AsyncTaskOperationKind,
+        current: MirBlockId,
+    ) -> Result<LoweredExpression, LoweringError> {
+        let retained = self.input_temporaries.len();
+        let source = self.source(expression.origin());
+        let lowered = self.lower_task_operand(expression.operand(), current, &source)?;
+
+        let Some(current) = lowered.block else {
+            self.input_temporaries.truncate(retained);
+
+            return Ok(lowered);
+        };
+
+        let Some(MirOperand::Move(task)) = lowered.value else {
+            panic!("a task operation takes its task from an input slot: {:?}", lowered.value);
+        };
+
+        if kind == AsyncTaskOperationKind::Cancel {
+            self.builder.push_operation(
+                current,
+                Self::retained_source(&source),
+                MirOperationKind::Async(MirAsyncOperation::RequestTaskCancellation {
+                    task: Self::retained_place(&task),
+                    runtime: self.runtime_reference(RuntimeAbiRole::TaskCancellationRequest),
+                }),
+                None,
+            )?;
+        }
+
+        let payload = MirOperand::Copy(Self::retained_place(&task));
+        let resume = self.suspend_current_frame(MirSuspensionKind::Task, Some(payload), current, &source)?;
+        let variants = self.run_result_representation();
+
+        let value = self.push_value_operation(
+            id,
+            resume,
+            Self::retained_source(&source),
+            MirOperationKind::Async(MirAsyncOperation::ResolveTask {
+                task: MirOperand::Move(task),
+                variants: bray_ir::MirRunResultVariants::new(
+                    variants.completed_variant,
+                    variants.panicked_variant,
+                    variants.cancelled_variant,
+                ),
+                runtime: self.runtime_reference(RuntimeAbiRole::TaskResolution),
+            }),
+        )?;
+
+        self.input_temporaries.truncate(retained);
+
+        self.materialize_temporary(id, LoweredExpression::continuing(resume, Some(value), source))
+    }
+
+    /// Suspends the current frame and returns the block in which it continues. A cancellation that arrives meanwhile
+    /// leaves every active scope.
+    pub(in crate::lowering) fn suspend_current_frame(
+        &mut self,
+        kind: MirSuspensionKind,
+        payload: Option<MirOperand>,
+        current: MirBlockId,
+        source: &MirSourceAnchor,
+    ) -> Result<MirBlockId, LoweringError> {
+        assert!(
+            self.input.unit_kind().protected_frame().is_some(),
+            "lowering contract violation: AwaitOutsideProtectedFrame {source:?}"
+        );
+
+        let resume = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+
+        let retention = self.frame_retention(source)?;
+        let cancellation = self.suspension_cleanup_edge(source, retention.clone())?;
+
+        let dispatch = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+
+        // Suspension and dispatch retain the same immutable cleanup edge.
+        self.branch_frame_cancellation(dispatch, source, MirEdge::new(resume, []), cancellation.clone())?;
+
+        let state = self.next_frame_state()?;
+
+        self.builder.set_terminator(
+            current,
+            Self::retained_source(source),
+            MirTerminatorKind::Suspend {
+                kind,
+                payload,
+                resume_state: state,
+                resume: MirEdge::new(dispatch, []),
+                cancellation,
+                registration: self.runtime_reference(RuntimeAbiRole::SuspensionRegistration),
+                wake: self.runtime_reference(RuntimeAbiRole::Wake),
+            },
+        );
+
+        self.frame_states.push(MirFrameState::new(state, dispatch, retention));
+
+        Ok(resume)
     }
 
     pub(super) fn continue_committed_frame(
@@ -222,49 +332,20 @@ impl Lowerer<'_> {
                     start: self.runtime_reference(RuntimeAbiRole::TaskStart),
                 })
             }
-            Some(kind @ (AsyncTaskOperationKind::Join | AsyncTaskOperationKind::Cancel)) => {
-                let task = call_receiver(&call, expression);
-                let variants = self.run_result_representation();
-
-                let BoundCallResult::LazyFuture(result) = call.result() else {
-                    panic!(
-                        "lowering contract violation: InvalidTaskOperation {value:?}",
-                        value = expression
-                    );
-                };
-
-                MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                    frame: MirFrameReference::Erased,
-                    initializer: MirFrameInitializer::TaskObservation {
-                        task,
-                        result,
-                        variants: bray_ir::MirRunResultVariants::new(
-                            variants.completed_variant,
-                            variants.panicked_variant,
-                            variants.cancelled_variant,
-                        ),
-                        runtime: self.runtime_reference(RuntimeAbiRole::TaskObservationCreation),
-                        request_cancellation: kind == AsyncTaskOperationKind::Cancel,
-                    },
-                })
-            }
-            None => match call.result() {
+            Some(AsyncTaskOperationKind::Join | AsyncTaskOperationKind::Cancel) | None => match call.result() {
                 BoundCallResult::Immediate(_) if call.target().abi() != bray_symbols::CallableAbi::Bray => {
                     return self.lower_foreign_call(expression, block, source, call, result_type);
                 }
                 BoundCallResult::Immediate(_) => MirOperationKind::Call(Box::new(call)),
                 BoundCallResult::LazyFuture(_) => MirOperationKind::Async(MirAsyncOperation::CreateFrame {
                     frame: MirFrameReference::Erased,
-                    initializer: MirFrameInitializer::Callable(Box::new(call)),
+                    call: Box::new(call),
                 }),
             },
         };
 
         let admission = match &operation {
-            MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::Callable(call),
-                ..
-            }) => match call.target() {
+            MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => match call.target() {
                 bray_ir::MirCallTarget::Direct(_) => Some(bray_ir::MirOutgoingOwner::Invocation {
                     selection: call.callable_selection().expect("direct factory retains its checked selection"),
                     result: call.result(),

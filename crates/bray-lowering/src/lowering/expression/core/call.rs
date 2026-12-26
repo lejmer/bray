@@ -28,6 +28,25 @@ impl Lowerer<'_> {
         result
     }
 
+    /// Evaluates the task that a call of a task operation takes and leaves it in the input slot of the call.
+    pub(in crate::lowering) fn lower_task_operand(
+        &mut self,
+        call: BoundExpressionId,
+        current: MirBlockId,
+        source: &MirSourceAnchor,
+    ) -> Result<LoweredExpression, LoweringError> {
+        let Some(SemanticSelection::Call(selection)) = self.input.semantic_selections().expression(call) else {
+            panic!("a task operation retains its checked selection: {call:?}");
+        };
+
+        // Retain the checked call before recursively mutating lowering state.
+        let selection = selection.clone();
+        let receiver = selection.receiver().expect("a task operation takes its task as the receiver");
+
+        self.lower_selected_receiver_input(call, &selection, receiver, current, source)
+            .map(|(lowered, _)| lowered)
+    }
+
     fn lower_call_inputs(
         &mut self,
         id: BoundExpressionId,

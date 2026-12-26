@@ -4,8 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use bray_ir::{
-    MirAsyncOperation, MirCall, MirCallArgument, MirCallTarget, MirFrameInitializer, MirOperand, MirOperationKind,
-    MirUnit, MirValueOrigin,
+    MirAsyncOperation, MirCall, MirCallArgument, MirCallTarget, MirOperand, MirOperationKind, MirUnit, MirValueOrigin,
 };
 use bray_symbols::{
     CallableDefinitionId, CallableInstanceData, CallableSymbolId, ConstantTermId, SelfTypeContext, SemanticValueStore,
@@ -240,11 +239,9 @@ pub(super) fn declared_calls(mir: &MirUnit) -> impl Iterator<Item = (&MirCall, C
 /// Returns the call that an operation makes, now or once the future that it creates runs.
 pub(super) fn called(operation: &MirOperationKind) -> Option<&MirCall> {
     match operation {
-        MirOperationKind::Call(call)
-        | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-            initializer: MirFrameInitializer::Callable(call),
-            ..
-        }) => Some(call),
+        MirOperationKind::Call(call) | MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => {
+            Some(call)
+        }
         _ => None,
     }
 }

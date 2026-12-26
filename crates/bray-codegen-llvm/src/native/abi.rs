@@ -157,10 +157,6 @@ fn register_type<'context>(
     target: &CodegenTarget,
     kind: RuntimeAbiType,
 ) -> Option<BasicTypeEnum<'context>> {
-    if matches!(kind, RuntimeAbiType::FrameState) {
-        return Some(context.i64_type().into());
-    }
-
     if target.machine().architecture() == TargetArchitecture::Aarch64 && aggregate_is_indirect(kind) {
         return Some(context.i64_type().array_type(2).into());
     }
@@ -546,9 +542,6 @@ mod tests {
             let progress = runtime_function_type(&context, &target, RuntimeAbiRole::SuspensionRegistration)
                 .expect("fixture `runtime_function_type` call must succeed");
 
-            let state = runtime_function_type(&context, &target, RuntimeAbiRole::TaskObservationQuery)
-                .expect("fixture `runtime_function_type` call must succeed");
-
             let root = runtime_function_type(&context, &target, RuntimeAbiRole::RootExecution)
                 .expect("fixture `runtime_function_type` call must succeed");
 
@@ -569,8 +562,6 @@ mod tests {
             expected_root_parameters.push(context.ptr_type(inkwell::AddressSpace::default()).into());
 
             assert_eq!(progress.get_return_type(), None, "{native:?}");
-
-            assert_eq!(state.get_return_type(), Some(context.i64_type().into()), "{native:?}");
 
             assert_eq!(root.get_param_types(), expected_root_parameters, "{native:?}");
         }

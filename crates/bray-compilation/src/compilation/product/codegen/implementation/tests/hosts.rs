@@ -1042,74 +1042,7 @@ fn started_task_lanes_reach_the_scheduler_without_binding_the_root() {
 
 #[test]
 #[ignore = "tier:native"]
-fn task_observation_retains_concrete_cleanup_lanes_without_executing_them_at_construction() {
-    let (backend, plan) = runtime_native_plan(
-        r#"
-        module app;
-
-        struct Guard
-            requires(main_thread_execution())
-        {
-            destruct()
-                requires(main_thread_execution())
-            {
-            }
-        }
-
-        async func identity<T>(pos value: T) -> T
-        {
-            return value;
-        }
-
-        async func observe() -> i32
-            requires(main_thread_execution())
-        {
-            let task = identity<Guard>(Guard {}).start();
-            let result = await task.join();
-            return 0;
-        }
-
-        async func main() -> i32
-        {
-            return try await observe().start().join();
-        }
-    "#,
-    );
-
-    let observations = plan
-        .mappings()
-        .iter()
-        .flat_map(bray_codegen::CodegenMappings::operations)
-        .filter(|operation| {
-            operation.helpers().iter().any(|helper| {
-                matches!(
-                    helper.symbol(), Some(bray_codegen::CodegenSymbolKey::Runtime(reference))
-                        if reference.role() == bray_runtime_interface::RuntimeAbiRole::TaskObservationCreation
-                )
-            })
-        })
-        .collect::<Vec<_>>();
-
-    // Only observing the task that owns a Guard result retains its main-thread cleanup lane.
-    let main_thread = observations
-        .iter()
-        .filter(|observation| {
-            observation.helpers().iter().any(|helper| {
-                helper
-                    .execution_requirements()
-                    .is_some_and(|lanes| lanes.contains(&bray_runtime_interface::ExecutionLaneRequirement::MainThread))
-            })
-        })
-        .count();
-
-    assert_eq!((observations.len(), main_thread), (2, 1));
-
-    assert!(!generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr).is_empty());
-}
-
-#[test]
-#[ignore = "tier:native"]
-fn task_observation_resolves_returned_futures_through_cleanup_frames() {
+fn joined_tasks_resolve_returned_futures_through_cleanup_frames() {
     let (backend, plan) = runtime_native_plan(
         r#"
             module app;

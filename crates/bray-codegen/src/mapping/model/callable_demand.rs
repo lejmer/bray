@@ -1,8 +1,6 @@
 use std::collections::BTreeSet;
 
-use bray_ir::{
-    MirAsyncOperation, MirCall, MirCallableReference, MirFrameInitializer, MirOperationKind, MirTerminatorKind,
-};
+use bray_ir::{MirAsyncOperation, MirCall, MirCallableReference, MirOperationKind, MirTerminatorKind};
 use bray_symbols::ImplementationInstanceId;
 
 use crate::{CodegenCallSite, CodegenInstanceKey, CodegenUnit};
@@ -107,11 +105,7 @@ fn operation_callable_instances(
     }
 
     let call = match operation {
-        MirOperationKind::Call(call)
-        | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-            initializer: MirFrameInitializer::Callable(call),
-            ..
-        }) => call,
+        MirOperationKind::Call(call) | MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => call,
         MirOperationKind::AnonymousCallable(_)
         | MirOperationKind::DeclaredCallable(_)
         | MirOperationKind::Store { .. }

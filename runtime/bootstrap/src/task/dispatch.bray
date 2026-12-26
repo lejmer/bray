@@ -220,6 +220,14 @@ trusted internal func advance_dispatch(
             };
         }
 
+        if step.outcome == bray.runtime.bootstrap.activation.run.SUSPEND && step.kind == 7 && !trusted wait_for_claim(
+            owner,
+            step.payload
+        )
+        {
+            continue;
+        }
+
         return
         {
             end = suspension(step),
@@ -232,6 +240,38 @@ trusted internal func advance_dispatch(
         end = End.Yielded,
         execution = trusted next_snapshot(owner)
     };
+}
+
+// Registers the task for the outcome of the one that its frame waits for. False means that the outcome is there.
+// The dispatch still runs, so a delivery in the meantime makes the task ready again when the dispatch ends.
+trusted internal func wait_for_claim(pos owner: &Dispatch, pos claim: usize) -> bool
+    requires(
+        owner.active,
+        trusted dispatch_acquired(owner = &owner.acquisition),
+        trusted bray.runtime.bootstrap.host.product.native_host()
+    )
+    ensures(trusted dispatch_acquired(owner = &owner.acquisition))
+    uses(intrinsic)
+{
+    let source = claim as u64;
+
+    // The suspended frame keeps the awaited task until it runs again.
+    let permit = trusted lambda(pos owner: &Dispatch, pos source: &u64)
+        requires(owner.active, trusted dispatch_acquired(owner = &owner.acquisition))
+        ensures(trusted bray.runtime.bootstrap.execution.wake_input(owner = source))
+        executes(pure, total) {};
+
+    trusted permit(owner, &source);
+
+    let awaited = trusted borrow_wake_claim(&source);
+    let status = trusted wait_references(&awaited, trusted dispatch_reference(owner));
+
+    if status != 0 && status != 6
+    {
+        trusted core.target.abort();
+    }
+
+    return status == 6;
 }
 
 trusted internal func suspension(pos step: bray.runtime.bootstrap.activation.Step) -> End

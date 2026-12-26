@@ -241,7 +241,7 @@ fn visit_async_operation(
         MirAsyncOperation::CommitAwaitedCompletion { completion: Some(storage), .. } => {
             visit(*storage, &[], MirPlaceEffect::Initialize);
         }
-        MirAsyncOperation::RequestTaskCancellation { task, .. } | MirAsyncOperation::ResolveTask { task, .. } => {
+        MirAsyncOperation::RequestTaskCancellation { task, .. } => {
             visit_place(task, MirPlaceEffect::Update, visit);
         }
         MirAsyncOperation::ReportCleanupIncident { incident, .. } => {
@@ -258,7 +258,7 @@ fn visit_async_operation(
         | MirAsyncOperation::BroadcastInactiveFrame { .. }
         | MirAsyncOperation::ResolveInactiveFrame { .. }
         | MirAsyncOperation::RunInactiveFrame { .. }
-        | MirAsyncOperation::DestroyTerminalTask { .. } => {}
+        | MirAsyncOperation::ResolveTask { .. } => {}
     }
 }
 

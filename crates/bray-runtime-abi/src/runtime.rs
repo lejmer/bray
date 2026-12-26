@@ -134,6 +134,8 @@ impl NativeFrameProgressKind {
     pub const YIELDED: Self = Self(5);
     /// The frame awaits the task event identified by its payload.
     pub const TASK_EVENT: Self = Self(6);
+    /// The frame waits for the end of the task identified by its payload.
+    pub const TASK: Self = Self(7);
 
     /// Creates a progress category from its stable ABI code.
     pub const fn from_code(code: u32) -> Self {

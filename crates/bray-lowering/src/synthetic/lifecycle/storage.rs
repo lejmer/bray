@@ -285,21 +285,12 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution) => {
                     let outcome = self.cleanup_outcome(builder, block, source)?;
 
-                    let block =
-                        self.push_task_resolution(builder, block, source, place.clone(), completion, &outcome)?;
-
                     if let Some(retirement) = retirement {
                         self.push_lifecycle_operation(builder, block, source, retirement)?;
                     }
 
-                    self.push_lifecycle_operation(
-                        builder,
-                        block,
-                        source,
-                        MirOperationKind::Async(MirAsyncOperation::DestroyTerminalTask {
-                            task: MirOperand::Move(place.clone()),
-                        }),
-                    )?;
+                    let block =
+                        self.push_task_resolution(builder, block, source, place.clone(), completion, &outcome)?;
 
                     return self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None);
                 }

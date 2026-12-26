@@ -1,17 +1,21 @@
+use bray_checker::CheckerRequestContext;
 use bray_codegen::CodegenTarget;
 use bray_compiler_known::{
-    COMPILER_KNOWN_CATALOG, RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryDeclarationOwner,
+    COMPILER_KNOWN_CATALOG, ImplementationHook, RecognizedStandardLibraryDeclarationKey,
+    RecognizedStandardLibraryDeclarationOwner,
 };
 use bray_ir::MirStandardLibraryHelper;
 use bray_symbols::{
-    CallableDefinitionId, CallableInstanceData, ExactSymbolId, FunctionSymbolId, MemberLookupResult, PackageIdentity,
+    CallableDefinitionId, CallableInstanceData, ExactSymbolId, FunctionSymbolId, GenericOwnerId,
+    GenericSubstitutionData, MemberLookupResult, PackageIdentity,
 };
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::ConcreteCodegenInstance;
+use crate::compilation::binder::{binding_query_error, generic_parameter_ids};
 use crate::compilation::standard_library::source_standard_library_scope_owner;
 use crate::compilation::substitution::empty_substitution;
-use crate::fact::CancellationToken;
+use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     pub(super) fn concrete_standard_library_helper(
@@ -30,24 +34,80 @@ impl Compilation {
         helper: MirStandardLibraryHelper,
         cancellation: &CancellationToken,
     ) -> Result<CallableInstanceData, CodegenPreparationError> {
-        let key = RecognizedStandardLibraryDeclarationKey::try_new(standard_library_helper_key(helper))
-            .expect("every standard library helper has a valid catalog key");
+        let definition = self.standard_library_function(standard_library_helper_key(helper), cancellation)?;
+        let substitution = empty_substitution(self.semantic_value_store()?, definition.symbol())?;
+
+        Ok(CallableInstanceData::new(definition, substitution))
+    }
+
+    /// Returns the function that runs when a body calls `callable`. A body that waits for a task in place needs no call.
+    /// Every other call of a task operation runs the function of the standard library that waits for the task.
+    pub(in crate::compilation::product) fn called_function(
+        &self,
+        callable: CallableInstanceData,
+        cancellation: &CancellationToken,
+    ) -> Result<CallableInstanceData, CodegenPreparationError> {
+        let hook = self
+            .checker_context(cancellation)?
+            .implementation_hook(callable.definition().symbol())
+            .map_err(FactQueryError::from)?;
+
+        let key = match hook.map(|hook| hook.hook()) {
+            Some(ImplementationHook::TaskJoin) => "StandardTaskJoin",
+            Some(ImplementationHook::TaskCancel) => "StandardTaskCancel",
+            _ => return Ok(callable),
+        };
+
+        let values = self.semantic_value_store()?;
+        let definition = self.standard_library_function(key, cancellation)?;
+        let binding_context = self.binding_context(cancellation)?;
+
+        let parameters = match binding_context.imported_symbols().map_err(binding_query_error)? {
+            Some(imported) if imported.imported_semantic_address(definition.symbol()).is_some() => {
+                generic_parameter_ids(imported, definition.symbol())
+            }
+            _ => generic_parameter_ids(self.symbol_graph()?, definition.symbol()),
+        }
+        .map_err(binding_query_error)?;
+
+        let completion = values
+            .generic_substitution_data(callable.substitution())
+            .bindings()
+            .iter()
+            .map(|binding| binding.argument())
+            .collect::<Vec<_>>();
+
+        let owner = GenericOwnerId::try_new(definition.symbol()).expect("a function can have generic parameters");
+
+        let substitution = GenericSubstitutionData::try_new(owner, parameters, completion)
+            .expect("the function takes the completion type of the task");
+
+        let substitution = values
+            .intern_generic_substitution(substitution)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        Ok(CallableInstanceData::new(definition, substitution))
+    }
+
+    fn standard_library_function(
+        &self,
+        key: &'static str,
+        cancellation: &CancellationToken,
+    ) -> Result<CallableDefinitionId, CodegenPreparationError> {
+        let declaration = RecognizedStandardLibraryDeclarationKey::try_new(key)
+            .expect("every required standard library function has a valid catalog key");
 
         let function = if self.package_source_authority().is_standard_library()
             && bray_standard_library::is_public_standard_library_package(self.package_identity())
         {
-            self.source_standard_library_function(&key)?
+            self.source_standard_library_function(&declaration)?
         } else {
-            self.imported_standard_library_function(&key, cancellation)?
+            self.imported_standard_library_function(&declaration, cancellation)?
         };
 
-        let definition = function
+        Ok(function
             .and_then(|function| CallableDefinitionId::try_new(function.into()))
-            .unwrap_or_else(|| panic!("the standard library doesn't declare {helper:?}"));
-
-        let substitution = empty_substitution(self.semantic_value_store()?, definition.symbol())?;
-
-        Ok(CallableInstanceData::new(definition, substitution))
+            .unwrap_or_else(|| panic!("the standard library doesn't declare {key}")))
     }
 
     fn source_standard_library_function(

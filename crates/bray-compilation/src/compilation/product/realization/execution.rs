@@ -39,18 +39,7 @@ impl Compilation {
         let frames = instances
             .iter()
             .copied()
-            .filter(|(instance, _)| {
-                instance.mir().frame_descriptor().is_some()
-                    || instance.mir().operations_with_ids().any(|(_, operation)| {
-                        matches!(
-                            operation.kind(),
-                            MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                                initializer: bray_ir::MirFrameInitializer::TaskObservation { .. },
-                                ..
-                            })
-                        )
-                    })
-            })
+            .filter(|(instance, _)| instance.mir().frame_descriptor().is_some())
             .collect::<Vec<_>>();
 
         if frames.is_empty() {
@@ -59,8 +48,7 @@ impl Compilation {
 
         let mut roots = BTreeMap::new();
 
-        // Resolve each selected lifecycle operation once, including callbacks retained
-        // by observation frames. Construction does not execute those callbacks.
+        // Resolve each selected lifecycle operation once.
         for (instance, owner) in &frames {
             let selected = self.frame_operation_dependencies(instance, owner, target, cancellation)?;
 
@@ -106,10 +94,11 @@ impl Compilation {
                 let call = match operation.kind() {
                     MirOperationKind::Call(call) => call,
                     // The frame that an ordinary body creates has requirements of its own.
-                    MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                        initializer: bray_ir::MirFrameInitializer::Callable(call),
-                        ..
-                    }) if !instance.key().completes_directly() => call,
+                    MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. })
+                        if !instance.key().completes_directly() =>
+                    {
+                        call
+                    }
                     _ => continue,
                 };
 
@@ -142,10 +131,6 @@ impl Compilation {
 
         for (instance, owner) in frames {
             cancellation.check()?;
-
-            if instance.mir().frame_descriptor().is_none() {
-                continue;
-            }
 
             let states = self.frame_entry_requirements(
                 instance.mir(),
@@ -180,10 +165,7 @@ impl Compilation {
         for (id, operation) in instance.mir().operations_with_ids() {
             if matches!(
                 operation.kind(),
-                MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                    initializer: bray_ir::MirFrameInitializer::Callable(_),
-                    ..
-                })
+                MirOperationKind::Async(MirAsyncOperation::CreateFrame { call: _, .. })
             ) {
                 selected.insert(id, Vec::new());
                 continue;

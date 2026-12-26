@@ -7,7 +7,7 @@ use super::construction::{MirAggregate, MirConstruction};
 use super::host::MirHostOperation;
 use super::intrinsic::{MirMemoryOperation, MirOperationContract, MirTextOperation};
 use super::operator::{MirBinaryOperator, MirNumericConversionKind, MirUnaryOperator};
-use super::task::{MirAsyncOperation, MirFrameInitializer};
+use super::task::MirAsyncOperation;
 use crate::{
     MirAnonymousCallableReference, MirCall, MirCallArgument, MirCallableSelection, MirCleanupPhase, MirNullableQuery,
     MirOperand, MirOperationId, MirPlace, MirRuntimeReference, MirSourceAnchor, MirValueId,
@@ -307,10 +307,7 @@ impl MirOperationKind {
     /// comes first: an argument of a call, or an operand of an operation that replaces a call.
     pub fn callable_input(&self, position: u32) -> Option<&MirOperand> {
         match self {
-            Self::Call(call)
-            | Self::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::Callable(call), ..
-            }) => call
+            Self::Call(call) | Self::Async(MirAsyncOperation::CreateFrame { call, .. }) => call
                 .arguments()
                 .iter()
                 .find(|argument| call.input_position(argument) == position)
@@ -327,10 +324,6 @@ impl MirOperationKind {
     pub fn input_preserved_on_rejection(&self) -> Option<&MirOperand> {
         match self {
             Self::Async(MirAsyncOperation::StartTask { value, .. }) => Some(value),
-            Self::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::TaskObservation { task, .. },
-                ..
-            }) => Some(task),
             _ => None,
         }
     }

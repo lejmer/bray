@@ -1,6 +1,5 @@
-use bray_bound_tree::BoundCallResult;
 use bray_runtime_interface::ProtectedAsyncFrameId;
-use bray_symbols::{CallableDefinitionId, TypeId};
+use bray_symbols::CallableDefinitionId;
 
 use crate::{MirCall, MirFrameReference, MirFrameStateId, MirOperand, MirPlace, MirRuntimeReference, MirStorageId};
 
@@ -15,39 +14,6 @@ pub enum MirTaskTerminalState {
     Panicked(MirOperand),
 }
 
-/// Checked work captured by one newly constructed inactive future.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub enum MirFrameInitializer {
-    /// Invoke an async callable when the frame is first driven.
-    Callable(Box<MirCall>),
-    /// Observe a task terminal result, optionally requesting cancellation first.
-    TaskObservation {
-        /// Owned task whose terminal result is observed.
-        task: MirOperand,
-        /// Checked lazy future produced by the task operation.
-        result: bray_bound_tree::BoundFutureConstruction,
-        /// Exact compiler-known variants used to form the observed result.
-        variants: crate::MirRunResultVariants,
-        /// Selected private observation-frame creation ABI role.
-        runtime: MirRuntimeReference,
-        /// Whether driving the frame first requests task cancellation.
-        request_cancellation: bool,
-    },
-}
-
-impl MirFrameInitializer {
-    /// Returns the source-visible future type produced by this initializer.
-    pub const fn future_type(&self) -> Option<TypeId> {
-        match self {
-            Self::Callable(call) => match call.result() {
-                BoundCallResult::LazyFuture(result) => Some(result.future_type()),
-                BoundCallResult::Immediate(_) => None,
-            },
-            Self::TaskObservation { result, .. } => Some(result.future_type()),
-        }
-    }
-}
-
 /// Explicit protected-frame and task operation selected by checked lowering.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum MirAsyncOperation {
@@ -55,8 +21,8 @@ pub enum MirAsyncOperation {
     CreateFrame {
         /// Static or existential frame representation.
         frame: MirFrameReference,
-        /// Deferred work captured by the frame.
-        initializer: MirFrameInitializer,
+        /// The call that the frame makes once it runs.
+        call: Box<MirCall>,
     },
     /// Move an inactive frame before its first resume.
     MoveInactiveFrame {
@@ -124,10 +90,11 @@ pub enum MirAsyncOperation {
         /// Selected private cancellation-observation ABI role.
         runtime: MirRuntimeReference,
     },
-    /// Resolve the task result while retaining its terminal control state.
+    /// Take the result of a task and destroy the task. Outside a wait for that task, the calling thread waits until the
+    /// task has ended.
     ResolveTask {
-        /// Task storage retained until terminal destruction.
-        task: MirPlace,
+        /// Task that this operation consumes.
+        task: MirOperand,
         /// Exact compiler-known variants used to form the terminal result.
         variants: crate::MirRunResultVariants,
         /// Selected private terminal-resolution ABI role.
@@ -173,10 +140,5 @@ pub enum MirAsyncOperation {
         declaration: CallableDefinitionId,
         /// Selected private reporting ABI role.
         runtime: MirRuntimeReference,
-    },
-    /// Destroy terminal task control state exactly once.
-    DestroyTerminalTask {
-        /// Terminal task control state.
-        task: MirOperand,
     },
 }

@@ -120,14 +120,12 @@ define_executable_template_fields! {
     FrameOptionalResult => "Whether a frame has an optional result.";
     FrameSynchronousDisposal => "Frame synchronous-disposal state.";
     FrameCompletionCleanup => "Frame completion-cleanup flag.";
-    FrameInitializer => "Frame initializer category.";
     FrameComposition => "Frame composition category.";
     FrameReference => "Frame reference category.";
     AsyncOperation => "Asynchronous operation category.";
     TaskTerminalState => "Task terminal-state category.";
     ExecutionLane => "Execution lane requirement.";
     ExecutionLaneCount => "Number of execution lanes.";
-    RequestCancellation => "Cancellation request flag.";
     AwaitedCompletion => "Awaited completion storage presence.";
     Terminator => "Terminator category.";
     SwitchCaseCount => "Number of switch cases.";

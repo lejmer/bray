@@ -1024,10 +1024,8 @@ fn assert_frame_admission_retains_capture(source: &str) {
         .operations()
         .iter()
         .find_map(|id| {
-            let MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-                initializer: bray_ir::MirFrameInitializer::Callable(call),
-                ..
-            }) = mir.operation(*id).expect("fixture MIR operation must exist").kind()
+            let MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { call, .. }) =
+                mir.operation(*id).expect("fixture MIR operation must exist").kind()
             else {
                 return None;
             };
@@ -1734,7 +1732,7 @@ fn cancelled_scoped_entry_cleans_the_committed_error_without_running_exit() {
     assert!(!operations.clone().any(|operation| matches!(operation.kind(),
         MirOperationKind::Call(call)
         | MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-            initializer: bray_ir::MirFrameInitializer::Callable(call), ..
+            call, ..
         }) if matches!(call.target(), bray_ir::MirCallTarget::Direct(target)
             if matches!(target.instance().definition().callable_symbol(), bray_symbols::CallableSymbolId::ScopeExit(_)))
     )), "an Error from entry cannot acquire a scope exit invocation");
@@ -2355,10 +2353,7 @@ fn temporary_and_unconsumed_results_reuse_unconditional_completion() {
                     return true;
                 }
 
-                let MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-                    initializer: bray_ir::MirFrameInitializer::Callable(call),
-                    ..
-                }) = operation.kind()
+                let MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { call, .. }) = operation.kind()
                 else {
                     return false;
                 };
