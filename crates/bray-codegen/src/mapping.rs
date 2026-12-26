@@ -9,6 +9,7 @@ mod reference;
 mod static_storage;
 mod symbol;
 mod ty;
+mod unused;
 
 pub use abi::{CodegenAbiPiece, CodegenAbiScalar, CodegenAggregateCoercion};
 pub use constant::{CodegenConstantCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping};
@@ -33,3 +34,4 @@ pub use ty::{
     CodegenIntegerExtension, CodegenParameterMapping, CodegenResultMapping, CodegenTypeBehavior, CodegenTypeKind,
     CodegenTypeMapping, CodegenUnionVariantLayout, CodegenValueAttribute,
 };
+pub use unused::{CodegenBitPattern, CodegenPatternScalar, CodegenUnusedPatterns};

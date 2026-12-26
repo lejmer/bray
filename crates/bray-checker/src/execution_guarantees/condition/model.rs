@@ -336,12 +336,20 @@ impl ExecutionCondition {
         Arc::as_ptr(&self.0).addr()
     }
 
-    /// Hashes of the values and the called functions in this condition. Conditions that have none in common say
-    /// nothing about each other.
+    /// Hashes of the values, the called functions and the constants with parts in this condition. Conditions that have
+    /// none in common say nothing about each other.
     pub(in crate::execution_guarantees) fn values(&self) -> &[u64] {
         self.0.values.get_or_init(|| {
-            let call = self.0.kind.call_hash();
-            let mut values = self.0.kind.root_hash().into_iter().chain(call).collect::<Vec<_>>();
+            let kind = &self.0.kind;
+
+            let mut values = [
+                kind.root_hash(),
+                kind.call_hash(),
+                kind.compound_constant_hash(),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
 
             for child in self.children() {
                 values.extend_from_slice(child.values());

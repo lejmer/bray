@@ -52,6 +52,7 @@ impl Compilation {
         let mut composer = ReportComposer {
             context: &context,
             mappings: &mappings,
+            target,
             messages,
             remaining: SCALAR_LIMIT,
         };
@@ -142,6 +143,7 @@ fn common_directory<'a>(paths: impl Iterator<Item = &'a Path>) -> PathBuf {
 struct ReportComposer<'a> {
     context: &'a CompilationCheckerContext<'a>,
     mappings: &'a BTreeMap<TypeId, CodegenTypeMapping>,
+    target: &'a CodegenTarget,
     messages: RunReportMessageRenderer,
     remaining: usize,
 }
@@ -202,7 +204,21 @@ impl ReportComposer<'_> {
                 absent.text("none");
                 self.value(element.ty(), offset + element.offset_bytes(), &mut value)?;
 
-                format.choice(byte_offset(offset + present.offset_bytes()), 1, vec![(0, absent), (1, value)]);
+                format.choice(byte_offset(offset + present.offset_bytes()), 1, vec![(0, absent)], value);
+            }
+            (DiagnosticType::Nullable(_), CodegenTypeKind::Nullable { element, absent: pattern }) => {
+                let mut absent = NativeReportFormat::new();
+                let mut value = NativeReportFormat::new();
+
+                absent.text("none");
+                self.value(*element, offset, &mut value)?;
+
+                format.choice(
+                    byte_offset(offset + pattern.offset_bytes()),
+                    pattern.size_bytes(self.target),
+                    vec![(pattern.value(), absent)],
+                    value,
+                );
             }
             (DiagnosticType::Tuple(_), CodegenTypeKind::Aggregate(fields)) => {
                 format.text("(");
@@ -233,7 +249,7 @@ impl ReportComposer<'_> {
                     .map(|variant| self.variant(variant, width, offset))
                     .collect::<Result<_, _>>()?;
 
-                format.choice(start, width, alternatives);
+                format.choice(start, width, alternatives, NativeReportFormat::new());
             }
             _ => format.text(&self.messages.unreadable_value(&described)),
         }

@@ -6,7 +6,9 @@ use bray_ir::MirFieldReference;
 use bray_symbols::{CallableAbi, IntegerConstant, TypeId, UnionVariantSymbolId};
 use bray_target::TargetValueLayout;
 
-use crate::{CodegenAggregateCoercion, CodegenInstanceKey, TargetAddressSpaceKind};
+use crate::{
+    CodegenAggregateCoercion, CodegenBitPattern, CodegenInstanceKey, CodegenUnusedPatterns, TargetAddressSpaceKind,
+};
 
 /// One concrete type selected for an open MIR type in a code generation instance.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -419,6 +421,13 @@ pub enum CodegenTypeKind {
     Aggregate(Arc<[CodegenFieldLayout]>),
     /// An incomplete native type that is representable only behind an indirection.
     Opaque,
+    /// A nullable value that has the representation of its element.
+    Nullable {
+        /// The represented type of a present value.
+        element: TypeId,
+        /// The bit pattern of an absent value, which no element has.
+        absent: CodegenBitPattern,
+    },
     /// A fixed-size homogeneous array.
     Array {
         /// Element representation.
@@ -528,6 +537,7 @@ pub struct CodegenTypeMapping {
     layout: Option<TargetValueLayout>,
     kind: CodegenTypeKind,
     behavior: Option<CodegenTypeBehavior>,
+    unused_patterns: Option<CodegenUnusedPatterns>,
 }
 
 impl CodegenTypeMapping {
@@ -539,6 +549,7 @@ impl CodegenTypeMapping {
             layout: Some(layout),
             kind,
             behavior: None,
+            unused_patterns: None,
         }
     }
 
@@ -550,6 +561,7 @@ impl CodegenTypeMapping {
             layout: None,
             kind,
             behavior: None,
+            unused_patterns: None,
         }
     }
 
@@ -562,6 +574,7 @@ impl CodegenTypeMapping {
             // Each semantic mapping owns its descriptor while aggregate members remain shared.
             kind: self.kind.clone(),
             behavior: None,
+            unused_patterns: self.unused_patterns,
         }
     }
 
@@ -575,6 +588,13 @@ impl CodegenTypeMapping {
     /// Returns this mapping with its optional semantic behavior.
     pub const fn with_behavior(mut self, behavior: Option<CodegenTypeBehavior>) -> Self {
         self.behavior = behavior;
+
+        self
+    }
+
+    /// Returns this mapping with the bit patterns that no initialized value of the type has.
+    pub const fn with_unused_patterns(mut self, patterns: Option<CodegenUnusedPatterns>) -> Self {
+        self.unused_patterns = patterns;
 
         self
     }
@@ -602,6 +622,11 @@ impl CodegenTypeMapping {
     /// Returns semantic behavior attached to this representation.
     pub const fn behavior(&self) -> Option<CodegenTypeBehavior> {
         self.behavior
+    }
+
+    /// Returns the bit patterns that no initialized value of the type has.
+    pub const fn unused_patterns(&self) -> Option<CodegenUnusedPatterns> {
+        self.unused_patterns
     }
 }
 

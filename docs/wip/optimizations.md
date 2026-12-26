@@ -24,6 +24,7 @@ We should keep these off the "missing" list:
 - local pure scalar expression elimination
 - bounded direct MIR inlining
 - small union discriminants
+- `none` as an unused bit pattern of a borrow, box, callable, slice, string, `bool`, `char`, union tag or nullable, also inside a struct, tuple or array
 - zero-size argument omission
 - demand-based native selection
 - native library reuse
@@ -38,8 +39,8 @@ LLVM generally cannot change a layout after Bray has committed to its offsets an
 
 | # | Optimization                                                                                                                                                                                   | Level  | Status    |
 |---|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------|-----------|
-| 1 | **Pointer and scalar niche filling.** Represent absence using proven invalid values: null for eligible borrows, spare boolean representations, invalid character values, or unused union tags. | `None` | Missing   |
-| 2 | **Propagate and allocate niches through aggregates and nested nullable/union types.** Track remaining niches rather than adding a fresh tag at every layer.                                    | `None` | Missing   |
+| 1 | **Pointer and scalar niche filling.** `none` already uses such a bit pattern. Let a union say with one that a variant without a payload is active.                                             | `None` | Extend    |
+| 2 | **Propagate and allocate niches through aggregates and nested nullable/union types.** Nullables already do this. Do it for unions too.                                                         | `None` | Extend    |
 | 3 | **Remove redundant single-variant union tags.** Preserve the semantic variant without storing an unnecessary discriminant.                                                                     | `None` | Missing   |
 | 4 | **Reorder default-layout product fields to reduce padding.** Preserve semantic declaration and destruction order. Respect explicit layout contracts.                                           | `None` | Missing   |
 | 5 | **Optimize default union payload field layout.** Reduce padding within variants and therefore the maximum payload size.                                                                        | `None` | Missing   |
@@ -47,7 +48,7 @@ LLVM generally cannot change a layout after Bray has committed to its offsets an
 
 For these, `None` means selecting a good canonical layout at every level. Representation should agree across development and release builds. Ordinary source fields cannot simply become bitfields when borrowing or addressability should change.
 
-The current [nullable and aggregate layout implementation](/crates/bray-compilation/src/compilation/product/realization/aggregate.rs:296) provides direct evidence for the first five gaps.
+The current [aggregate and union layout implementation](/crates/bray-compilation/src/compilation/product/realization/aggregate.rs) provides direct evidence for the first five gaps.
 
 **Storage, movement, allocation, and reference counting**
 

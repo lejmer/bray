@@ -1,77 +1,10 @@
 use super::core::UnitTranslator;
-use super::packed::PlacePointer;
-use super::support::{float_predicate, int_value, integer_predicate, llvm, nonzero_integer, pointer_value};
+use super::support::{float_predicate, integer_predicate, llvm, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenTypeKind};
 use bray_ir::{MirBinaryOperator, MirOperand, MirUnaryOperator};
 use inkwell::values::{BasicValueEnum, IntValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
-    pub(super) fn nullable_present(
-        &mut self,
-        subject: BasicValueEnum<'context>,
-        subject_type: bray_symbols::TypeId,
-    ) -> Result<IntValue<'context>, CodegenFailure> {
-        let mapping = self
-            .type_mapping(subject_type)
-            .expect("checked MIR translation requires an established mapping or value");
-
-        match (mapping.kind(), subject) {
-            (CodegenTypeKind::Pointer { .. }, BasicValueEnum::PointerValue(pointer)) => {
-                llvm(self.builder.build_is_not_null(pointer, "nullable.present"))
-            }
-            (CodegenTypeKind::Aggregate(fields), subject) if fields.len() > 1 => {
-                let tag = self.aggregate_field_value(subject, subject_type, 0)?;
-
-                let tag = int_value(tag).expect("checked MIR translation requires an established mapping or value");
-
-                nonzero_integer(&self.builder, tag, "nullable.present")
-            }
-            unexpected => panic!("checked MIR translation violated an established compiler contract: {unexpected:?}"),
-        }
-    }
-
-    pub(super) fn nullable_present_at(
-        &mut self,
-        subject: PlacePointer<'context>,
-        subject_type: bray_symbols::TypeId,
-    ) -> Result<IntValue<'context>, CodegenFailure> {
-        let mapping = self
-            .type_mapping(subject_type)
-            .expect("checked MIR translation requires an established mapping or value");
-
-        match mapping.kind() {
-            CodegenTypeKind::Pointer { .. } => {
-                let ty = self.types.map(subject_type)?;
-                let value = self.load(subject, ty, "nullable.state")?;
-
-                let pointer =
-                    pointer_value(value).expect("checked MIR translation requires an established mapping or value");
-
-                llvm(self.builder.build_is_not_null(pointer, "nullable.present"))
-            }
-            CodegenTypeKind::Aggregate(fields) if fields.len() > 1 => {
-                let state = fields
-                    .first()
-                    .expect("checked MIR translation requires an established mapping or value");
-
-                let state_pointer = llvm(self.builder.build_struct_gep(
-                    self.types.map(subject_type)?,
-                    subject.pointer,
-                    self.aggregate_element(fields, 0)?,
-                    "nullable.state.address",
-                ))?;
-
-                let ty = self.types.map(state.ty())?;
-                let state = self.load(subject.part(state_pointer), ty, "nullable.state")?;
-
-                let state = int_value(state).expect("checked MIR translation requires an established mapping or value");
-
-                nonzero_integer(&self.builder, state, "nullable.present")
-            }
-            unexpected => panic!("checked MIR translation violated an established compiler contract: {unexpected:?}"),
-        }
-    }
-
     fn intrinsic_operand(
         &mut self,
         ty: bray_symbols::TypeId,

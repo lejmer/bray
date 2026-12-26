@@ -65,6 +65,22 @@ sizes and fails when the Bray executable exceeds the bound. CI runs this check o
 
 ### Test threaded code
 
+The smoke test builds every Bray program in `xtask/fixtures/runtime-products/` in development and release modes and runs
+it. To add a program, put its source into one of the two directories there. A program in `synchronous` must not need the
+part of the runtime that runs tasks. Put every other one into `execution`. A program must exit with 0 and write nothing,
+unless a file with the same name and the extension `json` says otherwise:
+
+```json
+{
+    "exit": 1,
+    "stdout": "static cleanup\n",
+    "stderr": ["cleanup failed: error ..."]
+}
+```
+
+Each entry of `stderr` is one line. An entry that ends in `...` only says how the line starts. A program that names one
+of the C libraries of the smoke test in a `@link` directive gets that library.
+
 The smoke test also runs a Bray program whose threads take turns. A controller lets one thread run at a time and can
 switch to another one before every atomic operation and wait. A seed decides every switch, so a program gives the same
 result for a seed every time. The program, the standard library and the runtime all run under the controller.

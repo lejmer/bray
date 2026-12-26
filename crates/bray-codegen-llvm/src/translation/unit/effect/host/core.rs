@@ -530,7 +530,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .type_mapping(result_type)
             .expect("a frame retains the representation of its result type");
 
-        let (_, offset) = crate::translation::frame::present_completion_value(mapping, result_type);
+        let (_, offset) = crate::translation::frame::present_completion_value(mapping);
 
         let flag = crate::translation::frame::present_completion_flag(context, &self.builder, frame)?;
 

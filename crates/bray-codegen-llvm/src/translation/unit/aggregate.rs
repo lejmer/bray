@@ -261,11 +261,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(equal)
             }
+            CodegenTypeKind::Nullable { element, .. } => self.equal_nullable_values(left, right, ty, element),
             CodegenTypeKind::Unit => Ok(self.types.context().bool_type().const_int(1, false)),
             CodegenTypeKind::Union { tag, variants } => {
                 // The bytes outside of the active payload have no defined value, so only its fields are comparable.
-                let left = self.union_storage(left, ty)?;
-                let right = self.union_storage(right, ty)?;
+                let left = self.value_storage(left, ty)?;
+                let right = self.value_storage(right, ty)?;
 
                 if tag.is_some() {
                     return self.equal_union_values(left, right, ty, &variants);
@@ -281,17 +282,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
     }
 
-    /// Returns the storage of a union value, which only its storage can project.
-    pub(super) fn union_storage(
+    /// Returns storage that holds a value, for a representation whose parts only storage can project.
+    pub(super) fn value_storage(
         &mut self,
         value: BasicValueEnum<'context>,
         ty: bray_symbols::TypeId,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
         if self.types.is_address_value(ty)? {
-            return Ok(pointer_value(value).expect("union value retains its storage"));
+            return Ok(pointer_value(value).expect("an address value retains its storage"));
         }
 
-        let storage = self.allocate_temporary(value.get_type(), "union.value")?;
+        let storage = self.allocate_temporary(value.get_type(), "value.storage")?;
 
         llvm(self.builder.build_store(storage, value))?;
 
@@ -455,7 +456,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             PatternProjection::ActiveUnionPayloadField { variant, field } => {
                 self.project_union_payload(subject, subject_type, variant, field, projected_type)?
             }
-            PatternProjection::NullableValue => self.project_value(subject, subject_type, projected_type)?,
+            PatternProjection::NullableValue => self.nullable_value(subject, subject_type)?,
             PatternProjection::OwnedTarget => {
                 let pointer = pointer_value(subject)
                     .expect("checked MIR construction translation requires an established mapping or value");
@@ -609,7 +610,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .cloned()
             .expect("checked MIR construction translation requires an established mapping or value");
 
-        let storage = self.union_storage(subject, subject_type)?;
+        let storage = self.value_storage(subject, subject_type)?;
         let field = self.field_place(storage, &layout)?;
 
         self.read_place(field, result_type, "pattern.union.field")

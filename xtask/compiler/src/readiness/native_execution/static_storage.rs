@@ -20,7 +20,7 @@ pub(super) fn audit_static_storage(native: NativeAuditTarget<'_>) -> Result<(), 
         native,
         "bray-native-thread-static-cleanup-",
         RepeatableFixtureAudit::new(
-            &["xtask/fixtures/native-execution/thread-static-cleanup.bray"],
+            &["xtask/fixtures/runtime-products/synchronous/thread-static-cleanup.bray"],
             42,
             "dependency-ordered exact-thread cleanup",
             &["bray.static.host."],

@@ -1,0 +1,221 @@
+module async_nullables;
+
+using core.atomic;
+using std.testing;
+
+// Values that say `none` with a bit pattern that their type doesn't use, and values without such a pattern.
+static ENDED: core.atomic.Atomic<i32> = core.atomic.initialize<i32>(0);
+
+static NO_TEXT: string? = none;
+
+static SOME_TEXT: string? = "static";
+
+static NO_FLAG: bool? = none;
+
+const UNKNOWN: bool? = none;
+
+const OFF: bool? = false;
+
+const ON: bool? = true;
+
+const FLAGS: [bool??; 4] = [none, UNKNOWN, OFF, ON];
+
+const LETTERS: [char?; 3] = ['a', none, '\u{10FFFF}'];
+
+const SHAPES: [Shape?; 3] = [Shape.Empty, none, Shape.Named("constant")];
+
+struct Part
+{
+    code: i32;
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<i32, 3>(&ENDED, self.code);
+    }
+}
+
+struct Link
+{
+    code: i32;
+    mut next: (box Part)?;
+}
+
+union Shape
+{
+    Empty;
+    Owned(pos part: box Part);
+    Borrowed(pos text: &string);
+    Named(pos name: string);
+}
+
+struct Record
+{
+    number: r64;
+    shape: Shape;
+    text: string;
+}
+
+func part(pos code: i32) -> box Part
+{
+    let value: Part =
+    {
+        code = code
+    };
+
+    return box(value);
+}
+
+func ended() -> i32
+{
+    return core.atomic.load<i32, 1>(&ENDED);
+}
+
+async func pass<T>(pos value: T) -> T
+{
+    return value;
+}
+
+func describe(pos value: &(bool??)) -> i32
+{
+    match value.*
+    {
+        case none { return 0; }
+        case ?none { return 1; }
+        case ??false { return 2; }
+        case ??true { return 3; }
+    }
+}
+
+func length(pos value: (&[u8])?) -> usize
+{
+    match value
+    {
+        case none { return 99; }
+        case ?bytes { return bytes.length(); }
+    }
+}
+
+func variant(pos value: &(Shape?)) -> i32
+{
+    match value.*
+    {
+        case none { return 0; }
+        case ?.Empty { return 1; }
+        case ?.Owned(_) { return 2; }
+        case ?.Borrowed(_) { return 3; }
+        case ?.Named(_) { return 4; }
+    }
+}
+
+func check_constants()
+{
+    assert(NO_TEXT matches none);
+    assert(SOME_TEXT == "static");
+    assert(NO_FLAG matches none);
+
+    let mut expected = 0;
+
+    for index in 0..FLAGS.length()
+    {
+        assert(describe(&FLAGS[index]) == expected);
+
+        expected += 1;
+    }
+
+    assert(LETTERS[0] matches ?'a');
+    assert(LETTERS[1] matches none);
+    assert(LETTERS[2] matches ?'\u{10FFFF}');
+    assert(variant(&SHAPES[0]) == 1);
+    assert(variant(&SHAPES[1]) == 0);
+    assert(variant(&SHAPES[2]) == 4);
+}
+
+func check_borrows()
+{
+    let bytes: [u8; 2] = [1, 2];
+
+    assert(length(none) == 99);
+    assert(length(&bytes[0..0]) == 0);
+    assert(length(&bytes[0..2]) == 2);
+
+    let text = "borrowed";
+    let shape: Shape? = Shape.Borrowed(&text);
+
+    assert(variant(&shape) == 3);
+}
+
+func check_owners()
+{
+    let mut link: Link =
+    {
+        code = 1,
+        next = part(1)
+    };
+
+    assert(link.next.is_present());
+
+    link.next = part(10);
+
+    assert(ended() == 1);
+
+    link.next = none;
+
+    assert(ended() == 11);
+
+    let mut shapes: [Shape?; 3] = [Shape.Owned(part(100)), Shape.Empty, none];
+
+    assert(variant(&shapes[0]) == 2);
+
+    shapes[0] = Shape.Named("name");
+
+    assert(ended() == 111);
+
+    shapes[2] = Shape.Owned(part(1000));
+}
+
+async func check_frames()
+{
+    let kept: Record? = Record
+    {
+        number = 0.5,
+        shape = Shape.Owned(part(10000)),
+        text = "kept"
+    };
+
+    let absent: Record? = none;
+    let owner: (box Part)? = await pass<(box Part)?>(part(100000));
+    let flag: bool?? = await pass<bool??>(ON);
+
+    assert(describe(&flag) == 3);
+    assert(absent matches none);
+
+    match &owner
+    {
+        case none { assert(false); }
+        case ?held { assert(held.code == 100000); }
+    }
+
+    match &kept
+    {
+        case none { assert(false); }
+        case ?record { assert(record.number == 0.5 && record.text == "kept"); }
+    }
+
+    let moved: Record? = await pass<Record?>(kept);
+
+    assert(ended() == 1111);
+    assert(moved.is_present());
+}
+
+async func main()
+{
+    check_constants();
+    check_borrows();
+    check_owners();
+
+    assert(ended() == 1111);
+
+    await check_frames();
+
+    assert(ended() == 111111);
+}

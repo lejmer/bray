@@ -14,312 +14,44 @@ use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 use bray_tooling::{llvm_tool_path, load_llvm_compilation};
 
 use super::command::{CommandError, Package};
+use super::product_fixture::ProductFixture;
 use super::smoke::{command_output, standard_library};
 
 const PROCESS_START: &str = "process-start";
 
-// Each fixture is built in development and release modes and must exit with its code. It must write one report line
-// for each cleanup failure that no code receives or for its failed entry, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 45] = [
-    (
-        "async-panicked-entry",
-        include_str!("../../../fixtures/native-execution/async-panicked-entry.bray"),
-        1,
-        1,
-    ),
-    (
-        "async-refused-allocation",
-        include_str!("../../../fixtures/native-execution/async-refused-allocation.bray"),
-        0,
-        0,
-    ),
-    (
-        "async-refused-records",
-        include_str!("../../../fixtures/native-execution/async-refused-records.bray"),
-        0,
-        0,
-    ),
-    (
-        "thread-refused-allocation",
-        include_str!("../../../fixtures/native-execution/thread-refused-allocation.bray"),
-        0,
-        0,
-    ),
-    (
-        "closing-thread-cleanup",
-        include_str!("../../../fixtures/native-execution/closing-thread-cleanup.bray"),
-        1,
-        2,
-    ),
-    (
-        "nested-native-entry",
-        include_str!("../../../fixtures/native-execution/nested-native-entry.bray"),
-        0,
-        0,
-    ),
-    (
-        "foreign-entry-cancellation",
-        include_str!("../../../fixtures/native-execution/foreign-entry-cancellation.bray"),
-        0,
-        0,
-    ),
-    (
-        "foreign-entry-cleanup",
-        include_str!("../../../fixtures/native-execution/foreign-entry-cleanup.bray"),
-        0,
-        0,
-    ),
-    (
-        "foreign-owners",
-        include_str!("../../../fixtures/native-execution/foreign-owners.bray"),
-        0,
-        0,
-    ),
-    (
-        "async-cancelled-entry",
-        include_str!("../../../fixtures/native-execution/async-cancelled-entry.bray"),
-        1,
-        1,
-    ),
-    (
-        "sync-cancelled-entry",
-        include_str!("../../../fixtures/native-execution/sync-cancelled-entry.bray"),
-        1,
-        1,
-    ),
-    (
-        "ownership-transitions",
-        include_str!("../../../fixtures/native-execution/ownership-transitions.bray"),
-        0,
-        0,
-    ),
-    (
-        "async-direct",
-        include_str!("../../../fixtures/native-execution/async-direct.bray"),
-        0,
-        0,
-    ),
-    (
-        "async-values",
-        include_str!("../../../fixtures/native-execution/async-i32.bray"),
-        42,
-        0,
-    ),
-    (
-        "async-ownership-composition",
-        include_str!("../../../fixtures/native-execution/async-ownership-composition.bray"),
-        0,
-        0,
-    ),
-    (
-        "ordinary-finalization",
-        include_str!("../../../fixtures/native-execution/ordinary-finalization.bray"),
-        0,
-        2,
-    ),
-    (
-        "recursive-values",
-        include_str!("../../../fixtures/native-execution/recursive-values.bray"),
-        0,
-        0,
-    ),
-    (
-        "scoped-cleanup",
-        include_str!("../../../fixtures/native-execution/scoped-cleanup.bray"),
-        0,
-        11,
-    ),
-    (
-        "operation-cleanup",
-        include_str!("../../../fixtures/native-execution/operation-cleanup.bray"),
-        0,
-        19,
-    ),
-    (
-        "channel-release",
-        include_str!("../../../fixtures/native-execution/channel-release.bray"),
-        0,
-        0,
-    ),
-    (
-        "task-start-rejection",
-        include_str!("../../../fixtures/native-execution/task-start-rejection.bray"),
-        0,
-        0,
-    ),
-    (
-        "worker-continuations",
-        include_str!("../../../fixtures/native-execution/worker-continuations.bray"),
-        0,
-        0,
-    ),
-    (
-        "blocked-tasks",
-        include_str!("../../../fixtures/native-execution/blocked-tasks.bray"),
-        0,
-        0,
-    ),
-    (
-        "async-kept-values",
-        include_str!("../../../fixtures/native-execution/async-kept-values.bray"),
-        0,
-        0,
-    ),
-    (
-        "deep-calls",
-        include_str!("../../../fixtures/native-execution/deep-calls.bray"),
-        0,
-        0,
-    ),
-    (
-        "repeated-waits",
-        include_str!("../../../fixtures/native-execution/repeated-waits.bray"),
-        0,
-        0,
-    ),
-    (
-        "same-thread-tasks",
-        include_str!("../../../fixtures/native-execution/same-thread-tasks.bray"),
-        0,
-        0,
-    ),
-    (
-        "same-thread-worker-task",
-        include_str!("../../../fixtures/native-execution/same-thread-worker-task.bray"),
-        0,
-        0,
-    ),
-    (
-        "cleanup-thread",
-        include_str!("../../../fixtures/native-execution/cleanup-thread.bray"),
-        0,
-        0,
-    ),
-    (
-        "worker-static",
-        include_str!("../../../fixtures/native-execution/worker-static.bray"),
-        0,
-        0,
-    ),
-    (
-        "thread-cancellation",
-        include_str!("../../../fixtures/native-execution/thread-cancellation.bray"),
-        0,
-        0,
-    ),
-    (
-        "cleanup-checkpoint",
-        include_str!("../../../fixtures/native-execution/cleanup-checkpoint.bray"),
-        0,
-        0,
-    ),
-    (
-        "task-observation-retained-error",
-        include_str!("../../../fixtures/native-execution/task-observation-retained-error.bray"),
-        0,
-        24,
-    ),
-    (
-        "sync-retained-error-future",
-        include_str!("../../../fixtures/native-execution/sync-retained-error-future.bray"),
-        0,
-        1,
-    ),
-    (
-        "async-root-retained-error-future",
-        include_str!("../../../fixtures/native-execution/async-root-retained-error-future.bray"),
-        0,
-        1,
-    ),
-    (
-        "sync-async-finalizers",
-        include_str!("../../../fixtures/native-execution/sync-async-finalizers.bray"),
-        0,
-        1,
-    ),
-    (
-        "waiting-async-finalizers",
-        include_str!("../../../fixtures/native-execution/waiting-async-finalizers.bray"),
-        0,
-        1,
-    ),
-    (
-        "threads-async-finalizers",
-        include_str!("../../../fixtures/native-execution/threads-async-finalizers.bray"),
-        0,
-        0,
-    ),
-    (
-        "async-part-reports",
-        include_str!("../../../fixtures/native-execution/async-part-reports.bray"),
-        0,
-        16,
-    ),
-    (
-        "async-failing-finalizers",
-        include_str!("../../../fixtures/native-execution/async-failing-finalizers.bray"),
-        0,
-        0,
-    ),
-    (
-        "sync-input-future-cleanup",
-        include_str!("../../../fixtures/native-execution/sync-input-future-cleanup.bray"),
-        0,
-        0,
-    ),
-    (
-        "task-observation-disposal",
-        include_str!("../../../fixtures/native-execution/task-observation-disposal.bray"),
-        0,
-        0,
-    ),
-    (
-        "task-observation-async-capture",
-        include_str!("../../../fixtures/native-execution/task-observation-async-capture.bray"),
-        0,
-        0,
-    ),
-    (
-        "async-tasks",
-        include_str!("../../../fixtures/native-execution/async-tasks.bray"),
-        0,
-        0,
-    ),
-    (
-        PROCESS_START,
-        include_str!("../../../fixtures/native-execution/process-start.bray"),
-        0,
-        0,
-    ),
-];
-
+/// Builds every program in `runtime-products/execution` in development and release modes and runs it. Each report of a
+/// cleanup failure that no code receives, or of a failed entry, is one line.
 pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
-    let probe = allocation_probe(target, directory)?;
-
-    let caller = c_fixture_library(
-        "bray_native_entry_caller",
-        include_str!("../../../fixtures/native-entry-caller.c"),
-        target,
-        directory,
-    )?;
-
-    let owners = c_fixture_library(
-        "bray_foreign_owners",
-        include_str!("../../../fixtures/foreign-owners.c"),
-        target,
-        directory,
-    )?;
-
-    let process_start = c_fixture_library(
-        "bray_process_start",
-        include_str!("../../../fixtures/process-start.c"),
-        target,
-        directory,
-    )?;
+    let libraries = [
+        allocation_probe(target, directory)?,
+        c_fixture_library(
+            "bray_native_entry_caller",
+            include_str!("../../../fixtures/native-entry-caller.c"),
+            target,
+            directory,
+        )?,
+        c_fixture_library(
+            "bray_foreign_owners",
+            include_str!("../../../fixtures/foreign-owners.c"),
+            target,
+            directory,
+        )?,
+        c_fixture_library(
+            "bray_process_start",
+            include_str!("../../../fixtures/process-start.c"),
+            target,
+            directory,
+        )?,
+    ];
 
     let (bray_units, runtime_units) = super::provenance::load_runtime_provenance(runtime, target)?;
 
-    for (name, source, expected, reports) in EXECUTION_FIXTURES {
+    for fixture in ProductFixture::discover("execution")? {
+        let name = fixture.name();
+        let source = fixture.source();
+        let expected = fixture.expected();
+        let reports = expected.stderr.len();
+
         let preparing = Instant::now();
 
         let package =
@@ -340,27 +72,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 ProductKind::Executable,
                 SelectedTarget::for_native(target),
             )
-            .with_native_link_inputs(match name {
-                "ordinary-finalization"
-                | "scoped-cleanup"
-                | "operation-cleanup"
-                | "task-observation-retained-error"
-                | "task-start-rejection"
-                | "sync-retained-error-future"
-                | "async-root-retained-error-future"
-                | "async-refused-allocation"
-                | "async-refused-records"
-                | "repeated-waits"
-                | "thread-refused-allocation"
-                | "sync-async-finalizers"
-                | "async-failing-finalizers" => vec![probe.clone()],
-                "foreign-owners" => vec![owners.clone(), probe.clone()],
-                "blocked-tasks" | "nested-native-entry" | "foreign-entry-cancellation" | "foreign-entry-cleanup" => {
-                    vec![caller.clone()]
-                }
-                PROCESS_START => vec![process_start.clone()],
-                _ => Vec::new(),
-            }),
+            .with_native_link_inputs(fixture.links(&libraries)),
         )
         .with_standard_library_root(standard_library(target)?);
 
@@ -442,7 +154,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                     .map_err(CommandError::EntrySmoke)?;
                 }
 
-                if name == "async-direct" || name == "async-values" {
+                if name == "async-direct" || name == "async-i32" {
                     super::smoke::audit_link_symbols(
                         &symbols,
                         &[],
@@ -475,21 +187,13 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             let result = command_output(command, "generated async execution")?;
             let startup_seconds = starting.elapsed().as_secs_f64();
 
-            let stderr = String::from_utf8_lossy(&result.stderr);
-
-            let report = match name {
-                "async-cancelled-entry" | "sync-cancelled-entry" => "entry was cancelled",
-                "async-panicked-entry" => "main failed",
-                "closing-thread-cleanup" => "probe",
-                _ => "cleanup failed: error ",
-            };
-
-            let expected_stderr =
-                stderr.lines().count() == reports && stderr.lines().all(|line| line.starts_with(report));
-
-            if result.status.code() != Some(expected) || !expected_stderr {
+            if !expected.matches(&result) {
                 return Err(CommandError::EntrySmoke(xtask::command::failure(
-                    &format!("{name} ({}, {mode}, expected exit {expected})", executable.path().display()),
+                    &format!(
+                        "{name} ({}, {mode}, expected exit {})",
+                        executable.path().display(),
+                        expected.exit
+                    ),
                     &result,
                 )));
             }
@@ -518,7 +222,8 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             let whole_build_seconds = preparation_seconds + build_seconds;
 
             println!(
-                "asynchronous_product name={name} mode={mode} bytes={bytes} preparation_seconds={preparation_seconds:.6} build_seconds={build_seconds:.6} whole_build_seconds={whole_build_seconds:.6} startup_seconds={startup_seconds:.6} exit={expected}"
+                "asynchronous_product name={name} mode={mode} bytes={bytes} preparation_seconds={preparation_seconds:.6} build_seconds={build_seconds:.6} whole_build_seconds={whole_build_seconds:.6} startup_seconds={startup_seconds:.6} exit={}",
+                expected.exit
             );
         }
     }

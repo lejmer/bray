@@ -1,6 +1,8 @@
 @link(name = "bray_allocation_probe")
 trusted module sync_denied_static_admission;
 
+// A refused static ends the start, but the statics before it are still cleaned.
+
 @abi(c)
 @symbol(name = "putchar")
 extern trusted func write_character(pos character: i32) -> i32
