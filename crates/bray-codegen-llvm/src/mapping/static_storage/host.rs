@@ -67,7 +67,7 @@ pub(super) fn declare_static_host_entry<'context>(
     mapping: &CodegenStaticStorageMapping,
     host_mapping: &CodegenProductHostStatic,
     storage: PointerValue<'context>,
-    accessor: FunctionValue<'context>,
+    accessor: Option<FunctionValue<'context>>,
     callbacks: StaticLifecycleCallbacks<'context>,
     types: &LlvmTypeMappings<'context, '_>,
 ) -> Result<GlobalValue<'context>, CodegenFailure> {
@@ -105,7 +105,9 @@ pub(super) fn declare_static_host_entry<'context>(
         // The final descriptor supplies order. Reusable records must be product independent.
         context.i64_type().const_zero().into(),
         storage.into(),
-        accessor.as_global_value().as_pointer_value().into(),
+        accessor
+            .map_or(pointer.const_null(), |accessor| accessor.as_global_value().as_pointer_value())
+            .into(),
         callbacks.prepare.as_global_value().as_pointer_value().into(),
         static_finalizer_value(context, callbacks, pointer).into(),
         callbacks.destroy.as_global_value().as_pointer_value().into(),

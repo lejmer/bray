@@ -190,9 +190,11 @@ impl CodegenStaticStorageMapping {
         self.finalize.is_some() || self.destroy.is_some() || !self.outgoing_requirements.is_empty()
     }
 
-    /// Returns the coalesced accessor symbol paired with this storage symbol.
-    pub fn accessor_name(&self) -> String {
-        format!("{}.access", self.symbol.as_str())
+    /// Returns the coalesced accessor symbol of exact-thread storage, which each thread initializes when it first
+    /// reaches it. Code refers to the other storages by their own symbol.
+    pub fn accessor_name(&self) -> Option<String> {
+        (self.instance.duration() == bray_symbols::StaticStorageDuration::ExactThread)
+            .then(|| format!("{}.access", self.symbol.as_str()))
     }
 
     /// Returns the linked host-table record paired with this static realization.

@@ -64,9 +64,18 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
             .static_storage(self.instance.key(), storage)
             .expect("checked MIR translation requires an established mapping or value");
 
+        let Some(accessor) = mapping.accessor_name() else {
+            let storage = self
+                .module
+                .get_global(mapping.symbol().as_str())
+                .expect("checked MIR translation requires an established mapping or value");
+
+            return Ok(storage.as_pointer_value());
+        };
+
         let accessor = self
             .module
-            .get_function(&mapping.accessor_name())
+            .get_function(&accessor)
             .expect("checked MIR translation requires an established mapping or value");
 
         let pointer = llvm(self.builder.build_call(accessor, &[], "static.access"))?

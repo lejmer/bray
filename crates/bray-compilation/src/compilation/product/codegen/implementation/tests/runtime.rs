@@ -474,13 +474,13 @@ trusted internal func initialize() -> u32
         [binding],
     );
 
-    let accessor = plan
+    let storage = plan
         .mappings()
         .iter()
         .flat_map(bray_codegen::CodegenMappings::static_storages)
         .find(|mapping| mapping.defines_storage())
         .expect("semantic static has a definition")
-        .accessor_name();
+        .symbol();
 
     let definitions = generated_artifacts(&backend, &plan)
         .iter()
@@ -493,7 +493,7 @@ trusted internal func initialize() -> u32
         })
         .collect::<Vec<_>>();
 
-    assert!(definitions.iter().any(|symbol| symbol.name() == Some(accessor.as_str())));
+    assert!(definitions.iter().any(|symbol| symbol.name() == Some(storage.as_str())));
 }
 
 #[test]
@@ -561,8 +561,8 @@ trusted internal func initialize() -> u32
         assert!(
             definitions
                 .iter()
-                .any(|symbol| symbol.name() == Some(mapping.accessor_name().as_str())),
-            "a preceding reference declaration must not suppress its accessor definition"
+                .any(|symbol| symbol.name() == Some(mapping.symbol().as_str())),
+            "a preceding reference declaration must not suppress its definition"
         );
     }
 }
