@@ -481,7 +481,7 @@ int main(int argument_count, char** arguments)
 
         if (entry.duration == 0)
         {
-            second_product_address = entry.access();
+            second_product_address = entry.storage;
             break;
         }
     }
