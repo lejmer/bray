@@ -79,7 +79,10 @@ internal struct Static
     duration: u32;
     identity: Identity;
     order: u64;
+
+    // The address of the storage of the product. The storage of a thread has none here.
     storage: usize;
+
     // Prepares the storage of a thread at its first access. The storage of the product has none.
     access: FunctionPointer<Access>;
     prepare: Transition;
