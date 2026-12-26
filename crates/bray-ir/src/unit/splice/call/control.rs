@@ -69,6 +69,13 @@ pub(super) fn copy_inline_body(
             .expect("edge arguments can be extended");
         }
 
+        // A frame body that ends without an outcome ends only its broadcast.
+        if callee.frame_descriptor().is_some() && matches!(kind, MirTerminatorKind::Return { value: None }) {
+            builder.set_terminator(destination, block.terminator().source().clone(), kind);
+
+            continue;
+        }
+
         let kind = inline_outcome(
             builder,
             destination,

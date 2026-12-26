@@ -66,7 +66,14 @@ enclosing storage. Recursive or erased representations use owned indirection whe
 An optimized build runs a known child that can never suspend as an ordinary call instead. Such a child awaits nothing,
 or only other children of the same kind, so no cancellation point lies inside it and the run never leaves it. Its panic
 and its cancellation outcome return through the ordinary call outcome, and its thread requirements reach the frame that
-calls it. The choice belongs to code generation, after every semantic check. Published interfaces don't record it.
+calls it.
+
+A known child that can suspend runs in its parent's frame when the inliner's work bound allows it. The states where the
+child waits become states of the parent, so a suspension enters and leaves the runtime once, no matter how many calls
+lie between the task and the wait. The bodies stay apart when the child can await itself, or when both own tasks while
+the child waits, because each frame then cancels its own tasks in turn.
+
+Both choices belong to code generation, after every semantic check. Published interfaces don't record them.
 
 Independent start is an admission and publication boundary. Until publication commits, the previous owner retains the
 inactive frame and responsibility for capture cleanup. Task storage can co-allocate control and frame state. Scheduler
