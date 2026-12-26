@@ -26,6 +26,29 @@ fn formats_discard_shorthand_and_preserves_its_comments() {
 }
 
 #[test]
+fn a_comment_line_at_the_start_of_a_short_match_arm_has_the_indent_of_the_body() {
+    assert_formats_to(
+        "module app;func main(){match value{case 1{\n// First.\nrecord(1);}case 2{/* Second. */record(2);}}}",
+        r"
+module app;
+
+func main()
+{
+    match value
+    {
+        case 1
+        {
+            // First.
+            record(1);
+        }
+        case 2 { /* Second. */ record(2); }
+    }
+}
+",
+    );
+}
+
+#[test]
 fn separates_a_rest_entry_from_the_preceding_comma() {
     let output = formatted("module app;func main(){match value{case Data(header,..){}case .Failed(code=code,..){}}}");
 
