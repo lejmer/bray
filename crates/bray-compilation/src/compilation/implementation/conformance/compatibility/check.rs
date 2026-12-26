@@ -291,6 +291,7 @@ pub(super) fn generic_surfaces_are_compatible(
 
     if let Some(mismatch) = constraints_are_compatible(
         context,
+        fulfillment_context,
         substitution,
         requirement_constraints.value(),
         fulfillment_constraints.value(),
