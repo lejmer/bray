@@ -247,7 +247,7 @@ impl<'body> TermAnalysis<'body> {
     ) -> Option<(BoundOperator, ExecutionCondition)> {
         let (operator, operands) = match operation.kind() {
             MirOperationKind::Binary { operator, left, right } => (binary_operator(*operator)?, vec![left, right]),
-            MirOperationKind::Unary { operator, operand } => (unary_operator(*operator), vec![operand]),
+            MirOperationKind::Unary { operator, operand } => (unary_operator(*operator)?, vec![operand]),
             MirOperationKind::Text(text) if text.kind() == MirTextOperationKind::Equals => {
                 (BoundOperator::Equal, text.operands().iter().collect())
             }

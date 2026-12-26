@@ -22,8 +22,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             return Ok(None);
         };
 
-        // A predicate calls the compiler-provided body of an operation that branches.
+        // A predicate calls the compiler-provided body of an operation that branches or that can take two inputs.
         if hook.branches()
+            || hook.is_integer_bit_operation()
             || hook.is_numeric_policy()
                 && !crate::numeric::can_lower_directly(self.context.semantic_values(), callable.instance(), hook)
         {

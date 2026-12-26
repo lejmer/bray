@@ -23,7 +23,7 @@ trusted internal func wait_references(pos child: &Reference, pos parent: &Refere
             return 4;
         }
 
-        if child.runtime != parent.runtime || child.handle == parent.handle
+        if same_task(child, parent)
         {
             return 3;
         }

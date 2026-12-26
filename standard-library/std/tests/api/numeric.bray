@@ -87,6 +87,77 @@ func wrapping_and_saturating_arithmetic()
     assert(std.numeric.saturating_add(std.numeric.I128_MAX, std.numeric.I128_MAX) == std.numeric.I128_MAX);
 }
 
+const MARKS: u64 = std.numeric.reverse_bytes<u64>(0x8000);
+
+const MARK_POSITION: u64 = std.numeric.count_trailing_zeros<u64>(MARKS) >> 3;
+
+@test
+func constants_use_bit_operations()
+{
+    assert(MARKS == 0x0080000000000000);
+    assert(MARK_POSITION == 6);
+    assert(std.numeric.rotate_right(MARKS, MARK_POSITION * 8) == 0x80);
+}
+
+@test
+func bit_counts()
+{
+    let marks: u64 = 0x0000800000008000;
+
+    assert(std.numeric.count_ones(marks) == 2);
+    assert(std.numeric.count_leading_zeros(marks) == 16);
+    assert(std.numeric.count_trailing_zeros(marks) == 15);
+    assert(marks >> std.numeric.count_trailing_zeros(marks) == 0x100000001);
+
+    // A negative number has a one in its highest bit.
+    assert(std.numeric.count_ones(-1 as i32) == 32);
+
+    assert(std.numeric.count_leading_zeros(std.numeric.I16_MIN) == 0);
+    assert(std.numeric.count_trailing_zeros(std.numeric.I16_MIN) == 15);
+    assert(std.numeric.count_ones(std.numeric.I128_MAX) == 127);
+}
+
+@test
+func bit_counts_of_zero_are_the_bit_width()
+{
+    assert(std.numeric.count_ones(0 as i8) == 0);
+    assert(std.numeric.count_leading_zeros(0 as i8) == 8);
+    assert(std.numeric.count_trailing_zeros(0 as i8) == 8);
+    assert(std.numeric.count_leading_zeros(0 as u64) == 64);
+    assert(std.numeric.count_trailing_zeros(0 as i128) == 128);
+}
+
+@test
+func rotations_reduce_their_count_modulo_the_bit_width()
+{
+    let bits: u8 = 0x96;
+
+    assert(std.numeric.rotate_left(bits, 0) == bits);
+    assert(std.numeric.rotate_left(bits, 1) == 0x2d);
+    assert(std.numeric.rotate_right(bits, 1) == 0x4b);
+    assert(std.numeric.rotate_left(bits, 8) == bits);
+    assert(std.numeric.rotate_left(bits, 9) == 0x2d);
+    assert(std.numeric.rotate_right(bits, 255) == 0x2d);
+
+    let one: i32 = 1;
+
+    assert(std.numeric.rotate_right(one, 1) == std.numeric.I32_MIN);
+    assert(std.numeric.rotate_left(one, -1) == std.numeric.I32_MIN);
+    assert(std.numeric.rotate_right(one, -1) == 2);
+    assert(std.numeric.rotate_left(one, std.numeric.I32_MIN) == 1);
+    assert(std.numeric.rotate_left(1 as u128, 127) == 0x80000000000000000000000000000000);
+}
+
+@test
+func reversed_bytes()
+{
+    assert(std.numeric.reverse_bytes(0x12 as u8) == 0x12);
+    assert(std.numeric.reverse_bytes(0x1234 as u16) == 0x3412);
+    assert(std.numeric.reverse_bytes(0x0102030405060708 as u64) == 0x0807060504030201);
+    assert(std.numeric.reverse_bytes(1 as i32) == 0x01000000);
+    assert(std.numeric.reverse_bytes(1 as i128) == 0x01000000000000000000000000000000);
+}
+
 func holds(pos outcome: Result<bool, PanicReport>) -> bool
 {
     return outcome matches Ok(_);

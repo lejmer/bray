@@ -337,6 +337,10 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirUnaryOperator::Negate => 0,
             MirUnaryOperator::Not => 1,
             MirUnaryOperator::BitwiseNot => 2,
+            MirUnaryOperator::CountOnes => 3,
+            MirUnaryOperator::CountLeadingZeros => 4,
+            MirUnaryOperator::CountTrailingZeros => 5,
+            MirUnaryOperator::ReverseBytes => 6,
         });
     }
 
@@ -366,6 +370,8 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirBinaryOperator::AddOverflows => 21,
             MirBinaryOperator::SubtractOverflows => 22,
             MirBinaryOperator::MultiplyOverflows => 23,
+            MirBinaryOperator::RotateLeft => 24,
+            MirBinaryOperator::RotateRight => 25,
         });
     }
 

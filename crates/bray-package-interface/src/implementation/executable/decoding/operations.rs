@@ -240,6 +240,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             0 => Ok(MirUnaryOperator::Negate),
             1 => Ok(MirUnaryOperator::Not),
             2 => Ok(MirUnaryOperator::BitwiseNot),
+            3 => Ok(MirUnaryOperator::CountOnes),
+            4 => Ok(MirUnaryOperator::CountLeadingZeros),
+            5 => Ok(MirUnaryOperator::CountTrailingZeros),
+            6 => Ok(MirUnaryOperator::ReverseBytes),
             other => Err(unknown_tag(field, other)),
         }
     }
@@ -272,6 +276,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             21 => Ok(MirBinaryOperator::AddOverflows),
             22 => Ok(MirBinaryOperator::SubtractOverflows),
             23 => Ok(MirBinaryOperator::MultiplyOverflows),
+            24 => Ok(MirBinaryOperator::RotateLeft),
+            25 => Ok(MirBinaryOperator::RotateRight),
             other => Err(unknown_tag(field, other)),
         }
     }

@@ -249,13 +249,14 @@ trusted internal func wake_registration(
     return 1;
 }
 
-trusted internal func withdraw_registration(pos owner: &Reference, pos registration: u64)
+// True means that a thread has acquired the task and now has to end what the registration kept.
+trusted internal func withdraw_registration(pos owner: &Reference, pos registration: u64) -> bool
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
     let value = trusted domain(owner);
 
-    let audience: Audience =
+    let (audience, acquired): (Audience, bool) =
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
@@ -263,7 +264,7 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
 
         if index == 0
         {
-            return;
+            return false;
         }
 
         if entry(state, index).phase == 1
@@ -294,10 +295,12 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
 
         let freed = slot && release_running(state, value.limit);
 
-        yield everyone_if(freed || state.selective);
+        yield (everyone_if(freed || state.selective), slot);
     };
 
     announce(value, audience);
+
+    return acquired;
 }
 
 // Gives a slot back. A thread can wait for it only if every slot was in use.

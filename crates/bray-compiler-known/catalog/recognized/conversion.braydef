@@ -230,6 +230,72 @@ scope StandardNumeric at std.numeric {
         }
     }
 
+    declaration StandardCountOnes {
+        identity name count_ones;
+        implementation IntegerCountOnes;
+
+        surface {
+            extern const func count_ones<T>(pos value: T) -> T
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardCountLeadingZeros {
+        identity name count_leading_zeros;
+        implementation IntegerCountLeadingZeros;
+
+        surface {
+            extern const func count_leading_zeros<T>(pos value: T) -> T
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardCountTrailingZeros {
+        identity name count_trailing_zeros;
+        implementation IntegerCountTrailingZeros;
+
+        surface {
+            extern const func count_trailing_zeros<T>(pos value: T) -> T
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardRotateLeft {
+        identity name rotate_left;
+        implementation IntegerRotateLeft;
+
+        surface {
+            extern const func rotate_left<T>(pos value: T, pos count: T) -> T
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardRotateRight {
+        identity name rotate_right;
+        implementation IntegerRotateRight;
+
+        surface {
+            extern const func rotate_right<T>(pos value: T, pos count: T) -> T
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardReverseBytes {
+        identity name reverse_bytes;
+        implementation IntegerReverseBytes;
+
+        surface {
+            extern const func reverse_bytes<T>(pos value: T) -> T
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
     declaration StandardSaturateTo {
         identity name saturate_to;
 

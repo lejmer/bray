@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task;
 
+using core.atomic;
 using core.memory;
 using core.target;
 using std.memory;
@@ -58,7 +59,8 @@ trusted internal func publish_terminal(
 
 // This cell transition retires the source-resolution claim. Its independent
 // storage reference remains owned by the caller throughout the transition.
-trusted internal func destroy_claim(pos reference: &Reference) -> u32
+// The caller withdraws the returned registration, which still keeps the cell. Zero stands for no registration.
+trusted internal func destroy_claim(pos reference: &Reference) -> Result<u64, u32>
     requires(
         trusted retained(owner = reference),
         trusted resolution_owner(owner = reference),
@@ -76,7 +78,7 @@ trusted internal func destroy_claim(pos reference: &Reference) -> u32
 
     if !control.source_owner
     {
-        return 7;
+        return Error(7);
     }
 
     if control.phase matches Phase.Admitted
@@ -92,9 +94,13 @@ trusted internal func destroy_claim(pos reference: &Reference) -> u32
 
     if !(control.phase matches Phase.Resolved) || !(control.retirement matches Retirement.Complete)
     {
-        return 6;
+        return Error(6);
     }
 
+    let scheduled = &(trusted cell(reference)).scheduled;
+    let registration = core.atomic.load<u64, 1>(scheduled);
+
+    core.atomic.store<u64, 2>(scheduled, 0);
     control.source_owner = false;
 
     if release(control)
@@ -103,5 +109,23 @@ trusted internal func destroy_claim(pos reference: &Reference) -> u32
         trusted core.target.abort();
     }
 
-    return 0;
+    return Ok(registration);
+}
+
+// Ends the count of a withdrawn registration. The caller retains the cell with a count of its own.
+trusted internal func release_registered(pos reference: &Reference)
+    requires(trusted retained(owner = reference))
+    ensures(trusted retained(owner = reference))
+    when(trusted owned_reference(owner = reference))
+    {
+        ensures(trusted owned_reference(owner = reference))
+    }
+    uses(intrinsic)
+{
+    let mut guard = trusted lock_cell(reference);
+
+    if release(guard.get())
+    {
+        trusted core.target.abort();
+    }
 }

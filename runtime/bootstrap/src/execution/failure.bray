@@ -104,7 +104,7 @@ trusted internal func fail_observed_task(pos reference: &bray.runtime.bootstrap.
             control.failure = failure;
         }
 
-        yield control.registration != 0;
+        yield trusted bray.runtime.bootstrap.task.scheduler_registration(reference) != 0;
     };
 
     if pending
