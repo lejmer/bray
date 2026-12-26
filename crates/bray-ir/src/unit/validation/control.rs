@@ -65,11 +65,13 @@ pub(super) fn validate_terminator(
             ..
         } => {
             match (kind, payload) {
-                (crate::MirSuspensionKind::TaskEvent, Some(payload)) => {
+                (crate::MirSuspensionKind::TaskEvent | crate::MirSuspensionKind::Task, Some(payload)) => {
                     validate_operand(unit, payload, block_id, None)?;
                 }
                 (crate::MirSuspensionKind::Awaited | crate::MirSuspensionKind::Yield, None) => {}
-                (crate::MirSuspensionKind::TaskEvent, None) => return Err(site.error(Rule::SuspensionPayloadMissing)),
+                (crate::MirSuspensionKind::TaskEvent | crate::MirSuspensionKind::Task, None) => {
+                    return Err(site.error(Rule::SuspensionPayloadMissing));
+                }
                 (crate::MirSuspensionKind::Awaited | crate::MirSuspensionKind::Yield, Some(_)) => {
                     return Err(site.error(Rule::SuspensionPayloadUnexpected));
                 }

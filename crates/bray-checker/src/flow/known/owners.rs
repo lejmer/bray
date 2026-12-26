@@ -68,10 +68,8 @@ impl BodyPremises<'_> {
                     }
 
                     started = Some(call);
-                } else if let MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion { .. }) =
-                    operation.kind()
-                {
-                    started = self.awaited_call(&frames, *block, id);
+                } else {
+                    started = self.completed_call(&frames, *block, id);
                 }
             });
         }
@@ -79,21 +77,25 @@ impl BodyPremises<'_> {
         found
     }
 
-    /// Returns the call that completes where the body commits the outcome of an awaited frame in a block: the call that
-    /// makes the frame, or the call whose task the frame observes.
-    pub(super) fn awaited_call(
+    /// Returns the call of a frame that completes with an operation: the call whose outcome the operation commits after
+    /// the body awaited its frame, or the call whose task has ended.
+    pub(super) fn completed_call(
         &self,
         frames: &HashMap<MirOperationId, StartedCall>,
         block: MirBlockId,
         completion: MirOperationId,
     ) -> Option<StartedCall> {
-        if let Some(call) = self.awaited.get(&block).and_then(|frame| frames.get(frame)) {
-            return Some(call.awaited(completion));
+        match self.operation(completion).kind() {
+            MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion { .. }) => {
+                Some(frames.get(self.awaited.get(&block)?)?.awaited(completion))
+            }
+            MirOperationKind::Async(MirAsyncOperation::ResolveTask { .. }) => {
+                let task = self.observed.get(&completion)?;
+
+                Some(frames.get(&task.call)?.observed(completion, *task))
+            }
+            _ => None,
         }
-
-        let task = self.observed.get(&block)?;
-
-        Some(frames.get(&task.call)?.observed(completion, *task))
     }
 
     /// Returns whose value each name that paths meet with at a block stands for on each edge into it, or `None` when a

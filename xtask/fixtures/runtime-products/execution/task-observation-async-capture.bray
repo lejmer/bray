@@ -37,11 +37,13 @@ async func child() -> Future<unit>
 }
 
 async func observe()
+    requires(same_thread_execution())
 {
     let result = await child().start().join();
 }
 
 async func main()
+    requires(same_thread_execution())
 {
     await observe();
 

@@ -556,7 +556,7 @@ fn an_imported_async_call_that_promises_a_value_takes_it_out_of_the_optional_res
             matches!(
                 operation.kind(),
                 MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-                    initializer: bray_ir::MirFrameInitializer::Callable(call),
+                    call,
                     ..
                 }) if call.takes_present_completion()
             )

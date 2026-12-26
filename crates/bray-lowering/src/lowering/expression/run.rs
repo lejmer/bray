@@ -1,9 +1,6 @@
 use bray_bound_tree::{BoundExpressionId, SelectedArgument, SelectedCall};
 use bray_compiler_known::ImplementationHook;
-use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirBlockKind, MirEdge, MirFrameState, MirOperationKind, MirSourceAnchor,
-    MirSuspensionKind, MirTerminatorKind,
-};
+use bray_ir::{MirAsyncOperation, MirBlockId, MirOperationKind, MirSourceAnchor, MirSuspensionKind};
 use bray_runtime_interface::RuntimeAbiRole;
 
 use super::super::LoweringError;
@@ -69,13 +66,6 @@ impl Lowerer<'_> {
                 Ok(Some(LoweredExpression::terminated(source)))
             }
             Some(hook @ (ImplementationHook::TaskYield | ImplementationHook::TaskEventWait)) => {
-                if self.input.unit_kind().protected_frame().is_none() {
-                    panic!(
-                        "lowering contract violation: AwaitOutsideProtectedFrame {value:?}",
-                        value = expression
-                    );
-                }
-
                 let mut current = current;
 
                 let payload = if hook == ImplementationHook::TaskEventWait {
@@ -101,43 +91,13 @@ impl Lowerer<'_> {
                 current =
                     self.lower_primitive_requirements(expression, current, &source, selection, payload.as_slice())?;
 
-                let resume = self
-                    .builder
-                    .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+                let kind = if hook == ImplementationHook::TaskYield {
+                    MirSuspensionKind::Yield
+                } else {
+                    MirSuspensionKind::TaskEvent
+                };
 
-                let retention = self.frame_retention(&source)?;
-
-                let cancellation = self.suspension_cleanup_edge(&source, retention.clone())?;
-
-                let dispatch = self
-                    .builder
-                    .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
-
-                // Suspension and dispatch retain the same immutable cleanup edge.
-                self.branch_frame_cancellation(dispatch, &source, MirEdge::new(resume, []), cancellation.clone())?;
-
-                let state = self.next_frame_state()?;
-
-                self.builder.set_terminator(
-                    current,
-                    Self::retained_source(&source),
-                    MirTerminatorKind::Suspend {
-                        kind: if hook == ImplementationHook::TaskYield {
-                            MirSuspensionKind::Yield
-                        } else {
-                            MirSuspensionKind::TaskEvent
-                        },
-                        payload,
-                        resume_state: state,
-                        resume: MirEdge::new(dispatch, []),
-                        cancellation,
-                        registration: self.runtime_reference(RuntimeAbiRole::SuspensionRegistration),
-                        wake: self.runtime_reference(RuntimeAbiRole::Wake),
-                    },
-                );
-
-                self.frame_states.push(MirFrameState::new(state, dispatch, retention));
-
+                let resume = self.suspend_current_frame(kind, payload, current, &source)?;
                 let ty = self.expression_type(expression);
                 let value = self.unit_operand(ty);
 

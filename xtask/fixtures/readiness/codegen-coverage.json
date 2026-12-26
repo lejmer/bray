@@ -423,15 +423,6 @@
         "item": "UnitTranslator::translate_async_operation",
         "handles": "MirAsyncOperation::ReportCleanupIncident"
       }
-    },
-    {
-      "name": "DestroyTerminalTask",
-      "disposition": "translated",
-      "production": {
-        "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "item": "UnitTranslator::translate_async_operation",
-        "handles": "MirAsyncOperation::DestroyTerminalTask"
-      }
     }
   ],
   "host_operations": [
@@ -744,14 +735,6 @@
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
         "item": "UnitTranslator::translate_operation",
         "handles": "MirOperationKind::Cleanup"
-      }
-    },
-    {
-      "name": "MirFrameInitializer",
-      "variants": ["Callable", "TaskObservation"],
-      "production": {
-        "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "item": "UnitTranslator::translate_async_operation"
       }
     },
     {

@@ -171,6 +171,9 @@ An async test whose run boundary reports `RunResult.Panicked(report)` fails with
 
 An async test whose run boundary reports `RunResult.Cancelled` is reported as cancelled.
 
+A test that would pass fails when a panic is [reported](../async-and-concurrency/cancellation.md#cleanup-reports) while
+it runs, because no code received that panic.
+
 Children created by a test obey ordinary [task](../async-and-concurrency/task-handles-and-obligations.md),
 [standard-library thread and process](../async-and-concurrency/standard-library-concurrency.md), and
 [structured scope exit](../async-and-concurrency/structured-task-scope-exit.md) rules. Each test root resolves every

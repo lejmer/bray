@@ -124,8 +124,8 @@ pub(in crate::flow) struct BodyPremises<'body> {
     pub(in crate::flow) cleanups: CleanupCalls,
     /// The operation that makes the frame which the body awaits, by the block where the body goes on after it.
     pub(in crate::flow) awaited: HashMap<MirBlockId, MirOperationId>,
-    /// The call whose task the body observes, by the block where the body goes on after it awaits the observation.
-    pub(in crate::flow) observed: HashMap<MirBlockId, ObservedTask>,
+    /// The call whose task the body observes, by the operation that takes the result of the task.
+    pub(in crate::flow) observed: HashMap<MirOperationId, ObservedTask>,
 }
 
 impl Decisions {

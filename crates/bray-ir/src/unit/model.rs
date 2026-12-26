@@ -58,10 +58,8 @@ impl MirGeneratedLifecycleRole {
             | MirHelperReference::Conversion(_)
             | MirHelperReference::PanicReport
             | MirHelperReference::StandardLibrary(_)
-            | MirHelperReference::CreateFrame(_)
             | MirHelperReference::ComposeAwaitedFrame(_)
-            | MirHelperReference::CommitAwaitedCompletion(_)
-            | MirHelperReference::DestroyTerminalTask => None,
+            | MirHelperReference::CommitAwaitedCompletion(_) => None,
         }
     }
 }
@@ -487,10 +485,7 @@ impl MirUnit {
 
             let Some(
                 crate::MirOperationKind::Call(call)
-                | crate::MirOperationKind::Async(crate::MirAsyncOperation::CreateFrame {
-                    initializer: crate::MirFrameInitializer::Callable(call),
-                    ..
-                }),
+                | crate::MirOperationKind::Async(crate::MirAsyncOperation::CreateFrame { call, .. }),
             ) = operation.map(|operation| &mut operation.kind)
             else {
                 panic!("{id:?} is a call of {:?}", self.key);

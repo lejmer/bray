@@ -26,6 +26,17 @@ trusted internal func retain_wake_claim(pos source: &u64) -> Reference
         trusted owned_reference(owner = &result)
     )
     borrows()
+{
+    let borrowed = trusted borrow_wake_claim(source);
+
+    return trusted duplicate_reference(&borrowed);
+}
+
+// The caller keeps the claim, and with it the cell, for as long as it uses this view.
+trusted internal func borrow_wake_claim(pos source: &u64) -> Reference
+    requires(trusted bray.runtime.bootstrap.execution.wake_input(owner = source))
+    ensures(trusted bray.runtime.bootstrap.execution.wake_input(owner = source), trusted retained(owner = &result))
+    borrows()
     uses(raw_memory, unchecked_alias, intrinsic)
 {
     let address = std.numeric.truncate_to<usize, u64>(trusted std.memory.read<u64>(std.memory.address_of<u64>(source)));
@@ -65,9 +76,7 @@ trusted internal func retain_wake_claim(pos source: &u64) -> Reference
         };
     };
 
-    let borrowed = trusted borrow(source, slot);
-
-    return trusted duplicate_reference(&borrowed);
+    return trusted borrow(source, slot);
 }
 
 trusted internal func retain_source_claim(pos source: &u64) -> Reference

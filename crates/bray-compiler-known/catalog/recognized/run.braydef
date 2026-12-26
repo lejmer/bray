@@ -31,6 +31,18 @@ scope StandardRun at std.run {
 }
 
 scope StandardTask at std.task {
+    declaration StandardTaskJoin {
+        identity name join;
+
+        surface { internal async func join<T>(pos task: Task<T>) -> RunResult<T>; }
+    }
+
+    declaration StandardTaskCancel {
+        identity name cancel;
+
+        surface { internal async func cancel<T>(pos task: Task<T>) -> RunResult<T>; }
+    }
+
     declaration StandardTaskEventCreation {
         identity name create_task_event;
         implementation TaskEventCreation;

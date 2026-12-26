@@ -4,9 +4,8 @@ use bray_bound_tree::{CheckedMemoryOperationKind, ConversionTarget, SelectedConv
 use bray_symbols::{ConstantTermId, TypeId};
 
 use crate::{
-    MirAsyncOperation, MirCall, MirCallTarget, MirCleanupEdge, MirEdge, MirFrameInitializer, MirHostOperation,
-    MirOperand, MirOperationKind, MirPanicCause, MirPatternPredicate, MirPlace, MirProjectionKind, MirTerminatorKind,
-    MirUnit,
+    MirAsyncOperation, MirCall, MirCallTarget, MirCleanupEdge, MirEdge, MirHostOperation, MirOperand, MirOperationKind,
+    MirPanicCause, MirPatternPredicate, MirPlace, MirProjectionKind, MirTerminatorKind, MirUnit,
 };
 
 impl MirUnit {
@@ -349,13 +348,7 @@ fn collect_terminator_types(terminator: &MirTerminatorKind, types: &mut BTreeSet
 
 fn collect_async_types(operation: &MirAsyncOperation, types: &mut BTreeSet<TypeId>) {
     match operation {
-        MirAsyncOperation::CreateFrame { initializer, .. } => match initializer {
-            MirFrameInitializer::Callable(call) => collect_call_types(call, types),
-            MirFrameInitializer::TaskObservation { task, result, .. } => {
-                collect_operand_types(task, types);
-                types.extend([result.future_type(), result.completion_type()]);
-            }
-        },
+        MirAsyncOperation::CreateFrame { call, .. } => collect_call_types(call, types),
         MirAsyncOperation::MoveInactiveFrame { source, destination, .. } => {
             collect_place_types(source, types);
             collect_place_types(destination, types);
@@ -372,12 +365,8 @@ fn collect_async_types(operation: &MirAsyncOperation, types: &mut BTreeSet<TypeI
         MirAsyncOperation::ComposeAwaitedFrame { frame, .. } | MirAsyncOperation::StartTask { value: frame, .. } => {
             collect_operand_types(frame, types);
         }
-        MirAsyncOperation::DestroyTerminalTask { task } => {
-            collect_operand_types(task, types);
-        }
-        MirAsyncOperation::RequestTaskCancellation { task, .. } | MirAsyncOperation::ResolveTask { task, .. } => {
-            collect_place_types(task, types)
-        }
+        MirAsyncOperation::ResolveTask { task, .. } => collect_operand_types(task, types),
+        MirAsyncOperation::RequestTaskCancellation { task, .. } => collect_place_types(task, types),
         MirAsyncOperation::PublishTerminalState { state, .. } => {
             for operand in state.operands() {
                 collect_operand_types(operand, types);

@@ -185,6 +185,7 @@ impl Compilation {
 
         let substitution = self.realize_codegen_substitution(callable.substitution())?;
         let callable = CallableInstanceData::new(callable.definition(), substitution);
+        let callable = self.called_function(callable, cancellation)?;
 
         let template = match default_provider {
             Some(provider) => self.runtime_default_template(

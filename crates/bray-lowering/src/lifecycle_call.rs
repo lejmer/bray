@@ -1,7 +1,7 @@
 use bray_bound_tree::BoundCallResult;
 use bray_ir::{
-    MirAsyncOperation, MirCall, MirCallTarget, MirCallableReference, MirCapacityError, MirFrameInitializer,
-    MirFrameReference, MirOperand, MirOperationCommit, MirOperationKind, MirPlace, MirValueId,
+    MirAsyncOperation, MirCall, MirCallTarget, MirCallableReference, MirCapacityError, MirFrameReference, MirOperand,
+    MirOperationCommit, MirOperationKind, MirPlace, MirValueId,
 };
 use bray_symbols::{BorrowKind, TypeId};
 
@@ -45,7 +45,7 @@ pub(crate) fn lower_lifecycle_call(
         BoundCallResult::Immediate(_) => MirOperationKind::Call(Box::new(call)),
         BoundCallResult::LazyFuture(_) => MirOperationKind::Async(MirAsyncOperation::CreateFrame {
             frame: MirFrameReference::Erased,
-            initializer: MirFrameInitializer::Callable(Box::new(call)),
+            call: Box::new(call),
         }),
     };
 

@@ -59,24 +59,11 @@ trusted internal func root_observation(pos handle: u64) -> bray.runtime.bootstra
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
-    let mut nested = std.memory.uninit<Context>();
-    let scope = trusted root_scope(&mut nested);
-
-    let result = if scope.status == 0
-    {
-        yield trusted root_observation_action(trusted entry_current(&scope), &handle);
-    }
-    else
-    {
-        yield runtime_failure(scope.status);
-    };
+    let result = trusted wait_for_outcome(&handle);
 
     _ = bray.runtime.bootstrap.entry.test_host.notify(bray.runtime.bootstrap.entry.test_host.Event.Ended);
 
     bray.runtime.bootstrap.entry.test_host.publish_outcome(&result);
-
-    // Terminal outcome ownership leaves before its task's final completion.
-    _ = trusted finish_entry_scope(scope);
 
     return result;
 }

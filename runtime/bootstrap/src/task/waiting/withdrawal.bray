@@ -19,7 +19,7 @@ trusted internal func take_registration(pos slot: &mut Slot) -> WaitRegistration
 // Withdrawal uses the admitted previous/next links and never scans waiters.
 // A terminal transition commits the still-linked owner to delivery. Resumption
 // waits for its pop, which releases the link before waking the continuation.
-trusted internal func withdraw_wait(pos parent: &Reference, pos preserve_unready_event: bool) -> bool
+trusted internal func withdraw_wait(pos parent: &Reference, pos preserve_unready: bool) -> bool
     requires(trusted retained(owner = parent), trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(trusted retained(owner = parent))
     uses(intrinsic)
@@ -45,9 +45,9 @@ trusted internal func withdraw_wait(pos parent: &Reference, pos preserve_unready
         let mut registration = trusted take_optional_registration(taken);
         let committed = trusted wait_committed(&registration, &lease);
 
-        // A stale wake or shielded recovery retains an event wait until delivery.
+        // A stale wake or shielded recovery retains the wait until delivery.
         // Neither an unready link nor committed delivery admits another producer callback.
-        if committed || preserve_unready_event && registration.resources.target matches WaitTarget.Event(_)
+        if committed || preserve_unready
         {
             trusted store_registration(registration, &lease);
 
@@ -94,14 +94,7 @@ trusted internal func wait_committed(
     let mut guard = trusted lock_cell(observed);
     let child = guard.get();
 
-    return if owner.retirement == 0
-    {
-        yield child.phase matches Phase.Terminal(_) | Phase.Resolved;
-    }
-    else
-    {
-        yield child.retirement matches Retirement.Complete;
-    };
+    return child.phase matches Phase.Terminal(_) | Phase.Resolved;
 }
 
 trusted internal func unlink_registration(
@@ -153,14 +146,7 @@ trusted internal func unlink_registration(
                 let mut access = trusted task_slot_access(trusted registration_target(owner), lease);
                 let observed_slot = trusted link_slot(lease, &mut access);
 
-                if owner.retirement == 0
-                {
-                    observed_slot.terminal_waiters = owner.next;
-                }
-                else
-                {
-                    observed_slot.retirement_waiters = owner.next;
-                }
+                observed_slot.terminal_waiters = owner.next;
             }
         }
         case WaitTarget.Event(_)

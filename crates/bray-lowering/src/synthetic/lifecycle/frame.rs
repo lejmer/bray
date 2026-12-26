@@ -320,7 +320,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 source.clone(),
                 MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
                     frame: bray_ir::MirFrameReference::Erased,
-                    initializer: bray_ir::MirFrameInitializer::Callable(Box::new(call)),
+                    call: Box::new(call),
                 }),
                 Some(future),
             )
