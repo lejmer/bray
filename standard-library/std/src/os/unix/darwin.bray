@@ -15,11 +15,16 @@ const O_CLOEXEC: i32 = std.os.darwin.O_CLOEXEC;
 
 const O_CREAT: i32 = std.os.darwin.O_CREAT;
 
+const O_DIRECTORY: i32 = std.os.darwin.O_DIRECTORY;
+
 const O_EXCL: i32 = std.os.darwin.O_EXCL;
 
 const O_RDONLY: i32 = std.os.darwin.O_RDONLY;
 
 const O_RDWR: i32 = std.os.darwin.O_RDWR;
+
+// Opens a directory only to find paths in it, which needs no permission to read it.
+const O_SEARCH_DIRECTORY: i32 = std.os.darwin.O_SEARCH;
 
 const O_TRUNC: i32 = std.os.darwin.O_TRUNC;
 
@@ -62,15 +67,16 @@ const FILE_STATUS_SIZE: usize = std.os.darwin.FILE_STATUS_SIZE;
 const FILE_STATUS_SIZE_OFFSET: usize = std.os.darwin.FILE_STATUS_SIZE_OFFSET;
 
 trusted func close(pos descriptor: i32) -> i32
+    executes(total)
     uses(foreign_call)
 {
     return trusted std.os.darwin.close(descriptor);
 }
 
-trusted func create_directory(pos path: DataPointer<u8>, mode: u32) -> i32
+trusted func create_directory_at(pos directory: i32, pos path: DataPointer<u8>, mode: u32) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.darwin.mkdir(path, mode = mode);
+    return trusted std.os.darwin.create_directory_at(directory, path, mode);
 }
 
 trusted func close_directory(pos directory: DataPointer<u8>) -> i32
@@ -162,16 +168,17 @@ trusted func open_file(pos path: DataPointer<u8>, flags: i32, mode: u32) -> i32
     return trusted std.os.darwin.open(path, flags, mode);
 }
 
-trusted func open_directory(pos path: DataPointer<u8>) -> DataPointer<u8>
+trusted func open_file_at(pos directory: i32, pos path: DataPointer<u8>, flags: i32, mode: u32) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.darwin.open_directory(path);
+    return trusted std.os.darwin.open_at(directory, path, flags, mode);
 }
 
-trusted func path_status(pos path: DataPointer<u8>, pos status: DataPointer<u8>) -> i32
+// The directory stream owns the descriptor when this succeeds.
+trusted func directory_from_descriptor(pos descriptor: i32) -> DataPointer<u8>
     uses(foreign_call)
 {
-    return trusted std.os.darwin.path_status(path, status);
+    return trusted std.os.darwin.directory_from_descriptor(descriptor);
 }
 
 trusted func read_directory(pos directory: DataPointer<u8>) -> DataPointer<u8>
@@ -204,22 +211,27 @@ trusted func read(pos descriptor: i32, pos destination: DataPointer<u8>, pos len
     return trusted std.os.darwin.read(descriptor, destination = destination, length = length);
 }
 
-trusted func remove_directory(pos path: DataPointer<u8>) -> i32
+trusted func remove_directory_at(pos directory: i32, pos path: DataPointer<u8>) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.darwin.rmdir(path);
+    return trusted std.os.darwin.remove_path_at(directory, path, flags = std.os.darwin.AT_REMOVEDIR);
 }
 
-trusted func remove_file(pos path: DataPointer<u8>) -> i32
+trusted func remove_file_at(pos directory: i32, pos path: DataPointer<u8>) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.darwin.unlink(path);
+    return trusted std.os.darwin.remove_path_at(directory, path, flags = 0);
 }
 
-trusted func rename_path(pos source: DataPointer<u8>, pos destination: DataPointer<u8>) -> i32
+trusted func rename_at(
+    pos source_directory: i32,
+    pos source: DataPointer<u8>,
+    pos destination_directory: i32,
+    pos destination: DataPointer<u8>,
+) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.darwin.rename(source, destination);
+    return trusted std.os.darwin.rename_at(source_directory, source, destination_directory, destination);
 }
 
 trusted func write(pos descriptor: i32, pos source: DataPointer<u8>, pos length: usize) -> isize
@@ -319,6 +331,15 @@ trusted func add_spawn_working_directory(pos actions: DataPointer<u8>, path: Dat
     return trusted std.os.darwin.spawn_actions_add_chdir(
         trusted std.memory.reinterpret<std.os.darwin.PosixSpawnFileActions, u8>(actions),
         path,
+    );
+}
+
+trusted func add_spawn_directory_descriptor(pos actions: DataPointer<u8>, descriptor: i32) -> i32
+    uses(foreign_call, layout_reinterpret)
+{
+    return trusted std.os.darwin.spawn_actions_add_fchdir(
+        trusted std.memory.reinterpret<std.os.darwin.PosixSpawnFileActions, u8>(actions),
+        descriptor,
     );
 }
 

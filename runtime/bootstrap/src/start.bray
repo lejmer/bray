@@ -1,0 +1,74 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.start;
+
+using core.atomic;
+using core.target;
+using std.memory;
+using internal bray.runtime.bootstrap.heap;
+using internal std.platform;
+
+// The address of the process state that this image recorded, or 0. Every image has its own record, so a loaded library
+// doesn't see the one of the program that loaded it.
+internal static RECORDED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+// Operation 0 records the process state unless that happened, and returns its address. The result is 0 when there is no
+// memory for it. Operation 1 ends the record of a loaded image, after the last source of the image has run. A program
+// keeps its record until the process ends, so the record must not hold anything that a shutdown waits for.
+@abi(c)
+trusted internal func state(pos operation: u32) -> usize
+    uses(intrinsic, raw_memory, unchecked_init)
+{
+    if operation != 0
+    {
+        release(core.atomic.exchange<usize, 3>(&RECORDED, 0));
+
+        return 0;
+    }
+
+    let recorded = core.atomic.load<usize, 1>(&RECORDED);
+
+    if recorded != 0
+    {
+        return recorded;
+    }
+
+    let memory = bray.runtime.bootstrap.heap.value_memory<std.platform.ProcessStart>();
+
+    if std.memory.is_null<std.platform.ProcessStart>(memory.address)
+    {
+        return 0;
+    }
+
+    trusted std.memory.write<std.platform.ProcessStart>(memory.address, internal std.platform.record_process_start());
+
+    let address = trusted core.target.expose_address<std.platform.ProcessStart>(memory.address);
+
+    let (winner, published) = core.atomic.compare_exchange<usize, 3, 1>(&RECORDED, expected = 0, desired = address);
+
+    if published
+    {
+        return address;
+    }
+
+    // Another thread entered the product at the same time. Both use its record.
+    release(address);
+
+    return winner;
+}
+
+trusted internal func release(pos address: usize)
+    uses(raw_memory)
+{
+    if address == 0
+    {
+        return;
+    }
+
+    let pointer: DataPointer<std.platform.ProcessStart> = internal std.platform.recorded_process_start(address);
+
+    {
+        _ = trusted std.memory.read<std.platform.ProcessStart>(pointer);
+    }
+
+    bray.runtime.bootstrap.heap.free_value_memory<std.platform.ProcessStart>(pointer);
+}

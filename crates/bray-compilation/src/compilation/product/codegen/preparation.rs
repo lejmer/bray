@@ -37,6 +37,7 @@ pub(super) struct NativeCodegenPreparation {
     pub(super) native_lanes: BTreeMap<CodegenInstanceKey, &'static [bray_runtime_interface::ExecutionLaneRequirement]>,
     pub(super) runtime_dependencies:
         BTreeMap<bray_runtime_abi::NativeStaticIdentity, Vec<bray_runtime_abi::NativeStaticIdentity>>,
+    pub(super) records_start: bool,
 }
 
 impl Compilation {
@@ -244,6 +245,7 @@ impl Compilation {
                 native_statics: Vec::new(),
                 native_lanes: BTreeMap::new(),
                 runtime_dependencies: BTreeMap::new(),
+                records_start: false,
             });
         }
 
@@ -378,6 +380,13 @@ impl Compilation {
             BTreeMap::new()
         };
 
+        // An archive leaves the record to the product that links it.
+        let records_start = final_image
+            && reachability
+                .demands()
+                .iter()
+                .any(|demand| demand.role() == Some(bray_runtime_interface::RuntimeAbiRole::ProcessStartState));
+
         Ok(NativeCodegenPreparation {
             native_links: self.native_product_link_requirements(Some(&reachability), cancellation)?,
             host,
@@ -388,6 +397,7 @@ impl Compilation {
             native_statics,
             native_lanes,
             runtime_dependencies,
+            records_start,
         })
     }
 

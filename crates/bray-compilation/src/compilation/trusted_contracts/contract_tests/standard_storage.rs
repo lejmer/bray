@@ -130,16 +130,19 @@ fn production_native_paths_preserve_their_admitted_input_contracts() {
             "module app;",
         );
 
-        let posix_text = (target == bray_target::NativeTarget::X86_64LinuxGnu).then_some("copy_native_text_entry");
+        let target_helpers: &[&str] = if target == bray_target::NativeTarget::X86_64LinuxGnu {
+            &["prepare_start_path", "copy_native_text_entry"]
+        } else {
+            &["prepare_joined_path"]
+        };
 
         for name in [
-            "prepare_native_path",
             "prepare_file_open",
             "prepare_dynamic_library_open_path",
             "platform_path_rename",
         ]
         .into_iter()
-        .chain(posix_text)
+        .chain(target_helpers.iter().copied())
         {
             let key = source_function_body_key(&compilation, name);
 

@@ -166,12 +166,19 @@ internal callable ProviderRoot =
     trusted func(pos key: usize, pos output: DataPointer<bray.runtime.bootstrap.provider.Reference>) -> u32
         requires(trusted native_host());
 
+internal callable StartState =
+    @abi(c)
+    trusted func(pos operation: u32) -> usize;
+
 @copy
 @layout(c)
 internal struct ProviderOperations
 {
     formation: ProviderFormation;
     root: ProviderRoot;
+
+    // The entry of `StartState`, or null when the image can't observe the process state with which it started.
+    start: core.memory.SharedPointer<u8>;
 }
 
 @copy

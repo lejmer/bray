@@ -1,0 +1,207 @@
+@link(name = "bray_process_start")
+trusted module process_start;
+
+using std.fs;
+using std.io;
+using std.path;
+using std.process;
+using std.testing;
+using std.path.PathEquatable;
+
+@abi(c)
+@symbol(name = "bray_process_state_change")
+extern trusted func change_process_state() -> u32
+    uses(foreign_call);
+
+@abi(c)
+@symbol(name = "bray_process_descriptors_restricted")
+extern trusted func descriptors_restricted() -> u32
+    uses(foreign_call);
+
+func path(pos text: string) -> std.path.Path
+{
+    return std.testing.assert_ok<std.path.Path, std.path.PathError>(std.path.Path.from_string(&text));
+}
+
+func native(pos text: string) -> std.path.NativeText
+{
+    return std.testing.assert_ok<std.path.NativeText, std.path.PathError>(std.path.NativeText.from_string(&text));
+}
+
+func joined(pos base: &std.path.Path, pos child: string) -> std.path.Path
+{
+    return std.testing.assert_ok<std.path.Path, std.path.PathError>(base.join(&path(child)));
+}
+
+func text(pos value: &std.path.NativeText) -> string
+{
+    return std.testing.assert_ok<string, std.path.PathError>(value.to_string());
+}
+
+func start_value() -> string
+{
+    let value: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(
+        std.process.environment().value(&native("BRAY_PROCESS_START"))
+    );
+
+    return text(&value);
+}
+
+func exists(pos value: &std.path.Path) -> bool
+{
+    return std.fs.metadata(value) matches Ok(_);
+}
+
+func create_file(pos value: &std.path.Path)
+{
+    let options: std.fs.OpenOptions = std.fs.OpenOptions(
+        access = std.fs.FileAccess.Write,
+        creation = std.fs.FileCreation.CreateNew,
+    );
+
+    let mut file: std.fs.File = std.testing.assert_ok<std.fs.File, std.io.IoError>(
+        std.fs.File.open(value, options = options)
+    );
+
+    std.testing.assert_ok<unit, std.io.IoError>(file.close());
+}
+
+// Every operation finds the start directory, although the process is in another one.
+func relative_paths_use_the_start_directory(pos start: &std.path.Path)
+{
+    let directory: std.path.Path = path("process-start-files");
+    let absolute: std.path.Path = joined(start, "process-start-files");
+    let first: std.path.Path = path("process-start-files/first");
+    let second: std.path.Path = path("process-start-files/second");
+
+    _ = std.fs.remove_file(&first);
+    _ = std.fs.remove_file(&second);
+    _ = std.fs.remove_directory(&directory);
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.create_directory(&directory));
+    assert(exists(&absolute), "the directory was created elsewhere");
+
+    create_file(&first);
+    assert(exists(&joined(&absolute, "first")), "the file was created elsewhere");
+    assert(exists(&first), "the metadata came from elsewhere");
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.rename(&first, &second));
+    assert(exists(&joined(&absolute, "second")), "the file was renamed elsewhere");
+
+    // Each of the two paths has its own directory.
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.rename(&joined(&absolute, "second"), &first));
+
+    assert(exists(&joined(&absolute, "first")), "the relative destination is elsewhere");
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.rename(&first, &joined(&absolute, "second")));
+    assert(exists(&second), "the relative source is elsewhere");
+
+    let mut entries: std.fs.Directory = std.testing.assert_ok<std.fs.Directory, std.io.IoError>(
+        std.fs.Directory.open(&directory)
+    );
+
+    _ = std.testing.assert_present<std.fs.DirectoryEntry>(
+        std.testing.assert_ok<std.fs.DirectoryEntry?, std.io.IoError>(entries.next())
+    );
+
+    std.testing.assert_ok<unit, std.io.IoError>(entries.close());
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&second));
+    assert(!exists(&joined(&absolute, "second")), "the file was removed elsewhere");
+}
+
+func run_child(
+    pos mode: string,
+    pos program: &std.path.Path,
+    pos directory: std.path.Path?,
+    pos expected: &std.path.Path
+)
+{
+    let mut command: std.process.ChildCommand = std.testing.assert_ok<std.process.ChildCommand, std.process.ChildError>(
+        std.process.ChildCommand(path(text(program.as_native())))
+    );
+
+    std.testing.assert_ok<unit, std.process.ChildError>(command.argument(native(mode)));
+    std.testing.assert_ok<unit, std.process.ChildError>(command.argument(native(text(expected.as_native()))));
+
+    if let ?selected = directory
+    {
+        command.working_directory(selected);
+    }
+
+    let mut child: std.process.ChildProcess = std.testing.assert_ok<std.process.ChildProcess, std.process.ChildError>(
+        command.spawn()
+    );
+
+    let status: std.process.ExitStatus = std.testing.assert_ok<std.process.ExitStatus, std.process.ChildError>(
+        child.wait()
+    );
+
+    assert(status matches Code(0), "the child failed");
+}
+
+// The first use of one part must not decide when the program reads the other one.
+trusted func check_child(pos mode: &string, pos expected: &string)
+    uses(foreign_call)
+{
+    if mode == "directory-first"
+    {
+        assert(text(std.process.current_directory().as_native()) == expected, "the child is elsewhere");
+        assert(trusted change_process_state() == 1);
+        assert(start_value() == "start", "the child got a changed environment");
+
+        return;
+    }
+
+    assert(start_value() == "start", "the child got a changed environment");
+    assert(trusted change_process_state() == 1);
+    assert(text(std.process.current_directory().as_native()) == expected, "the child is elsewhere");
+}
+
+// The program starts although it can't open its directory. Only the operations that need the directory fail.
+func check_unavailable_directory()
+{
+    assert(!exists(&path("process-start")), "a path has no directory");
+    assert(std.fs.create_directory(&path("process-start")) matches Error(_), "a path has no directory");
+    assert(exists(&path("/")), "an absolute path needs the start directory");
+    assert(start_value() == "start", "the environment is not the one of the start");
+}
+
+trusted func main()
+    uses(foreign_call)
+{
+    // Without descriptors, the program can't read its arguments either.
+    if trusted descriptors_restricted() == 1
+    {
+        assert(trusted change_process_state() == 1);
+        check_unavailable_directory();
+
+        return;
+    }
+
+    let arguments: std.process.Arguments = std.process.arguments();
+    let program: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(arguments.value_at(0));
+
+    if let ?expected = arguments.value_at(1)
+    {
+        check_child(&text(&program), &text(&expected));
+
+        return;
+    }
+
+    assert(trusted change_process_state() == 1);
+    assert(start_value() == "start", "the environment is not the one of the start");
+
+    let start: std.path.Path = std.process.current_directory();
+
+    assert(text(start.as_native()) != "/", "the directory is not the one of the start");
+    relative_paths_use_the_start_directory(&start);
+
+    let relative: std.path.Path = path(text(&program));
+    let files: std.path.Path = joined(&start, "process-start-files");
+
+    run_child("directory-first", &relative, none, &start);
+    run_child("environment-first", &relative, path("process-start-files"), &files);
+    run_child("directory-first", &relative, joined(&start, "process-start-files"), &files);
+    run_child("environment-first", &joined(&start, text(&program)), none, &start);
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_directory(&path("process-start-files")));
+}

@@ -108,6 +108,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     fn begin_product_entry(&mut self) -> Result<(), CodegenFailure> {
+        self.admit_product_entry()?;
+
+        crate::translation::product::start_record(self.types.context(), self.module, self.request, &self.builder)
+    }
+
+    fn admit_product_entry(&mut self) -> Result<(), CodegenFailure> {
         let Some(host) = self.request.mappings().product_host() else {
             return Ok(());
         };

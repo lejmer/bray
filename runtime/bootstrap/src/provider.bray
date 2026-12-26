@@ -130,29 +130,8 @@ trusted internal func acquire(pos key: usize, pos output: DataPointer<Reference>
 
         if !core.memory.is_null<bray.runtime.bootstrap.host.product.ProviderOperations>(selected.provider.address)
         {
-            let address = trusted lambda(
-                pos descriptor: &bray.runtime.bootstrap.host.product.Descriptor
-            ) -> DataPointer<bray.runtime.bootstrap.host.product.ProviderOperations>
-                requires(trusted bray.runtime.bootstrap.host.product.native_host())
-                ensures(
-                    trusted core.memory.valid_read<bray.runtime.bootstrap.host.product.ProviderOperations>(
-                        pointer = result,
-                        count = 1
-                    ),
-                    trusted core.memory.initialized_as<bray.runtime.bootstrap.host.product.ProviderOperations>(
-                        pointer = result
-                    ),
-                    trusted core.memory.aligned_for<bray.runtime.bootstrap.host.product.ProviderOperations>(
-                        pointer = result
-                    )
-                )
-                executes(pure, total)
-            {
-                return descriptor.provider.address;
-            };
-
             let operations = trusted std.memory.read<bray.runtime.bootstrap.host.product.ProviderOperations>(
-                trusted address(&selected)
+                trusted bray.runtime.bootstrap.host.product.provider_operations(&selected)
             );
 
             return trusted operations.root(key, output);

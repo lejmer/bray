@@ -239,14 +239,13 @@ impl BodyPremises<'_> {
         let terms = ValueTerms { contents: terms, owners: None };
         let mut found = ChangedValues::new(OtherChanges::None);
 
-        terms.contents.visit_held(
-            |_, _| true,
-            |_, held, term| {
+        for (holder, held) in self.terms.holders() {
+            if let Some(term) = terms.contents.held(holder) {
                 let seen = terms.readable(&Seen { term, owner: None });
 
                 self.add_changed(&seen, held, Where::Anywhere, &mut found);
-            },
-        );
+            }
+        }
 
         found.values.retain(|value| value.ty == ty);
 

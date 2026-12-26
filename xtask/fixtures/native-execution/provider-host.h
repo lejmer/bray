@@ -61,6 +61,7 @@ typedef struct
 {
     uint32_t (*form)(uintptr_t, const provider_binding*, provider_observation*);
     uint32_t (*root)(uintptr_t, provider_reference*);
+    uintptr_t (*start)(uint32_t operation);
 } provider_operations;
 
 typedef uintptr_t (*static_access)(void);
