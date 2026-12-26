@@ -131,6 +131,35 @@ trusted internal func exchange_closing_execution(
     trusted core.target.abort();
 }
 
+// The address of the execution that an attachment owns, or zero without one. It doesn't need the native slots of the
+// thread, which the system can empty in any order.
+trusted internal func attachment_execution_address(pos identity: u64) -> usize
+    uses(intrinsic)
+{
+    let lease = host_access();
+
+    if !lease.active
+    {
+        return 0;
+    }
+
+    let mut anchor = trusted host_anchor(&lease);
+    let host = trusted host_value(&lease, &mut anchor);
+
+    if let ?mut storage = host.storage
+    {
+        if let ?entry = find_attachment(&mut storage, identity, 0)
+        {
+            if let ?execution = entry.execution
+            {
+                return trusted core.target.expose_address<u8>(execution.resource.address);
+            }
+        }
+    }
+
+    return 0;
+}
+
 trusted internal func take_execution_owner(pos owner: ExecutionOwner?) -> ExecutionOwner
     requires(owner matches ?_, owner matches none || trusted execution_option_owned(owner = &owner))
     ensures(trusted execution_owned(owner = &result))

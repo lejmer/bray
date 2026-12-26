@@ -94,10 +94,7 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
     }
 
     // Only threads with thread-local values need it.
-    if !bray.runtime.bootstrap.thread.destruction.observe_thread_exit()
-    {
-        return 4;
-    }
+    bray.runtime.bootstrap.thread.destruction.observe_thread_exit();
 
     if trusted enter_domain(key, 0) == 0 || !trusted access_thread_dependencies(key, registration.identity)
     {

@@ -2,7 +2,4 @@
 trusted internal module bray.runtime.bootstrap.thread.destruction;
 
 // The storage slot of an attachment ends it while its statics still exist, so nothing else observes the exit.
-trusted internal func observe_thread_exit() -> bool
-{
-    return true;
-}
+trusted internal func observe_thread_exit() {}

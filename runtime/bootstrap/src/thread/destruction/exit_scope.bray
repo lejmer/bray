@@ -59,8 +59,11 @@ trusted internal func finish_native_attachment(pos value: DataPointer<u8>)
 // never returns, so its attachment stays as it is until the process ends.
 trusted internal func finish_inactive_attachment(pos value: DataPointer<u8>)
     requires(trusted native_attachment_exit())
+    uses(intrinsic)
 {
-    if internal bray.runtime.bootstrap.execution.thread_driver_idle()
+    let identity = trusted core.target.expose_address<u8>(value) as u64;
+
+    if internal bray.runtime.bootstrap.execution.attachment_idle(identity)
     {
         trusted finish_native_attachment(value);
     }

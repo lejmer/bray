@@ -19,33 +19,27 @@ static EXIT_KEY: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
 // macOS releases the thread-local memory of an image before it empties the storage slots that the image created. The
 // slot of an attachment would therefore end it after its statics are gone. This callback runs before that release, as
 // it does for C++ thread-local objects. The caller is about to create a thread-local static of this image. macOS never
-// unloads an image that has one, so the callback stays valid. The result is false when the thread can't observe its
-// exit.
-trusted internal func observe_thread_exit() -> bool
+// unloads an image that has one, so the callback stays valid.
+trusted internal func observe_thread_exit()
 {
     let selected = exit_slot();
 
-    if selected == 0
+    if selected != 0
     {
-        return false;
-    }
+        if internal bray.runtime.bootstrap.host.load_attachment_identity(selected - 1) != 0
+        {
+            return;
+        }
 
-    if internal bray.runtime.bootstrap.host.load_attachment_identity(selected - 1) != 0
-    {
-        return true;
-    }
-
-    if !mark_exit_callback(selected - 1, 1)
-    {
-        return false;
+        // Without a mark, the next static registers the callback again. A repeated callback finds no attachment.
+        _ = mark_exit_callback(selected - 1, 1);
     }
 
     trusted internal std.thread.platform_thread_exit_observe(observed_exit_address());
-
-    return true;
 }
 
-// Several threads can create the slot at the same time. The first one that publishes its key wins.
+// Several threads can create the slot at the same time. The first one that publishes its key wins. The result is zero
+// when the process has no slot left.
 trusted internal func exit_slot() -> u64
 {
     let published = core.atomic.load<u64, 1>(&EXIT_KEY);
@@ -98,8 +92,13 @@ trusted internal func observed_thread_exit(pos value: DataPointer<u8>)
 {
     _ = value;
 
-    // A later callback of the thread can attach it again.
-    _ = mark_exit_callback(core.atomic.load<u64, 1>(&EXIT_KEY) - 1, 0);
+    let selected = core.atomic.load<u64, 1>(&EXIT_KEY);
+
+    if selected != 0
+    {
+        // A later callback of the thread can attach it again.
+        _ = mark_exit_callback(selected - 1, 0);
+    }
 
     let identity = internal bray.runtime.bootstrap.host.current_native_thread_identity();
 
