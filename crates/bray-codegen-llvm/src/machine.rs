@@ -113,8 +113,15 @@ impl LlvmTargetMachine {
     }
 
     pub(crate) fn serialize(&self, module: &Module<'_>, file_type: FileType) -> Result<Vec<u8>, CodegenFailure> {
-        self.machine
-            .write_to_memory_buffer(module, file_type)
+        let (buffer, error) =
+            crate::errors::collect_errors(module, || self.machine.write_to_memory_buffer(module, file_type));
+
+        // LLVM still returns machine code for some errors, such as inline assembly without enough registers.
+        if let Some(error) = error {
+            return Err(CodegenFailure::backend_library(error));
+        }
+
+        buffer
             .map(|buffer| buffer.as_slice().to_vec())
             .map_err(CodegenFailure::backend_library)
     }
@@ -271,5 +278,32 @@ mod tests {
         );
 
         assert!(!module.get_data_layout().as_str().is_empty());
+    }
+
+    #[test]
+    fn inline_assembly_without_enough_registers_fails() {
+        let target = codegen_target();
+
+        let machine = LlvmTargetMachine::create(&target).expect("LLVM must support the test target");
+        let context = inkwell::context::Context::create();
+        let clobbers = (0..16).map(|index| format!(",~{{xmm{index}}}")).collect::<String>();
+
+        let ir = format!(
+            "define double @entry() {{\n\
+             %value = call double asm sideeffect \"\", \"=x{clobbers}\"()\n\
+             ret double %value\n\
+             }}"
+        );
+
+        let buffer = inkwell::memory_buffer::MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "assembly");
+        let module = context.create_module_from_ir(buffer).expect("the fixture must parse");
+
+        machine.configure_module(&module);
+
+        let error = machine
+            .serialize(&module, inkwell::targets::FileType::Object)
+            .expect_err("no register is left for the operand");
+
+        assert!(format!("{error:?}").contains("register"), "{error:?}");
     }
 }
