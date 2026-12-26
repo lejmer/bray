@@ -71,10 +71,10 @@ trusted func close(pos descriptor: i32) -> i32
     return trusted std.os.linux.close(descriptor);
 }
 
-trusted func create_directory_at(pos directory: i32, pos path: DataPointer<u8>, mode: u32) -> i32
+trusted func create_directory_at(pos directory: i32, pos path: DataPointer<u8>, mode: u16) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.linux.create_directory_at(directory, path, mode);
+    return trusted std.os.linux.create_directory_at(directory, path, mode as u32);
 }
 
 trusted func close_directory(pos directory: DataPointer<u8>) -> i32

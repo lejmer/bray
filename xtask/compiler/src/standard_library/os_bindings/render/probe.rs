@@ -354,7 +354,16 @@ fn render_static_symbol(
     static_: &StaticDescription,
     probe_name: &str,
 ) {
-    if target.system == "windows" || plain_native_symbol(&static_.native, &static_.symbol) {
+    if target.system == "windows" {
+        return;
+    }
+
+    // The macOS headers do not declare `environ`. Where the headers declare a static, C accepts the same declaration
+    // again and refuses a different type.
+    if plain_native_symbol(&static_.native, &static_.symbol) {
+        writeln!(source, "extern {} {};", static_.native_type, static_.native)
+            .expect("writing to a string must succeed");
+
         return;
     }
 
