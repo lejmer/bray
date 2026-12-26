@@ -20,6 +20,24 @@ pub(in crate::performance) struct Workload {
 }
 
 impl Workload {
+    /// Counts the operations that join a relative path with the start directory, each in one allocation.
+    ///
+    /// Only Windows joins them. The storage expectation leaves these allocations out, because their size depends on
+    /// the directory in which the program starts.
+    pub(in crate::performance) fn start_directory_joins(&self, target: bray_target::NativeTarget) -> u64 {
+        if target.object_format() != bray_target::ObjectFormat::Coff {
+            return 0;
+        }
+
+        match self.id {
+            // The program opens the file once and removes it twice.
+            "file_output" => 3,
+            // Each of the 8 rounds has 8 operations with a path.
+            "filesystem_reused_paths" => 8 * 8,
+            _ => 0,
+        }
+    }
+
     pub(in crate::performance) fn storage_expectation(
         &self,
         target: bray_target::NativeTarget,

@@ -17,6 +17,10 @@ pub(super) fn call_parts(
         parts.attribute("cleanup", "true");
     }
 
+    if call.completes_directly() {
+        parts.attribute("completes_directly", "true");
+    }
+
     match call.target() {
         MirCallTarget::Lifecycle { role, ty } => {
             parts.attribute("dispatch", "lifecycle_frame");

@@ -18,8 +18,10 @@ enclosing storage, while recursive or erased frames use owned indirection. Only 
 change the chain or invoke generated operations. Runtime locks are released before callbacks execute.
 
 An iterative driver enters children and returns results at callback boundaries. Async depth therefore does not become
-native call-stack depth. Results move once into admitted destinations, and frames remain alive until their remaining
-cleanup and storage borrows end. Ordinary synchronous foreign reentry retains its native nesting.
+native call-stack depth. A child that can never suspend is an ordinary call without an activation. That adds only a
+bounded depth, because a function that can await itself always keeps its own activation. Results move once into admitted
+destinations, and frames remain alive until their remaining cleanup and storage borrows end. Ordinary synchronous
+foreign reentry retains its native nesting.
 
 ## Wakes and readiness
 

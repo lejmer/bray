@@ -399,6 +399,56 @@ fn aggregate_static_relocation_preserves_native_export_names() {
 
 #[test]
 #[ignore = "tier:native"]
+fn imports_request_their_symbol_version() {
+    let source = r#"
+            trusted module app;
+            using core.memory;
+            @link(name = "versioned")
+            @symbol(name = "read", version = "V1")
+            @abi(c)
+            extern trusted func read() -> i32
+                uses(foreign_call);
+            @link(name = "versioned")
+            @symbol(name = "state", version = "V2")
+            extern trusted static STATE: i32;
+            trusted func check() -> bool
+                uses(foreign_call)
+            {
+                return trusted read() == 1 && core.memory.is_null<i32>(STATE);
+            }
+        "#;
+
+    let target = SelectedTarget::for_native(bray_target::NativeTarget::X86_64LinuxGnu);
+
+    let link = bray_symbols::NativeLinkRequirement::new(
+        bray_base::NonEmptySharedStr::try_new("versioned").expect("fixture library name must be nonempty"),
+        bray_symbols::NativeLinkKind::Dynamic,
+    );
+
+    let (backend, compilation) = codegen_compilation(source_request_with_runtime(
+        &[source],
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, target).with_native_link_inputs([link]),
+    ));
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    let plan = development_native_plan(&compilation).expect("fixture product must reach native planning");
+
+    let ir = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr)
+        .iter()
+        .map(|artifact| String::from_utf8_lossy(artifact).into_owned())
+        .collect::<String>();
+
+    assert!(ir.contains("@\"read@V1\"("), "{ir}");
+    assert!(ir.contains("@\"state@V2\" ="), "{ir}");
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn never_calls_in_typed_return_paths_emit_valid_native_units() {
     assert_source_emits_valid_native_units(
         r#"trusted module app;

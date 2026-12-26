@@ -1,5 +1,6 @@
 mod content_identity;
 mod demand;
+mod direct_completion;
 mod error;
 mod host;
 mod implementation;

@@ -1,8 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_ir::{MirCapacityError, MirOperationId, MirOperationKind, MirTerminatorKind, MirUnit, reconstruct_with_edits};
+use bray_ir::{
+    MirCapacityError, MirOperationId, MirOperationKind, MirRuntimeReference, MirTerminatorKind, MirUnit,
+    reconstruct_with_edits,
+};
 use bray_mir_construction::MirConstructionCapability;
-use bray_runtime_interface::ExecutionLaneRequirement;
+use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeAbiRole};
 
 /// Removes outgoing admissions and discharges whose owners need no cleanup capacity.
 ///
@@ -60,6 +63,21 @@ pub fn with_waiting_owners(unit: MirUnit, waiting: &BTreeSet<MirOperationId>) ->
 /// Retains only the synchronous body after its cleanup entries have been handed to callers.
 pub fn synchronous_body(unit: &MirUnit) -> Result<MirUnit, MirCapacityError> {
     unit.synchronous_body(MirConstructionCapability::obtain())
+}
+
+/// Replaces the awaits of the futures that `creations` create with ordinary calls. The functions must never suspend.
+pub fn complete_awaited_calls(
+    unit: &MirUnit,
+    creations: &BTreeSet<MirOperationId>,
+) -> Result<MirUnit, MirCapacityError> {
+    bray_ir::complete_awaited_calls(MirConstructionCapability::obtain(), unit, creations)
+}
+
+/// Returns the body of an async function that never suspends as the body of an ordinary function.
+pub fn directly_completing_body(unit: &MirUnit) -> Result<MirUnit, MirCapacityError> {
+    let propagation = MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, unit.target().runtime_abi());
+
+    bray_ir::directly_completing_body(MirConstructionCapability::obtain(), unit, propagation)
 }
 
 /// Lets temporaries that only pass one value along share one storage.

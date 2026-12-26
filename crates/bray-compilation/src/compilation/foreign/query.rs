@@ -213,6 +213,14 @@ impl Compilation {
             diagnostics.add(invalid_symbol_policy(anchor, "presence"));
         }
 
+        if direction == ForeignCallableDirection::Export
+            && symbol.as_ref().is_some_and(|symbol| symbol.version().is_some())
+        {
+            let anchor = symbol_directive.map_or(anchor, bray_symbols::DirectiveTemplate::syntax);
+
+            diagnostics.add(invalid_symbol_policy(anchor, "version"));
+        }
+
         if direction == ForeignCallableDirection::Import
             && symbol
                 .as_ref()
@@ -697,6 +705,61 @@ func weak_export() -> i32
             .unwrap_or_else(|| panic!("weak native export must publish its contract"));
 
         assert_eq!(contract.symbol().binding(), NativeSymbolBinding::Weak);
+    }
+
+    #[test]
+    fn symbol_ordinals_are_unsupported_on_windows() {
+        let library = NonEmptySharedStr::try_new("ordinals").expect("fixture library name must be nonempty");
+
+        let options = CompilationOptions::new(
+            WorkerBudget::serial(),
+            bray_symbols::ProductKind::Library,
+            crate::SelectedTarget::for_native(bray_target::NativeTarget::X86_64WindowsMsvc),
+        )
+        .with_native_link_inputs([NativeLinkRequirement::new(library, NativeLinkKind::Dynamic)]);
+
+        let compilation = compilation_with_options(
+            r#"trusted module app;
+
+@link(name = "ordinals")
+@symbol(ordinal = 15)
+@abi(c)
+extern trusted func by_ordinal(pos value: i32) -> i32
+    uses(foreign_call);
+"#,
+            options,
+        );
+
+        let result = compilation
+            .foreign_callable_contract(source_function(&compilation, "by_ordinal"))
+            .unwrap_or_else(|error| panic!("foreign contract must be available: {error:?}"));
+
+        assert!(result.value().is_none());
+
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingInvalidNativeSymbolDirective);
+    }
+
+    #[test]
+    fn exported_callables_reject_a_symbol_version() {
+        let compilation = compilation(
+            r#"module app;
+
+@symbol(name = "versioned", version = "V1")
+@abi(c)
+func versioned() -> i32
+{
+    return 1;
+}
+"#,
+        );
+
+        let result = compilation
+            .foreign_callable_contract(source_function(&compilation, "versioned"))
+            .unwrap_or_else(|error| panic!("foreign contract must be available: {error:?}"));
+
+        assert!(result.value().is_none());
+
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingInvalidNativeSymbolDirective);
     }
 
     #[test]

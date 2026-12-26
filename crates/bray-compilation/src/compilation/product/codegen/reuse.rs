@@ -88,6 +88,7 @@ impl Compilation {
             || !key.witnesses().is_empty()
             || key.contextual_self_witness().is_some()
             || key.runs_entry_checks()
+            || key.completes_directly()
         {
             return Ok(None);
         }

@@ -188,6 +188,9 @@ impl Compilation {
                 let optimized = match options.optimization() {
                     OptimizationLevel::None | OptimizationLevel::Basic => match host {
                         Some(host) => self.prepared_mir(realization, host, options, target, cancellation),
+                        None if realization.key().completes_directly() => {
+                            self.directly_completing_mir(realization, options, target, cancellation)
+                        }
                         None => self
                             .concrete_mir(realization, cancellation)
                             .and_then(|raw| self.prepared_mir(realization, &raw, options, target, cancellation)),
@@ -198,6 +201,11 @@ impl Compilation {
                         // Preparation belongs to the shared Basic query.
                         self.optimized_mir_for_plan(realization, host, basic, target, cancellation)
                             .and_then(|base| {
+                                let completed =
+                                    self.with_direct_completions(realization, &base, options, target, cancellation)?;
+
+                                let base = completed.unwrap_or(base);
+
                                 let Some(policy) = inline_site_policy(options) else {
                                     return Ok(base);
                                 };

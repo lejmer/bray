@@ -1,0 +1,19 @@
+trusted module target_abort;
+
+using core.target;
+
+struct Guard
+{
+    destruct()
+    {
+        panic("cleanup ran");
+    }
+}
+
+trusted func main()
+    uses(intrinsic)
+{
+    let guard = Guard {};
+
+    trusted core.target.abort();
+}

@@ -52,37 +52,7 @@ struct Path
 
     func join(pos child: &Path) -> Result<Path, PathError>
     {
-        let child_bytes: &[u8] = native_bytes(&child.native);
-        let own_bytes: &[u8] = native_bytes(&self.native);
-
-        if path_replaces_base(child_bytes)
-        {
-            return path_from_bytes(child_bytes);
-        }
-
-        let child_has_root: bool = path_has_root(child_bytes);
-        let mut joined: std.bytes.Buffer = try buffer_from_utf8(own_bytes);
-
-        if child_has_root
-        {
-            let prefix_length: usize = path_prefix_length(own_bytes);
-
-            joined.truncate(new_length = prefix_length);
-
-            try append_bytes(&mut joined, child_bytes);
-        }
-
-        if !child_has_root && join_requires_separator(joined.as_slice())
-        {
-            try append_native_unit(&mut joined, separator_value());
-        }
-
-        if !child_has_root
-        {
-            try append_bytes(&mut joined, child_bytes);
-        }
-
-        return path_from_buffer(joined);
+        return joined_path(native_bytes(&self.native), native_bytes(&child.native));
     }
 
     func normalize() -> Result<Path, PathError>

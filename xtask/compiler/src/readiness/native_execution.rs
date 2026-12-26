@@ -11,5 +11,6 @@ mod provider;
 mod rejection;
 mod repeatable;
 mod static_storage;
+mod termination;
 
 pub(super) use core::audit;

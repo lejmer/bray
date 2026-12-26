@@ -13,6 +13,39 @@ struct NativePacket
     payload: [u32; ..];
 }
 
+// The target C ABI places the bitfields mode (3 bits), count (12), ready (1) and tag (16) from the lowest bit up.
+@copy
+@layout(c)
+struct NativeBits
+{
+    mut storage: u32;
+
+    func mode() -> u32
+    {
+        return self.storage & 7;
+    }
+
+    func count() -> u32
+    {
+        return (self.storage >> 3) & 4095;
+    }
+
+    func ready() -> bool
+    {
+        return (self.storage >> 15) & 1 == 1;
+    }
+
+    func tag() -> u32
+    {
+        return self.storage >> 16;
+    }
+
+    mut func set_count(pos count: u32)
+    {
+        self.storage = (self.storage & ~(4095 << 3)) | ((count & 4095) << 3);
+    }
+}
+
 @copy
 @layout(c, tag = none)
 union NativeValue
@@ -63,6 +96,16 @@ extern trusted func native_next_value(pos value: DataPointer<NativeValue>) -> i3
 @symbol(name = "bray_foreign_integer_value")
 @abi(c)
 extern trusted func native_integer_value(pos value: NativeValue) -> i32
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_set_bits")
+@abi(c)
+extern trusted func native_set_bits(pos bits: DataPointer<NativeBits>)
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_check_bits")
+@abi(c)
+extern trusted func native_check_bits(pos bits: DataPointer<NativeBits>) -> i32
     uses(foreign_call);
 
 @symbol(name = "bray_foreign_read_thread_value")
@@ -131,6 +174,20 @@ trusted func audit_foreign_data()
     let flags: DataPointer<i32> = exported_flags();
 
     assert(trusted core.memory.read<i32>(flags) == 7);
+
+    let mut bits: NativeBits = NativeBits
+    {
+        storage = 0
+    };
+
+    trusted native_set_bits(core.memory.address_of_mut<NativeBits>(&mut bits));
+    assert(bits.mode() == 5);
+    assert(bits.count() == 2748);
+    assert(bits.ready());
+    assert(bits.tag() == 51966);
+
+    bits.set_count(291);
+    assert(trusted native_check_bits(core.memory.address_of<NativeBits>(&bits)) == 1);
 
     let value: NativeValue = NativeValue.Integer(value = 41);
 

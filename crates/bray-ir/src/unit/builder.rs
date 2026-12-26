@@ -30,7 +30,7 @@ pub struct MirUnitBuilder {
     source: MirSourceOrigin,
     allow_foreign_sources: bool,
     target: MirTargetContract,
-    kind: MirUnitKind,
+    pub(super) kind: MirUnitKind,
     frame_descriptor: Option<MirFrameDescriptor>,
     cleanup_continuation: Option<crate::MirCleanupContinuation>,
     cleanup_candidates: Vec<(MirOperationId, crate::MirCleanupExit)>,

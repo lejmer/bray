@@ -232,8 +232,7 @@ impl Compilation {
             let name = BinarySymbolName::try_new(
                 contract
                     .symbol
-                    .identity()
-                    .name()
+                    .object_name()
                     .expect("checked native static must have a named symbol"),
             )
             .expect("checked native static must have a valid symbol name");

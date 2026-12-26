@@ -63,6 +63,11 @@ Direct await composes an activation inside the current run. It retains the paren
 without creating an independent task, scheduler registration, or cancellation owner. Known child frames can occupy
 enclosing storage. Recursive or erased representations use owned indirection where their shape requires it.
 
+An optimized build runs a known child that can never suspend as an ordinary call instead. Such a child awaits nothing,
+or only other children of the same kind, so no cancellation point lies inside it and the run never leaves it. Its panic
+and its cancellation outcome return through the ordinary call outcome, and its thread requirements reach the frame that
+calls it. The choice belongs to code generation, after every semantic check. Published interfaces don't record it.
+
 Independent start is an admission and publication boundary. Until publication commits, the previous owner retains the
 inactive frame and responsibility for capture cleanup. Task storage can co-allocate control and frame state. Scheduler
 references remain internal reclamation references rather than source owners.
