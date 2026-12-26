@@ -560,6 +560,37 @@ fn optional_native_storage_keeps_unrelated_library_exports_exact() {
     );
 }
 
+// The linker of macOS refuses an import without a definition unless it knows the name.
+#[test]
+#[ignore = "tier:native"]
+fn programs_name_their_optional_symbols_for_the_linker() {
+    let source = r#"
+            trusted module app;
+            @link(name = "native")
+            @symbol(name = "optional_native_value", presence = optional)
+            extern trusted static NATIVE_VALUE: i32;
+
+            trusted func main() {
+                let pointer: DataPointer<i32> = NATIVE_VALUE;
+            }
+        "#;
+
+    let (_, plan) = runtime_native_plan_for_sources_target(
+        &[source],
+        ProductKind::Executable,
+        SelectedTarget::for_native(NativeTarget::Aarch64MacOs),
+        &[NativeLinkRequirement::new(
+            NonEmptySharedStr::try_new("native").expect("fixture non empty shared str must be valid"),
+            NativeLinkKind::Dynamic,
+        )],
+    );
+
+    let link = plan.link().expect("native test plan must own its link inputs");
+    let names = link.optional_symbols().iter().map(|symbol| symbol.as_str()).collect::<Vec<_>>();
+
+    assert_eq!(names, ["optional_native_value"]);
+}
+
 #[test]
 #[ignore = "tier:native"]
 fn mixed_standard_library_fallbacks_yield_to_strong_objects_and_lazy_archives() {

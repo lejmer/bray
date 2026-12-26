@@ -71,6 +71,7 @@ pub struct LinkPlanBuilder {
     runtime_artifact: Option<RuntimeArtifactId>,
     exported_symbols: Vec<BinarySymbolName>,
     retained_symbols: Vec<BinarySymbolName>,
+    optional_symbols: Vec<BinarySymbolName>,
     search_paths: Vec<LinkSearchPath>,
     policy: LinkPolicy,
 }
@@ -97,6 +98,7 @@ impl LinkPlanBuilder {
             runtime_artifact: None,
             exported_symbols: Vec::new(),
             retained_symbols: Vec::new(),
+            optional_symbols: Vec::new(),
             search_paths: Vec::new(),
             policy,
         }
@@ -132,6 +134,11 @@ impl LinkPlanBuilder {
         self.retained_symbols.push(symbol_name);
     }
 
+    /// Adds the binary symbol name of one import that may have no definition.
+    pub fn push_optional_symbol(&mut self, symbol_name: BinarySymbolName) {
+        self.optional_symbols.push(symbol_name);
+    }
+
     /// Appends one library or framework search path in driver-visible order.
     pub fn push_search_path(&mut self, search_path: LinkSearchPath) {
         self.search_paths.push(search_path);
@@ -162,6 +169,7 @@ pub struct LinkPlan {
     runtime_artifact: Option<RuntimeArtifactId>,
     exported_symbols: Arc<[BinarySymbolName]>,
     retained_symbols: Arc<[BinarySymbolName]>,
+    optional_symbols: Arc<[BinarySymbolName]>,
     search_paths: Arc<[LinkSearchPath]>,
     policy: LinkPolicy,
 }
@@ -194,6 +202,7 @@ impl LinkPlan {
             runtime_artifact: builder.runtime_artifact,
             exported_symbols: sorted_unique_shared_slice(builder.exported_symbols),
             retained_symbols: sorted_unique_shared_slice(builder.retained_symbols),
+            optional_symbols: sorted_unique_shared_slice(builder.optional_symbols),
             search_paths: builder.search_paths.into(),
             policy: builder.policy,
         })
@@ -271,6 +280,11 @@ impl LinkPlan {
     /// Returns retained binary symbol names in canonical deterministic order.
     pub fn retained_symbols(&self) -> &[BinarySymbolName] {
         &self.retained_symbols
+    }
+
+    /// Returns the binary symbol names of imports that may have no definition, in canonical deterministic order.
+    pub fn optional_symbols(&self) -> &[BinarySymbolName] {
+        &self.optional_symbols
     }
 
     /// Returns library and framework search paths in driver-visible order.

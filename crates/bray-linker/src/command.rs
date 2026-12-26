@@ -211,7 +211,7 @@ fn apple_compiler_arguments(
             text if text.starts_with("--thinlto-") => {
                 arguments.push(OsString::from(format!("-Wl,{text}")));
             }
-            "-exported_symbol" | "-u" | "-force_load" => {
+            "-exported_symbol" | "-u" | "-U" | "-force_load" => {
                 let value = value();
 
                 arguments.push(OsString::from(format!("-Wl,{text}")));
@@ -474,6 +474,14 @@ fn push_symbol_arguments(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor:
 
     for symbol in plan.retained_symbols() {
         push_symbol(arguments, flavor, SymbolArgument::Retain, symbol.as_str());
+    }
+
+    // For ELF and COFF the reference in the object file is enough. A Mach-O link also needs the name.
+    if flavor == LldFlavor::MachO {
+        for symbol in plan.optional_symbols() {
+            arguments.push("-U".into());
+            arguments.push(macho_symbol(symbol.as_str()));
+        }
     }
 }
 
@@ -1546,6 +1554,7 @@ mod tests {
         );
 
         builder.push_exported_symbol(symbol("bray_export"));
+        builder.push_optional_symbol(symbol("bray_optional"));
 
         plan = builder
             .finish()
@@ -1555,6 +1564,17 @@ mod tests {
 
         assert!(arguments.contains(&OsString::from("__bray_host_start")));
         assert!(arguments.contains(&OsString::from("_bray_export")));
+
+        let optional = ["-U", "_bray_optional"].map(OsString::from);
+
+        assert!(arguments.windows(2).any(|arguments| arguments == optional));
+
+        let compiler =
+            system_arguments_for(&plan, SystemLinkerFamily::AppleCompiler, None).expect("Unicode test arguments");
+
+        let optional = ["-Wl,-U", "-Wl,_bray_optional"].map(OsString::from);
+
+        assert!(compiler.windows(2).any(|arguments| arguments == optional));
     }
 
     fn symbol(name: &str) -> BinarySymbolName {
