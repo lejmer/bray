@@ -1,0 +1,57 @@
+@link(name = "bray_native_entry_caller")
+trusted module worker_native_exit;
+
+using core.atomic;
+using std.run;
+using std.task;
+using std.thread;
+using std.thread.IdEquatable;
+
+@abi(c)
+@symbol(name = "bray_native_exit")
+extern trusted func native_exit(pos status: i32)
+    uses(foreign_call);
+
+struct Session
+{
+    value: i32;
+
+    destruct() {}
+}
+
+@thread_local
+static SESSION: Session =
+{
+    value = 7
+};
+
+static ENDED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+// The C function `exit` ends the process while a worker still runs the task that called it.
+trusted async func leave(pos main: std.thread.Id)
+    uses(foreign_call)
+{
+    if std.thread.current_id() == main
+    {
+        trusted native_exit(8);
+    }
+
+    trusted native_exit(SESSION.value);
+}
+
+async func main()
+    requires(main_thread_execution())
+{
+    let task = leave(std.thread.current_id()).start();
+
+    // The main thread stays blocked, so only a worker can run the task.
+    with _ = std.run.blocking()
+    {
+        while core.atomic.load<u32, 1>(&ENDED) == 0
+        {
+            core.atomic.wait<u32, 1>(&ENDED, 0);
+        }
+    }
+
+    _ = await task.join();
+}

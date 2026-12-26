@@ -131,16 +131,23 @@ trusted internal func exchange_closing_execution(
     trusted core.target.abort();
 }
 
-// The address of the execution that an attachment owns, or zero without one. It doesn't need the native slots of the
-// thread, which the system can empty in any order.
-trusted internal func attachment_execution_address(pos identity: u64) -> usize
+// What the record of an attachment says about its execution. It doesn't need the native slots of the thread, which the
+// system can empty in any order.
+internal union RecordedExecution
+{
+    Absent;
+    Worker;
+    Driver(pos address: usize);
+}
+
+trusted internal func recorded_execution(pos identity: u64) -> RecordedExecution
     uses(intrinsic)
 {
     let lease = host_access();
 
     if !lease.active
     {
-        return 0;
+        return RecordedExecution.Absent;
     }
 
     let mut anchor = trusted host_anchor(&lease);
@@ -150,14 +157,19 @@ trusted internal func attachment_execution_address(pos identity: u64) -> usize
     {
         if let ?entry = find_attachment(&mut storage, identity, 0)
         {
+            if entry.worker matches ?_
+            {
+                return RecordedExecution.Worker;
+            }
+
             if let ?execution = entry.execution
             {
-                return trusted core.target.expose_address<u8>(execution.resource.address);
+                return RecordedExecution.Driver(trusted core.target.expose_address<u8>(execution.resource.address));
             }
         }
     }
 
-    return 0;
+    return RecordedExecution.Absent;
 }
 
 trusted internal func take_execution_owner(pos owner: ExecutionOwner?) -> ExecutionOwner

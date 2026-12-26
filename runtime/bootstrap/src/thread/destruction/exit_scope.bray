@@ -63,7 +63,7 @@ trusted internal func finish_inactive_attachment(pos value: DataPointer<u8>)
 {
     let identity = trusted core.target.expose_address<u8>(value) as u64;
 
-    if internal bray.runtime.bootstrap.execution.attachment_idle(identity)
+    if internal bray.runtime.bootstrap.execution.exiting_attachment_idle(identity)
     {
         trusted finish_native_attachment(value);
     }
