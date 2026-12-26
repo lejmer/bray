@@ -2,6 +2,7 @@
 trusted module interoperability;
 
 using std.ffi;
+using std.ffi.c;
 
 @copy
 @layout(c)
@@ -69,6 +70,35 @@ struct NativeNestedRecord
     inner: NativeSmallRecord;
     wide: u64;
 }
+
+@symbol(name = "bray_foreign_wrapped_scalars")
+@abi(c)
+extern trusted func native_wrapped_scalars(
+    pos a: std.ffi.c.Int,
+    pos b: std.ffi.c.Int,
+    pos c: std.ffi.c.Int,
+    pos d: std.ffi.c.Int,
+    pos e: std.ffi.c.Int,
+    pos f: std.ffi.c.Int,
+    pos g: std.ffi.c.Int,
+    pos h: std.ffi.c.Int,
+    pos i: std.ffi.c.Int,
+    pos j: std.ffi.c.Int,
+    pos k: std.ffi.c.SignedChar,
+    pos l: std.ffi.c.UnsignedShort,
+    pos m: std.ffi.c.Double,
+) -> i32
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_wrapped_double")
+@abi(c)
+extern trusted func native_wrapped_double(pos value: std.ffi.c.Double) -> std.ffi.c.Double
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_widened")
+@abi(c)
+extern trusted func native_widened(pos narrow: i8, pos unsigned_narrow: u16) -> i32
+    uses(foreign_call);
 
 @symbol(name = "bray_foreign_byte_triple")
 @abi(c)
@@ -278,9 +308,37 @@ extern trusted func native_result_pressure_callback(
 ) -> i32
     uses(foreign_call);
 
+trusted func audit_scalar_abi()
+    uses(foreign_call)
+{
+    assert(
+        trusted native_wrapped_scalars(
+            std.ffi.c.int_exact(1),
+            std.ffi.c.int_exact(2),
+            std.ffi.c.int_exact(3),
+            std.ffi.c.int_exact(4),
+            std.ffi.c.int_exact(5),
+            std.ffi.c.int_exact(6),
+            std.ffi.c.int_exact(7),
+            std.ffi.c.int_exact(8),
+            std.ffi.c.int_exact(9),
+            std.ffi.c.int_exact(-10),
+            std.ffi.c.signed_char_exact(-11),
+            std.ffi.c.unsigned_short_exact(65524),
+            std.ffi.c.double_exact(13.5)
+        ) == 1
+    );
+
+    assert((trusted native_wrapped_double(std.ffi.c.double_exact(2.5))).value() == 3.5);
+
+    assert(trusted native_widened(-3, 65535) == 65532);
+}
+
 trusted func audit_aggregate_abi()
     uses(foreign_call)
 {
+    audit_scalar_abi();
+
     let bytes: NativeByteTriple = trusted native_byte_triple(
         {
             first = 5,

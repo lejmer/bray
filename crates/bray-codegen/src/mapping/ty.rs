@@ -60,6 +60,8 @@ pub enum CodegenValueAttribute {
     NonNull,
     /// The value may not contain poison or undefined bits.
     NoUndef,
+    /// The value starts at a multiple of 16 bytes when it is passed on the stack.
+    StackAlignment16,
 }
 
 /// Indirect parameter semantics selected by target ABI classification.
@@ -118,12 +120,17 @@ impl CodegenParameterMapping {
     }
 
     /// Creates a direct aggregate parameter with its selected register representation.
-    pub fn coerced(ty: TypeId, coercion: CodegenAggregateCoercion) -> Self {
+    pub fn coerced(
+        ty: TypeId,
+        coercion: CodegenAggregateCoercion,
+        extension: Option<CodegenIntegerExtension>,
+        attributes: impl IntoIterator<Item = CodegenValueAttribute>,
+    ) -> Self {
         Self::Direct {
             ty,
             coercion: Some(coercion),
-            extension: None,
-            attributes: Arc::default(),
+            extension,
+            attributes: sorted_unique_shared_slice(attributes),
         }
     }
 
@@ -199,11 +206,11 @@ impl CodegenResultMapping {
     }
 
     /// Creates a direct aggregate result with its selected register representation.
-    pub fn coerced(ty: TypeId, coercion: CodegenAggregateCoercion) -> Self {
+    pub fn coerced(ty: TypeId, coercion: CodegenAggregateCoercion, extension: Option<CodegenIntegerExtension>) -> Self {
         Self::Direct {
             ty,
             coercion: Some(coercion),
-            extension: None,
+            extension,
             attributes: Arc::default(),
         }
     }

@@ -159,6 +159,38 @@ typedef struct
     uint64_t wide;
 } BrayNestedRecord;
 
+// The first arguments fill the registers of every supported ABI, so the rest also covers the layout of the stack.
+BRAY_EXPORT int32_t bray_foreign_wrapped_scalars(
+    int a,
+    int b,
+    int c,
+    int d,
+    int e,
+    int f,
+    int g,
+    int h,
+    int i,
+    int j,
+    signed char k,
+    unsigned short l,
+    double m
+)
+{
+    int registers = a == 1 && b == 2 && c == 3 && d == 4 && e == 5 && f == 6 && g == 7 && h == 8;
+
+    return registers && i == 9 && j == -10 && k == -11 && l == 65524 && m == 13.5;
+}
+
+BRAY_EXPORT double bray_foreign_wrapped_double(double value)
+{
+    return value + 1;
+}
+
+BRAY_EXPORT int32_t bray_foreign_widened(int8_t narrow, uint16_t unsigned_narrow)
+{
+    return (int32_t)narrow + (int32_t)unsigned_narrow;
+}
+
 BRAY_EXPORT BrayByteTriple bray_foreign_byte_triple(BrayByteTriple value)
 {
     if (value.first != 5 || value.second != 7 || value.third != 9)

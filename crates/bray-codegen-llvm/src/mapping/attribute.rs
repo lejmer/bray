@@ -36,11 +36,12 @@ fn attribute_kind(name: &str) -> Result<u32, CodegenFailure> {
     Ok(kind)
 }
 
-pub(crate) const fn value_attribute_name(attribute: CodegenValueAttribute) -> &'static str {
+pub(crate) const fn value_attribute(attribute: CodegenValueAttribute) -> (&'static str, u64) {
     match attribute {
-        CodegenValueAttribute::InRegister => "inreg",
-        CodegenValueAttribute::NoAlias => "noalias",
-        CodegenValueAttribute::NonNull => "nonnull",
-        CodegenValueAttribute::NoUndef => "noundef",
+        CodegenValueAttribute::InRegister => ("inreg", 0),
+        CodegenValueAttribute::NoAlias => ("noalias", 0),
+        CodegenValueAttribute::NonNull => ("nonnull", 0),
+        CodegenValueAttribute::NoUndef => ("noundef", 0),
+        CodegenValueAttribute::StackAlignment16 => ("alignstack", 16),
     }
 }

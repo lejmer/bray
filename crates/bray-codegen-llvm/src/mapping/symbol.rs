@@ -12,7 +12,7 @@ use inkwell::module::{Linkage, Module};
 use inkwell::values::{BasicMetadataValueEnum, CallSiteValue, FunctionValue, PointerValue};
 
 use super::LlvmTypeMappings;
-use super::attribute::{enum_attribute, type_attribute, value_attribute_name};
+use super::attribute::{enum_attribute, type_attribute, value_attribute};
 
 pub(crate) fn declare_symbols<'context, 'mappings>(
     module: &Module<'context>,
@@ -501,7 +501,9 @@ fn apply_call_value_attributes(
     types: &LlvmTypeMappings<'_, '_>,
 ) -> Result<(), CodegenFailure> {
     for attribute in attributes {
-        apply_call_enum_attribute(call, location, value_attribute_name(*attribute), 0, types)?;
+        let (name, value) = value_attribute(*attribute);
+
+        apply_call_enum_attribute(call, location, name, value, types)?;
     }
 
     Ok(())
@@ -562,7 +564,9 @@ fn apply_value_attributes(
     types: &LlvmTypeMappings<'_, '_>,
 ) -> Result<(), CodegenFailure> {
     for attribute in attributes {
-        apply_enum_attribute(function, location, value_attribute_name(*attribute), 0, types)?;
+        let (name, value) = value_attribute(*attribute);
+
+        apply_enum_attribute(function, location, name, value, types)?;
     }
 
     Ok(())
@@ -1193,7 +1197,10 @@ mod tests {
                 CodegenParameterMapping::direct(
                     scalar,
                     Some(CodegenIntegerExtension::Sign),
-                    [CodegenValueAttribute::NoUndef],
+                    [
+                        CodegenValueAttribute::NoUndef,
+                        CodegenValueAttribute::StackAlignment16,
+                    ],
                 ),
                 CodegenParameterMapping::indirect(
                     pointer,
@@ -1248,6 +1255,7 @@ mod tests {
 
         assert!(declaration.contains("sret(i32)"));
         assert!(declaration.contains("signext"));
+        assert!(declaration.contains("alignstack(16)"));
         assert!(declaration.contains("byval(i32)"));
         assert!(declaration.contains("..."));
 
