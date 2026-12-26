@@ -159,15 +159,7 @@ fn started_body(capability: MirConstructionCapability, unit: &MirUnit) -> Result
         )
     };
 
-    let fits = unit.storages().iter().all(|storage| own_storage(storage.kind()))
-        && unit.blocks().iter().all(|block| {
-            !matches!(
-                block.terminator().kind(),
-                MirTerminatorKind::PropagatePanic { .. } | MirTerminatorKind::PropagateCancellation { .. }
-            )
-        });
-
-    if !fits {
+    if !unit.storages().iter().all(|storage| own_storage(storage.kind())) {
         return Ok(None);
     }
 

@@ -261,7 +261,9 @@ mod tests {
 
         // The started function keeps its own frame, and the entry has one.
         assert_eq!(frames("if await waits(true) {}"), 2);
-        assert_eq!(frames("let task = work().start(); if await waits(true) {}"), 2);
+
+        // A cancellation has to reach the tasks of both functions here, so `waits` keeps its frame.
+        assert_eq!(frames("let task = work().start(); if await waits(true) {}"), 3);
     }
 
     #[test]

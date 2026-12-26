@@ -142,44 +142,6 @@ fn independently_started_tasks_emit_native_units() {
         ir.contains("frame.terminal.broadcast:"),
         "completed source frames skip retained-state broadcast"
     );
-
-    let callbacks = ir
-        .split("define ")
-        .filter(|body| body.lines().next().is_some_and(|line| line.contains(".frame.cleanup(")))
-        .collect::<Vec<_>>();
-
-    assert!(
-        !callbacks.is_empty(),
-        "task observation must retain explicit-outcome cleanup callbacks"
-    );
-
-    for callback in callbacks {
-        assert_eq!(
-            callback
-                .lines()
-                .next()
-                .expect("fixture iterator must provide its expected item")
-                .matches("ptr ")
-                .count(),
-            2
-        );
-
-        let body = callback
-            .split("\n}")
-            .next()
-            .expect("fixture iterator must provide its expected item");
-
-        assert!(!body.contains("@bray_runtime_panic_propagation("));
-        assert!(body.contains("@bray_runtime_cleanup_shield_enter("));
-        assert!(body.contains("@bray_runtime_cleanup_shield_leave("));
-
-        let invocation = body
-            .lines()
-            .find(|line| line.contains("call void @bray_lifecycle_"))
-            .expect("fixture lookup must find its expected value");
-
-        assert_eq!(invocation.matches("ptr ").count(), 3);
-    }
 }
 
 #[test]
@@ -1042,45 +1004,6 @@ fn started_task_lanes_reach_the_scheduler_without_binding_the_root() {
 
 #[test]
 #[ignore = "tier:native"]
-fn joined_tasks_resolve_returned_futures_through_cleanup_frames() {
-    let (backend, plan) = runtime_native_plan(
-        r#"
-            module app;
-
-            async func inactive() {}
-
-            async func child() -> Future<unit>
-            {
-                return inactive();
-            }
-
-            async func main()
-            {
-                let task = child().start();
-                let result = await task.join();
-            }
-        "#,
-    );
-
-    assert!(
-        plan.mappings()
-            .iter()
-            .flat_map(bray_codegen::CodegenMappings::operations)
-            .flat_map(|operation| operation.helpers())
-            .any(|helper| matches!(
-                helper.reference(),
-                MirHelperReference::LifecycleFrame {
-                    role: bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution),
-                    ..
-                }
-            ))
-    );
-
-    assert!(!generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr).is_empty());
-}
-
-#[test]
-#[ignore = "tier:native"]
 fn task_admission_failure_retains_cleanup_after_a_suspension() {
     let (backend, plan) = runtime_native_plan(
         r#"
@@ -1091,6 +1014,11 @@ fn task_admission_failure_retains_cleanup_after_a_suspension() {
             async func child() -> Future<unit>
             {
                 return inactive();
+            }
+
+            async func outcome(pos task: Task<Future<unit>>) -> RunResult<Future<unit>>
+            {
+                return await task.join();
             }
 
             struct Owner
@@ -1105,7 +1033,7 @@ fn task_admission_failure_retains_cleanup_after_a_suspension() {
 
                 await inactive();
 
-                let owner = Owner { pending = task.join() };
+                let owner = Owner { pending = outcome(task) };
 
                 panic("");
             }

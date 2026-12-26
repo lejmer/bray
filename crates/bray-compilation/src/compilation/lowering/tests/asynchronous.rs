@@ -420,12 +420,17 @@ fn task_operations_retain_normal_completion_before_await() {
 
         assert!(resolution.result().is_some());
 
-        assert!(
-            !mir.operations().iter().any(|operation| matches!(
+        let frames = mir.operations().iter().filter(|operation| {
+            matches!(
                 operation.kind(),
                 MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { .. })
-            )),
-            "an awaited {observation} has no frame of its own: {mir:?}"
+            )
+        });
+
+        assert_eq!(
+            frames.count(),
+            1,
+            "only the task has a frame, not the awaited {observation}: {mir:?}"
         );
     }
 }

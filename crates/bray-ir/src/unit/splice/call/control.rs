@@ -4,8 +4,8 @@ use bray_symbols::TypeId;
 
 use crate::unit::local_id_remap::{MirLocalIdMapping, remap_operation, remap_report_edge, remap_terminator};
 use crate::{
-    MirBlockId, MirCallReportEdge, MirCapacityError, MirEdge, MirImmediateValue, MirOperand, MirOperationId,
-    MirOperationKind, MirPlace, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
+    MirBlockId, MirBlockKind, MirCallReportEdge, MirCapacityError, MirEdge, MirImmediateValue, MirOperand,
+    MirOperationId, MirOperationKind, MirPlace, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
 };
 
 /// The edges of the call site that an inlined body takes instead of returning normally.
@@ -69,8 +69,8 @@ pub(super) fn copy_inline_body(
             .expect("edge arguments can be extended");
         }
 
-        // A frame body that ends without an outcome ends only its broadcast.
-        if callee.frame_descriptor().is_some() && matches!(kind, MirTerminatorKind::Return { value: None }) {
+        // The end of its broadcast doesn't end a frame body.
+        if callee.frame_descriptor().is_some() && block.kind() == MirBlockKind::CleanupBroadcast {
             builder.set_terminator(destination, block.terminator().source().clone(), kind);
 
             continue;
