@@ -1,6 +1,8 @@
 @link(name = "bray_allocation_probe")
 trusted module sync_denied_static_cleanup;
 
+// Without a thread-local static, the program cleans its statics without a host.
+
 using core.atomic;
 using core.target;
 

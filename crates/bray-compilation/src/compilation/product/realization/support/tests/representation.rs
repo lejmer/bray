@@ -11,7 +11,7 @@ use super::type_fixtures::{realized_types, source_union_type};
 
 use super::super::super::types::CodegenTypeRealization;
 use crate::CancellationToken;
-use crate::compilation::product::realization::support::pointer_layout;
+use crate::compilation::product::realization::support::layout::pointer_layout;
 use crate::compilation::substitution::{empty_substitution, named_type};
 use crate::test_support::compilation;
 
@@ -50,9 +50,11 @@ fn nullable_and_union_codegen_use_checked_payload_layouts() {
 
     let nullable = mappings.get(&nullable).expect("nullable mapping must be present");
 
+    // The largest tag is 7, so 8 names no variant.
     assert!(matches!(
         nullable.kind(),
-        CodegenTypeKind::Aggregate(fields) if fields.len() == 2
+        CodegenTypeKind::Nullable { element, absent }
+            if *element == union && absent.offset_bytes() == 0 && absent.value() == 8
     ));
 
     let union = mappings.get(&union).expect("union mapping must be present");
@@ -66,6 +68,57 @@ fn nullable_and_union_codegen_use_checked_payload_layouts() {
                 .collect::<Vec<_>>()
                 == [Some(3), Some(7)]
     ));
+}
+
+#[test]
+fn a_nullable_has_the_size_of_its_element_while_that_has_an_unused_bit_pattern() {
+    let compilation = compilation("module app; func main() {}");
+    let target = codegen_target(&compilation);
+
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
+
+    let known = |role| {
+        compilation
+            .compiler_known_type(role)
+            .unwrap_or_else(|error| panic!("{role:?} must resolve: {error:?}"))
+    };
+
+    let nullable = |element| intern_type(values, TypeData::Nullable(element));
+    let borrow = |target| intern_type(values, TypeData::Borrow { kind: BorrowKind::Shared, target });
+    let pair = |left, right| intern_type(values, TypeData::tuple([left, right]));
+
+    let byte = known(RepresentationRole::ScalarU8);
+    let boolean = known(RepresentationRole::ScalarBool);
+    let string = known(RepresentationRole::String);
+    let word = known(RepresentationRole::ScalarU32);
+    let slice = borrow(intern_type(values, TypeData::Slice(byte)));
+
+    for (element, size) in [
+        (boolean, 1),
+        (nullable(boolean), 1),
+        (known(RepresentationRole::ScalarChar), 4),
+        (borrow(word), 8),
+        // Null is the only address that no borrow has.
+        (nullable(borrow(word)), 16),
+        (slice, 16),
+        (nullable(slice), 16),
+        (string, 24),
+        (pair(word, boolean), 8),
+        (pair(word, borrow(word)), 16),
+        // Every bit pattern of an integer is a value, but the byte that says whether it is there has unused ones.
+        (word, 8),
+        (nullable(word), 8),
+    ] {
+        let ty = nullable(element);
+        let mappings = realized_types(&compilation, &target, [ty]);
+
+        assert_eq!(
+            mappings[&ty].layout().map(TargetValueLayout::size),
+            Some(size),
+            "nullable of {:?}",
+            values.type_data(element)
+        );
+    }
 }
 
 #[test]

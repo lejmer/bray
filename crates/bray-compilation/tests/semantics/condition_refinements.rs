@@ -54,6 +54,54 @@ fn payload_field_access_requires_a_proven_active_variant() {
 }
 
 #[test]
+fn patterns_prove_what_the_parts_of_a_constant_hold() {
+    for body in [
+        "return FLAGS[1] matches ?false;",
+        "let flags: [bool?; 2] = FLAGS; return flags[1] matches ?false;",
+        "return PAIR.0 matches ?false;",
+        "match HOLDER.flag { case none { return false; } case ?flag { return flag; } }",
+        "match CONTENT.0 { case .Empty { return false; } case .Full(number) { return number == 3; } }",
+    ] {
+        let source = format!(
+            r"
+            module app;
+
+            struct Holder
+            {{
+                flag: bool?;
+            }}
+
+            union Content
+            {{
+                Empty;
+                Full(pos number: i32);
+            }}
+
+            const FLAGS: [bool?; 2] = [none, false];
+            const PAIR: (bool?, i32) = (false, 1);
+            const HOLDER: Holder = {{ flag = false }};
+            const CONTENT: (Content, i32) = (Content.Full(3), 1);
+
+            func inspect() -> bool
+            {{
+                {body}
+            }}
+
+            func main() {{}}
+            "
+        );
+
+        let compilation = compilation(&source);
+
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{body}: {:#?}",
+            compilation.check_diagnostics()
+        );
+    }
+}
+
+#[test]
 fn pattern_bindings_end_when_the_matched_storage_no_longer_holds_the_value() {
     for (body, expected) in [
         ("if let ?item = holder.boxed { return item.id; } return 0;", None),

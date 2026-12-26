@@ -6,7 +6,8 @@ use super::targets::{baseline_codegen_target, codegen_target};
 use super::type_fixtures::realized_types;
 
 use crate::CancellationToken;
-use crate::compilation::product::realization::support::{is_void_result, pointer_layout};
+use crate::compilation::product::realization::support::is_void_result;
+use crate::compilation::product::realization::support::layout::pointer_layout;
 use crate::compilation::substitution::named_type;
 use crate::test_support::{compilation, compilation_with_product};
 

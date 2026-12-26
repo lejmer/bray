@@ -1,0 +1,7 @@
+{
+    "exit": 1,
+    "stdout": "A",
+    "stderr": [
+        "allocation failure"
+    ]
+}

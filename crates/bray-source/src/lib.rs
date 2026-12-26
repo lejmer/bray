@@ -28,7 +28,7 @@ pub use loader::{SourceLoadError, SourceLoader};
 pub use location::SourceLocation;
 pub use newline::{SourceLineBreakKind, SourceNewlinePolicy};
 pub use origin::{SourceOrigin, SourceOriginKind, SourceUriError};
-pub use snapshot::{SourceChecksum, SourceSnapshot};
+pub use snapshot::SourceSnapshot;
 pub use span::{SourceSpan, TextSpan};
 pub use stable::{SourceLayout, SourceLayoutBuilder, StablePosition, StableRange};
 pub use store::SourceStore;

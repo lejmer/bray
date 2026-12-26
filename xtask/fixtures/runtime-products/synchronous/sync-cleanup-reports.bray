@@ -17,6 +17,9 @@ struct Details
     text: string;
     note: i32?;
     missing: string?;
+    kept: string?;
+    asked: bool?;
+    letter: char?;
     pair: (u8, i16);
     values: [u16; 3];
     ratio: r64;
@@ -72,6 +75,9 @@ struct Everything
             text = "",
             note = 5,
             missing = none,
+            kept = "kept",
+            asked = false,
+            letter = none,
             pair = (255, -32768),
             values = [1, 2, 3],
             ratio = 0.5

@@ -174,9 +174,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         let present = self.nullable_present(value, source_type)?;
-        let payload = self.project_value(value, source_type, result_type)?;
+        let payload = self.nullable_value(value, source_type)?;
         let present_value = self.construct_nullable_present(result_type, payload)?;
-        let absent_value = self.zeroed_value(result_type, "text.nullable.absent")?;
+        let absent_value = self.construct_nullable_absent(result_type)?;
 
         llvm(
             self.builder

@@ -13,7 +13,10 @@ use super::layout::pointer_layout;
 pub(in crate::compilation::product::realization) fn is_aggregate(kind: &CodegenTypeKind) -> bool {
     matches!(
         kind,
-        CodegenTypeKind::Aggregate(_) | CodegenTypeKind::Array { .. } | CodegenTypeKind::Union { .. }
+        CodegenTypeKind::Aggregate(_)
+            | CodegenTypeKind::Nullable { .. }
+            | CodegenTypeKind::Array { .. }
+            | CodegenTypeKind::Union { .. }
     )
 }
 

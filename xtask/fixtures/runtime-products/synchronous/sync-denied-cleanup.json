@@ -1,0 +1,9 @@
+{
+    "exit": 1,
+    "stderr": [
+        "panic",
+        "panic",
+        "panic",
+        "panic"
+    ]
+}

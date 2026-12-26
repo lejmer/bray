@@ -3,6 +3,8 @@ use std::hash::{Hash, Hasher};
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
+use bray_symbols::ConstantValueKind;
+
 use super::{ExecutionCondition, ExecutionConditionKind as K};
 
 /// Physical sharing only, never semantic value or owner identity.
@@ -259,6 +261,30 @@ impl super::ExecutionConditionKind {
             K::Call(callable, ..) => (7_u8, callable).hash(&mut hash),
             _ => return None,
         }
+
+        Some(hash.finish())
+    }
+
+    /// Identifies a constant whose parts conditions can speak of. Every other constant has the same meaning everywhere.
+    pub(super) fn compound_constant_hash(&self) -> Option<u64> {
+        let K::Literal(value) = self else {
+            return None;
+        };
+
+        if !matches!(
+            value.kind(),
+            ConstantValueKind::NullablePresent(_)
+                | ConstantValueKind::Tuple(_)
+                | ConstantValueKind::Array(_)
+                | ConstantValueKind::Product(_)
+                | ConstantValueKind::Union { .. }
+        ) {
+            return None;
+        }
+
+        let mut hash = std::hash::DefaultHasher::new();
+
+        (10_u8, value).hash(&mut hash);
 
         Some(hash.finish())
     }
