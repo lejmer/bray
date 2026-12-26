@@ -553,6 +553,37 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
 
             values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(supported)))?
         }
+        (hook, arguments) if hook.is_integer_bit_operation() => {
+            let representation = bray_symbols::integer_policy_representation(
+                values,
+                context.available_compiler_known_symbols(),
+                callable,
+            )
+            .expect("a checked bit operation satisfies its integer type constraint");
+
+            let operands = arguments
+                .iter()
+                .map(|argument| {
+                    let argument = values.constant_value_data(values.observed_constant_value(*argument));
+
+                    let ConstantValueKind::Integer(operand) = argument.kind() else {
+                        panic!("a checked bit operation has integer inputs");
+                    };
+
+                    // The value store shares constants, so the operand can't be borrowed past this argument.
+                    operand.clone()
+                })
+                .collect::<Vec<_>>();
+
+            let value = super::machine::fold_machine_integer_bits(
+                hook,
+                &operands,
+                representation,
+                budget.pointer_width_bits(context),
+            );
+
+            values.intern_constant_value(ConstantValueData::new(result_type, value))?
+        }
         (ImplementationHook::NumericTruncationDomain, [argument]) => {
             let plan = bray_symbols::NumericTruncation::for_instance(
                 values,

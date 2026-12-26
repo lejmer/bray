@@ -5,7 +5,7 @@ use bray_compiler_known::{ImplementationHook, IntegerRepresentation, Representat
 use bray_ir::{
     MirAggregate, MirAggregateKind, MirBinaryOperator, MirBlockId, MirBlockKind, MirConstruction, MirConstructionInput,
     MirEdge, MirImmediateValue, MirNumericConversionKind, MirOperand, MirOperationKind, MirSourceAnchor,
-    MirTerminatorKind, MirUnitBuilder,
+    MirTerminatorKind, MirUnaryOperator, MirUnitBuilder,
 };
 use bray_symbols::{
     AvailableCompilerKnownSymbols, ConstantValueData, ConstantValueKind, IntegerConstant, NamedTypeSymbolId,
@@ -43,6 +43,48 @@ fn operation(hook: ImplementationHook) -> (Policy, MirBinaryOperator) {
         Hook::IntegerCheckedShiftRight => (Policy::Checked, Operator::ShiftRight),
         _ => panic!("{hook:?} isn't an integer arithmetic policy"),
     }
+}
+
+/// Returns the operation of the integers `inputs` that counts, rotates or reverses bits.
+pub(super) fn bit_operation(hook: ImplementationHook, inputs: Vec<MirOperand>) -> MirOperationKind {
+    use ImplementationHook as Hook;
+
+    let mut inputs = inputs.into_iter();
+    let mut input = || inputs.next().expect("a bit operation has its declared inputs");
+
+    let operation = match hook {
+        Hook::IntegerCountOnes => MirOperationKind::Unary {
+            operator: MirUnaryOperator::CountOnes,
+            operand: input(),
+        },
+        Hook::IntegerCountLeadingZeros => MirOperationKind::Unary {
+            operator: MirUnaryOperator::CountLeadingZeros,
+            operand: input(),
+        },
+        Hook::IntegerCountTrailingZeros => MirOperationKind::Unary {
+            operator: MirUnaryOperator::CountTrailingZeros,
+            operand: input(),
+        },
+        Hook::IntegerReverseBytes => MirOperationKind::Unary {
+            operator: MirUnaryOperator::ReverseBytes,
+            operand: input(),
+        },
+        Hook::IntegerRotateLeft => MirOperationKind::Binary {
+            operator: MirBinaryOperator::RotateLeft,
+            left: input(),
+            right: input(),
+        },
+        Hook::IntegerRotateRight => MirOperationKind::Binary {
+            operator: MirBinaryOperator::RotateRight,
+            left: input(),
+            right: input(),
+        },
+        _ => panic!("{hook:?} doesn't count, rotate or reverse bits"),
+    };
+
+    assert!(inputs.next().is_none(), "{hook:?} uses every input");
+
+    operation
 }
 
 /// Builds the body of an integer policy for one integer type: an arithmetic policy or a checked conversion. The machine

@@ -312,6 +312,18 @@ define_catalog_enum! {
         IntegerCheckedShiftLeft => "IntegerCheckedShiftLeft",
         /// Shifts right two integers, giving no result when the operator's requirement fails.
         IntegerCheckedShiftRight => "IntegerCheckedShiftRight",
+        /// Counts the one bits of an integer.
+        IntegerCountOnes => "IntegerCountOnes",
+        /// Counts the zero bits above the highest one bit of an integer.
+        IntegerCountLeadingZeros => "IntegerCountLeadingZeros",
+        /// Counts the zero bits below the lowest one bit of an integer.
+        IntegerCountTrailingZeros => "IntegerCountTrailingZeros",
+        /// Rotates an integer to the left by a count modulo its bit width.
+        IntegerRotateLeft => "IntegerRotateLeft",
+        /// Rotates an integer to the right by a count modulo its bit width.
+        IntegerRotateRight => "IntegerRotateRight",
+        /// Reverses the bytes of an integer.
+        IntegerReverseBytes => "IntegerReverseBytes",
         /// Adds two numbers, and panics where the operator's asserted requirement fails.
         ScalarAdd => "ScalarAdd",
         /// Subtracts two numbers, and panics where the operator's asserted requirement fails.
@@ -396,6 +408,7 @@ impl ImplementationHook {
                 | Self::NumericTruncationDomain
                 | Self::IntegerCheckedConvert
         ) || self.is_integer_arithmetic()
+            || self.is_integer_bit_operation()
     }
 
     /// Whether this operation branches on its inputs, so every call runs its compiler-provided body.
@@ -420,6 +433,19 @@ impl ImplementationHook {
                 | Self::IntegerCheckedRemainder
                 | Self::IntegerCheckedShiftLeft
                 | Self::IntegerCheckedShiftRight
+        )
+    }
+
+    /// Whether this hook is an integer operation that counts, rotates or reverses bits.
+    pub const fn is_integer_bit_operation(self) -> bool {
+        matches!(
+            self,
+            Self::IntegerCountOnes
+                | Self::IntegerCountLeadingZeros
+                | Self::IntegerCountTrailingZeros
+                | Self::IntegerRotateLeft
+                | Self::IntegerRotateRight
+                | Self::IntegerReverseBytes
         )
     }
 
@@ -703,6 +729,12 @@ mod tests {
             ImplementationHook::IntegerCheckedRemainder,
             ImplementationHook::IntegerCheckedShiftLeft,
             ImplementationHook::IntegerCheckedShiftRight,
+            ImplementationHook::IntegerCountOnes,
+            ImplementationHook::IntegerCountLeadingZeros,
+            ImplementationHook::IntegerCountTrailingZeros,
+            ImplementationHook::IntegerRotateLeft,
+            ImplementationHook::IntegerRotateRight,
+            ImplementationHook::IntegerReverseBytes,
             ImplementationHook::ScalarAdd,
             ImplementationHook::ScalarSubtract,
             ImplementationHook::ScalarMultiply,
