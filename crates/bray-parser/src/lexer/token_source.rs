@@ -145,11 +145,8 @@ impl LexerTokenSource {
 
     /// Reads a part of a token. What is wrong with it joins the diagnostics where its text stands in the source.
     fn scan_token_at(&mut self, offset: TextSize, mode: LexerScanMode) -> SyntaxToken {
-        let scan = scan_token_at(&self.snapshot, offset, mode);
-
-        // A bag shares its diagnostics with its clones.
-        let diagnostics = scan.diagnostics().clone();
-        let token = scan.into_token();
+        let mut diagnostics = DiagnosticBag::new();
+        let token = scan_token_at(&self.snapshot, offset, mode, &mut diagnostics);
 
         if !diagnostics.is_empty() {
             let end = token.full_range().end();

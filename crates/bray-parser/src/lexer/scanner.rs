@@ -1,3 +1,4 @@
+use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceSnapshot, TextRange, TextSize};
 use bray_syntax::{SyntaxKind, SyntaxToken, is_identifier_continue, is_identifier_start};
 
@@ -5,12 +6,11 @@ use super::diagnostic;
 use super::literal::{
     scan_character_literal, scan_numeric_literal, scan_string_literal, scan_tuple_element_index_token,
 };
-use super::scan::TokenScan;
 use super::text::{
     first_character, make_scalar_token, make_token, offset_after_character, text_size_from_usize, text_size_to_usize,
     token_text,
 };
-use super::trivia::{scan_leading_trivia, scan_trailing_trivia};
+use super::trivia::{TriviaPosition, scan_trivia};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum LexerScanMode {
@@ -19,141 +19,155 @@ pub(super) enum LexerScanMode {
     TupleElementIndexAfterDot,
 }
 
-pub(super) fn scan_token_at(snapshot: &SourceSnapshot, start: TextSize, mode: LexerScanMode) -> TokenScan {
+/// Scans the token at `start` with its trivia and adds what is wrong with its text to `diagnostics`.
+pub(super) fn scan_token_at(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    mode: LexerScanMode,
+    diagnostics: &mut DiagnosticBag,
+) -> SyntaxToken {
     if snapshot.text_len() < start {
         panic!("lexer cursor moved past source text");
     }
 
-    let leading_trivia = scan_leading_trivia(snapshot, start);
-    let token_start = leading_trivia.end();
-    let mut diagnostics = leading_trivia.diagnostics().clone();
+    let leading_trivia = scan_trivia(snapshot, start, TriviaPosition::Leading, diagnostics);
+    let token_start = leading_trivia.last().map_or(start, |last| last.end());
 
     if token_start == snapshot.text_len() {
-        let token = SyntaxToken::end_of_file(token_start).with_leading_trivia(leading_trivia.into_trivia());
-
-        return TokenScan::with_diagnostics(token, diagnostics);
+        return SyntaxToken::end_of_file(token_start).with_leading_trivia(leading_trivia);
     }
 
-    let token_scan = scan_token_core(snapshot, token_start, mode);
+    let token = scan_token_core(snapshot, token_start, mode, diagnostics).with_leading_trivia(leading_trivia);
+    let trailing_trivia = scan_trivia(snapshot, token.end(), TriviaPosition::Trailing, diagnostics);
 
-    diagnostics = diagnostics.merged(token_scan.diagnostics());
-
-    let token = token_scan.into_token();
-    let trailing_trivia = scan_trailing_trivia(snapshot, token.end());
-
-    diagnostics = diagnostics.merged(trailing_trivia.diagnostics());
-
-    if trailing_trivia.reached_eof() {
-        return TokenScan::with_diagnostics(token.with_leading_trivia(leading_trivia.into_trivia()), diagnostics);
+    // The trivia that ends the source belongs to the end-of-file token.
+    if trailing_trivia.last().is_some_and(|last| last.end() == snapshot.text_len()) {
+        return token;
     }
 
-    TokenScan::with_diagnostics(
-        token
-            .with_leading_trivia(leading_trivia.into_trivia())
-            .with_trailing_trivia(trailing_trivia.into_trivia()),
-        diagnostics,
-    )
+    token.with_trailing_trivia(trailing_trivia)
 }
 
-fn scan_token_core(snapshot: &SourceSnapshot, start: TextSize, mode: LexerScanMode) -> TokenScan {
+fn scan_token_core(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    mode: LexerScanMode,
+    diagnostics: &mut DiagnosticBag,
+) -> SyntaxToken {
     match mode {
-        LexerScanMode::Normal => scan_normal_token(snapshot, start),
+        LexerScanMode::Normal => scan_normal_token(snapshot, start, diagnostics),
         LexerScanMode::TypePunctuation => match first_character(snapshot, start) {
-            Some('>') => TokenScan::clean(make_scalar_token(SyntaxKind::GreaterToken, start, '>')),
-            Some('&') => TokenScan::clean(make_scalar_token(SyntaxKind::AmpersandToken, start, '&')),
-            _ => scan_normal_token(snapshot, start),
+            Some('>') => make_scalar_token(SyntaxKind::GreaterToken, start, '>'),
+            Some('&') => make_scalar_token(SyntaxKind::AmpersandToken, start, '&'),
+            _ => scan_normal_token(snapshot, start, diagnostics),
         },
-        LexerScanMode::TupleElementIndexAfterDot => scan_tuple_element_index_or_normal(snapshot, start),
+        LexerScanMode::TupleElementIndexAfterDot => scan_tuple_element_index_or_normal(snapshot, start, diagnostics),
     }
 }
 
-fn scan_normal_token(snapshot: &SourceSnapshot, start: TextSize) -> TokenScan {
+fn scan_normal_token(snapshot: &SourceSnapshot, start: TextSize, diagnostics: &mut DiagnosticBag) -> SyntaxToken {
     let character = match first_character(snapshot, start) {
         Some(character) => character,
-        None => return TokenScan::clean(SyntaxToken::end_of_file(start)),
+        None => return SyntaxToken::end_of_file(start),
     };
 
     if is_identifier_start(character) {
         if character == 'b' && snapshot.bytes().get(text_size_to_usize(start) + 1) == Some(&b'"') {
-            return scan_string_literal(snapshot, start, true);
+            return scan_string_literal(snapshot, start, true, diagnostics);
         }
 
-        return scan_identifier_or_keyword(snapshot, start);
+        return scan_identifier_or_keyword(snapshot, start, diagnostics);
     }
 
     if character == '_' {
-        return scan_underscore_or_invalid_identifier(snapshot, start);
+        return scan_underscore_or_invalid_identifier(snapshot, start, diagnostics);
     }
 
     if character.is_ascii_digit() {
-        return scan_numeric_literal(snapshot, start);
+        return scan_numeric_literal(snapshot, start, diagnostics);
     }
 
     if character == '\'' {
-        return scan_character_literal(snapshot, start);
+        return scan_character_literal(snapshot, start, diagnostics);
     }
 
     if character == '"' {
-        return scan_string_literal(snapshot, start, false);
+        return scan_string_literal(snapshot, start, false, diagnostics);
     }
 
     if let Some(kind) = delimiter_or_separator_kind(character) {
-        return TokenScan::clean(make_scalar_token(kind, start, character));
+        return make_scalar_token(kind, start, character);
     }
 
     if is_operator_cluster_character(character) {
-        return scan_operator_or_punctuation_token(snapshot, start);
+        return scan_operator_or_punctuation_token(snapshot, start, diagnostics);
     }
 
     if is_non_ascii_identifier_character(character) {
         let end = invalid_identifier_like_end(snapshot, start);
 
-        return scan_invalid_identifier_like_token(snapshot, start, end);
+        return scan_invalid_identifier_like_token(snapshot, start, end, diagnostics);
     }
 
-    scan_invalid_scalar_token(snapshot, start)
+    scan_invalid_scalar_token(snapshot, start, diagnostics)
 }
 
-fn scan_tuple_element_index_or_normal(snapshot: &SourceSnapshot, start: TextSize) -> TokenScan {
+fn scan_tuple_element_index_or_normal(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    diagnostics: &mut DiagnosticBag,
+) -> SyntaxToken {
     let character = match first_character(snapshot, start) {
         Some(character) => character,
-        None => return TokenScan::clean(SyntaxToken::end_of_file(start)),
+        None => return SyntaxToken::end_of_file(start),
     };
 
     if character.is_ascii_digit() {
-        return scan_tuple_element_index_token(snapshot, start);
+        return scan_tuple_element_index_token(snapshot, start, diagnostics);
     }
 
-    scan_normal_token(snapshot, start)
+    scan_normal_token(snapshot, start, diagnostics)
 }
 
-fn scan_identifier_or_keyword(snapshot: &SourceSnapshot, start: TextSize) -> TokenScan {
+fn scan_identifier_or_keyword(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    diagnostics: &mut DiagnosticBag,
+) -> SyntaxToken {
     match identifier_like_end(snapshot, start) {
         IdentifierScanEnd::Valid(end) => {
             let text = token_text(snapshot, TextRange::new(start, end));
             let kind = keyword_kind(text).unwrap_or(SyntaxKind::IdentifierToken);
 
-            TokenScan::clean(make_token(kind, start, end))
+            make_token(kind, start, end)
         }
-        IdentifierScanEnd::Invalid(end) => scan_invalid_identifier_like_token(snapshot, start, end),
+        IdentifierScanEnd::Invalid(end) => scan_invalid_identifier_like_token(snapshot, start, end, diagnostics),
     }
 }
 
-fn scan_underscore_or_invalid_identifier(snapshot: &SourceSnapshot, start: TextSize) -> TokenScan {
+fn scan_underscore_or_invalid_identifier(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    diagnostics: &mut DiagnosticBag,
+) -> SyntaxToken {
     let end = offset_after_character(start, '_');
 
     match first_character(snapshot, end) {
         Some(character) if is_identifier_continue(character) || is_non_ascii_identifier_character(character) => {
             let end = invalid_identifier_like_end(snapshot, start);
 
-            scan_invalid_identifier_like_token(snapshot, start, end)
+            scan_invalid_identifier_like_token(snapshot, start, end, diagnostics)
         }
-        _ => TokenScan::clean(make_token(SyntaxKind::UnderscoreToken, start, end)),
+        _ => make_token(SyntaxKind::UnderscoreToken, start, end),
     }
 }
 
 /// Scans the longest operator or punctuation token at `start`, so a run like `<&` is `<` followed by `&`.
-fn scan_operator_or_punctuation_token(snapshot: &SourceSnapshot, start: TextSize) -> TokenScan {
+fn scan_operator_or_punctuation_token(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    diagnostics: &mut DiagnosticBag,
+) -> SyntaxToken {
     let end = operator_cluster_end(snapshot, start);
     let run = token_text(snapshot, TextRange::new(start, end));
 
@@ -170,40 +184,49 @@ fn scan_operator_or_punctuation_token(snapshot: &SourceSnapshot, start: TextSize
     if kind == SyntaxKind::DotStarToken && run[length..].starts_with('*') {
         let star = TextRange::new(end, text_size_from_usize(text_size_to_usize(end) + 1));
 
-        return TokenScan::with_diagnostic(token, diagnostic::star_after_target_selection(snapshot, star));
+        diagnostics.add(diagnostic::star_after_target_selection(snapshot, star));
     }
 
-    TokenScan::clean(token)
+    token
 }
 
-fn scan_invalid_identifier_like_token(snapshot: &SourceSnapshot, start: TextSize, end: TextSize) -> TokenScan {
+fn scan_invalid_identifier_like_token(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    end: TextSize,
+    diagnostics: &mut DiagnosticBag,
+) -> SyntaxToken {
     let range = TextRange::new(start, end);
     let token = make_token(SyntaxKind::InvalidToken, start, end);
 
-    match first_non_ascii_identifier_character(snapshot, start, end) {
-        Some(character) => {
-            TokenScan::with_diagnostic(token, diagnostic::non_ascii_identifier(snapshot, range, character))
-        }
-        None => TokenScan::with_diagnostic(token, diagnostic::invalid_identifier(snapshot, range)),
-    }
+    diagnostics.add(match first_non_ascii_identifier_character(snapshot, start, end) {
+        Some(character) => diagnostic::non_ascii_identifier(snapshot, range, character),
+        None => diagnostic::invalid_identifier(snapshot, range),
+    });
+
+    token
 }
 
-fn scan_invalid_scalar_token(snapshot: &SourceSnapshot, start: TextSize) -> TokenScan {
+fn scan_invalid_scalar_token(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    diagnostics: &mut DiagnosticBag,
+) -> SyntaxToken {
     let character = match first_character(snapshot, start) {
         Some(character) => character,
-        None => return TokenScan::clean(SyntaxToken::end_of_file(start)),
+        None => return SyntaxToken::end_of_file(start),
     };
 
     let token = make_scalar_token(SyntaxKind::InvalidToken, start, character);
     let range = token.range();
 
-    let diagnostic = match character {
+    diagnostics.add(match character {
         '\u{feff}' => diagnostic::misplaced_bom(snapshot, range),
         '\r' => diagnostic::lone_carriage_return(snapshot, range),
         _ => diagnostic::invalid_character(snapshot, range, character),
-    };
+    });
 
-    TokenScan::with_diagnostic(token, diagnostic)
+    token
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

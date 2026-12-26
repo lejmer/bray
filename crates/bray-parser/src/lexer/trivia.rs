@@ -7,89 +7,46 @@ use bray_syntax::{SyntaxKind, SyntaxTrivia};
 use super::diagnostic;
 use super::text::{character_len_at, text_size_from_usize, text_size_to_usize};
 
-pub(super) struct TriviaScan {
-    trivia: Vec<SyntaxTrivia>,
-    end: TextSize,
-    reached_eof: bool,
-    diagnostics: DiagnosticBag,
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum TriviaPosition {
+    Leading,
+    /// Trivia after a token ends with the first item that contains a line break.
+    Trailing,
 }
 
-impl TriviaScan {
-    pub(super) fn into_trivia(self) -> Vec<SyntaxTrivia> {
-        self.trivia
-    }
-
-    pub(super) const fn end(&self) -> TextSize {
-        self.end
-    }
-
-    pub(super) const fn reached_eof(&self) -> bool {
-        self.reached_eof
-    }
-
-    pub(super) const fn diagnostics(&self) -> &DiagnosticBag {
-        &self.diagnostics
-    }
-}
-
-pub(super) fn scan_leading_trivia(snapshot: &SourceSnapshot, start: TextSize) -> TriviaScan {
+/// Scans the whitespace and comments from `start` and adds what is wrong with them to `diagnostics`.
+pub(super) fn scan_trivia(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    position: TriviaPosition,
+    diagnostics: &mut DiagnosticBag,
+) -> Vec<SyntaxTrivia> {
     let mut trivia = Vec::new();
     let mut cursor = start;
-    let mut diagnostics = DiagnosticBag::new();
 
-    while let Some(item) = scan_trivia_at(snapshot, cursor, TriviaPosition::Leading) {
+    while let Some(item) = scan_trivia_at(snapshot, cursor, position, diagnostics) {
         cursor = item.trivia.end();
-        diagnostics = diagnostics.merged(&item.diagnostics);
-        trivia.push(item.trivia);
-    }
-
-    TriviaScan {
-        trivia,
-        end: cursor,
-        reached_eof: cursor == snapshot.text_len(),
-        diagnostics,
-    }
-}
-
-pub(super) fn scan_trailing_trivia(snapshot: &SourceSnapshot, start: TextSize) -> TriviaScan {
-    let mut trivia = Vec::new();
-    let mut cursor = start;
-    let mut diagnostics = DiagnosticBag::new();
-
-    while let Some(item) = scan_trivia_at(snapshot, cursor, TriviaPosition::Trailing) {
-        cursor = item.trivia.end();
-        diagnostics = diagnostics.merged(&item.diagnostics);
-
-        let contains_line_break = item.contains_line_break;
-
         trivia.push(item.trivia);
 
-        if contains_line_break {
+        if position == TriviaPosition::Trailing && item.contains_line_break {
             break;
         }
     }
 
-    TriviaScan {
-        trivia,
-        end: cursor,
-        reached_eof: cursor == snapshot.text_len(),
-        diagnostics,
-    }
+    trivia
 }
 
 struct TriviaItem {
     trivia: SyntaxTrivia,
     contains_line_break: bool,
-    diagnostics: DiagnosticBag,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum TriviaPosition {
-    Leading,
-    Trailing,
-}
-
-fn scan_trivia_at(snapshot: &SourceSnapshot, start: TextSize, position: TriviaPosition) -> Option<TriviaItem> {
+fn scan_trivia_at(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    position: TriviaPosition,
+    diagnostics: &mut DiagnosticBag,
+) -> Option<TriviaItem> {
     let bytes = snapshot.bytes();
     let start_index = text_size_to_usize(start);
 
@@ -99,7 +56,9 @@ fn scan_trivia_at(snapshot: &SourceSnapshot, start: TextSize, position: TriviaPo
             Some(scan_whitespace_trivia(snapshot, start, position))
         }
         b'/' if bytes.get(start_index + 1).copied() == Some(b'/') => Some(scan_line_comment_trivia(snapshot, start)),
-        b'/' if bytes.get(start_index + 1).copied() == Some(b'*') => Some(scan_block_comment_trivia(snapshot, start)),
+        b'/' if bytes.get(start_index + 1).copied() == Some(b'*') => {
+            Some(scan_block_comment_trivia(snapshot, start, diagnostics))
+        }
         _ => None,
     }
 }
@@ -134,7 +93,6 @@ fn scan_whitespace_trivia(snapshot: &SourceSnapshot, start: TextSize, position: 
     }
 
     make_trivia_item(
-        snapshot,
         SyntaxKind::WhitespaceTrivia,
         start,
         text_size_from_usize(index),
@@ -160,10 +118,14 @@ fn scan_line_comment_trivia(snapshot: &SourceSnapshot, start: TextSize) -> Trivi
         SyntaxKind::LineCommentTrivia
     };
 
-    make_trivia_item(snapshot, kind, start, text_size_from_usize(index), false)
+    make_trivia_item(kind, start, text_size_from_usize(index), false)
 }
 
-fn scan_block_comment_trivia(snapshot: &SourceSnapshot, start: TextSize) -> TriviaItem {
+fn scan_block_comment_trivia(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    diagnostics: &mut DiagnosticBag,
+) -> TriviaItem {
     let bytes = snapshot.bytes();
 
     let mut index = text_size_to_usize(start) + 2;
@@ -213,32 +175,22 @@ fn scan_block_comment_trivia(snapshot: &SourceSnapshot, start: TextSize) -> Triv
     };
 
     let end = text_size_from_usize(index);
-    let mut item = make_trivia_item(snapshot, kind, start, end, contains_line_break);
 
     if let Some(remaining_depth) = NonZeroU32::new(depth) {
-        item.diagnostics.add(diagnostic::unterminated_block_comment(
+        diagnostics.add(diagnostic::unterminated_block_comment(
             snapshot,
             TextRange::new(start, end),
             remaining_depth,
         ));
     }
 
-    item
+    make_trivia_item(kind, start, end, contains_line_break)
 }
 
-fn make_trivia_item(
-    _snapshot: &SourceSnapshot,
-    kind: SyntaxKind,
-    start: TextSize,
-    end: TextSize,
-    contains_line_break: bool,
-) -> TriviaItem {
-    let range = TextRange::new(start, end);
-
+fn make_trivia_item(kind: SyntaxKind, start: TextSize, end: TextSize, contains_line_break: bool) -> TriviaItem {
     TriviaItem {
-        trivia: SyntaxTrivia::new(kind, range),
+        trivia: SyntaxTrivia::new(kind, TextRange::new(start, end)),
         contains_line_break,
-        diagnostics: DiagnosticBag::new(),
     }
 }
 
