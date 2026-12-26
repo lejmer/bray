@@ -443,7 +443,9 @@ fn push_policy_arguments(arguments: &mut Vec<OsString>, policy: LinkPolicy, flav
     match (flavor, policy.debug()) {
         // COFF links keep symbol names only in a companion.
         (LldFlavor::Coff, DebugLinkPolicy::None | DebugLinkPolicy::Companion)
-        | (LldFlavor::Elf | LldFlavor::MachO, DebugLinkPolicy::Embedded) => {}
+        | (LldFlavor::Elf, DebugLinkPolicy::Embedded) => {}
+        // The linker would only record the paths and times of the staged objects, which are gone after the link.
+        (LldFlavor::MachO, DebugLinkPolicy::Embedded) => arguments.push("-S".into()),
         (LldFlavor::Elf, DebugLinkPolicy::None) => arguments.push("--strip-all".into()),
         (LldFlavor::MachO, DebugLinkPolicy::None) => arguments.extend(["-S".into(), "-x".into()]),
         (LldFlavor::Elf | LldFlavor::MachO, DebugLinkPolicy::Companion)
@@ -993,7 +995,10 @@ mod tests {
 
     #[test]
     fn programs_with_embedded_debug_information_keep_their_symbol_names() {
-        for flavor in [LldFlavor::Elf, LldFlavor::MachO] {
+        for (flavor, expected) in [
+            (LldFlavor::Elf, Vec::new()),
+            (LldFlavor::MachO, vec![OsString::from("-S")]),
+        ] {
             let mut arguments = Vec::new();
 
             let policy = LinkPolicy::new(
@@ -1005,7 +1010,7 @@ mod tests {
 
             super::push_policy_arguments(&mut arguments, policy, flavor);
 
-            assert!(arguments.is_empty(), "{flavor:?}: {arguments:?}");
+            assert_eq!(arguments, expected, "{flavor:?}");
         }
     }
 
