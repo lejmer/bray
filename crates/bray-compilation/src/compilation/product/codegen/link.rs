@@ -7,7 +7,7 @@ use bray_linker::{
     DeadStripPolicy, DebugLinkPolicy, LinkInputProvenance, LinkInputSpec, LinkModel, LinkPolicy, LinkTarget,
     LinkedProductKind, SectionGarbageCollectionPolicy,
 };
-use bray_native_artifact::NativeUnitSummary;
+use bray_native_artifact::{NativeUnit, NativeUnitSummary};
 use bray_runtime_interface::{BinarySymbolName, ExecutableHostContract, RuntimeArtifactPlan, RuntimeArtifactSelection};
 #[cfg(test)]
 use bray_symbols::ProductKind;
@@ -20,7 +20,7 @@ use crate::fact::FactQueryError;
 
 struct NativeLibraryLinkSelection {
     payloads: Vec<super::reuse::SelectedNativePayload>,
-    /// Imports of the selected package units that may have no definition.
+    /// Imports of the product and its selected package units that may have no definition.
     optional_symbols: BTreeSet<BinarySymbolName>,
     optimization_modules: u64,
     optimization_bytes: u64,
@@ -107,10 +107,19 @@ impl Compilation {
             );
         }
 
+        // The link inputs own the Arc-backed names independently of the mappings.
+        let optional_symbols = mappings
+            .iter()
+            .flat_map(bray_codegen::CodegenMappings::native_storages)
+            .filter(|storage| storage.presence() == NativeSymbolPresence::Optional)
+            .map(|storage| storage.symbol().clone())
+            .collect();
+
         let libraries = self.native_library_link_selection(
             native_links,
             product,
             &imported_symbols,
+            optional_symbols,
             &provided_symbols,
             target,
             configuration,
@@ -172,18 +181,7 @@ impl Compilation {
 
         inputs = inputs.with_retained_symbols(preservation_roots);
 
-        let mut optional_symbols = libraries.optional_symbols;
-
-        // The link inputs own the Arc-backed names independently of the mappings.
-        optional_symbols.extend(
-            mappings
-                .iter()
-                .flat_map(bray_codegen::CodegenMappings::native_storages)
-                .filter(|storage| storage.presence() == NativeSymbolPresence::Optional)
-                .map(|storage| storage.symbol().clone()),
-        );
-
-        inputs = inputs.with_optional_symbols(optional_symbols);
+        inputs = inputs.with_optional_symbols(libraries.optional_symbols);
 
         let mut native_exports = super::plan::product_native_exports(mappings)
             .filter(|_| product != LinkedProductKind::StaticLibrary)
@@ -214,6 +212,7 @@ impl Compilation {
         native_links: &[(NativeLinkRequirement, LinkInputProvenance)],
         product_kind: LinkedProductKind,
         imported_symbols: &BTreeSet<&str>,
+        mut optional_symbols: BTreeSet<BinarySymbolName>,
         provided_symbols: &BTreeMap<Cow<'_, str>, NativeSymbolBinding>,
         target: &CodegenTarget,
         configuration: crate::BuildConfiguration,
@@ -280,10 +279,12 @@ impl Compilation {
             .map(|&location| libraries.payload(location))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let optional_symbols = package_units
-            .iter()
-            .flat_map(|&location| optional_references(libraries.unit(location), target))
-            .collect();
+        add_unit_optional_symbols(
+            &mut optional_symbols,
+            imported_symbols,
+            package_units.iter().map(|&location| libraries.unit(location)),
+            target,
+        );
 
         let mut modules = 0;
         let mut bytes = 0;
@@ -354,6 +355,7 @@ impl Compilation {
                 ProductKind::Executable | ProductKind::Test => LinkedProductKind::Executable,
             },
             imported_symbols,
+            BTreeSet::new(),
             &provided,
             &target,
             crate::BuildConfiguration::Development,
@@ -537,23 +539,39 @@ fn imported_link_symbols<'mappings>(
         .collect()
 }
 
-/// Returns the names of the native symbols that a unit refers to and that may have no definition.
-fn optional_references(
-    unit: &bray_native_artifact::NativeUnit,
+/// Adds the optional imports of the selected units and removes each name that the product or a unit requires. The linker
+/// accepts an optional name without a definition for every reference to it, so it would not report the required one.
+fn add_unit_optional_symbols<'unit>(
+    optional: &mut BTreeSet<BinarySymbolName>,
+    required: &BTreeSet<&str>,
+    units: impl Iterator<Item = &'unit NativeUnit> + Clone,
     target: bray_target::NativeTarget,
-) -> impl Iterator<Item = BinarySymbolName> + '_ {
-    let references = match unit.summary() {
-        NativeUnitSummary::Exact { references, .. } | NativeUnitSummary::Opaque { references, .. } => {
-            references.as_ref()
-        }
-        NativeUnitSummary::LazyArchive { .. } => &[],
+) {
+    let names = |presence| {
+        units
+            .clone()
+            .flat_map(|unit| match unit.summary() {
+                NativeUnitSummary::Exact { references, .. }
+                | NativeUnitSummary::Opaque { references, .. }
+                | NativeUnitSummary::LazyArchive { references, .. } => references.iter(),
+            })
+            .filter(move |reference| reference.presence() == presence)
+            .filter_map(move |reference| target.codegen_symbol_name(reference.identity().name()?))
     };
 
-    references
+    optional.extend(names(NativeSymbolPresence::Optional).filter_map(BinarySymbolName::try_new));
+
+    if optional.is_empty() {
+        return;
+    }
+
+    let required = required
         .iter()
-        .filter(|reference| reference.presence() == NativeSymbolPresence::Optional)
-        .filter_map(move |reference| target.codegen_symbol_name(reference.identity().name()?))
-        .filter_map(BinarySymbolName::try_new)
+        .copied()
+        .chain(names(NativeSymbolPresence::Required))
+        .collect::<BTreeSet<_>>();
+
+    optional.retain(|symbol| !required.contains(symbol.as_str()));
 }
 
 pub(super) const fn product_link_model(object_format: bray_target::ObjectFormat) -> LinkModel {
@@ -599,40 +617,67 @@ pub(super) fn required_native_symbol(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use bray_native_artifact::{NativeContentDigest, NativeUnit, NativeUnitKind, NativeUnitSummary};
+    use bray_runtime_interface::BinarySymbolName;
     use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence};
     use bray_target::NativeTarget;
 
     #[test]
-    fn linked_packages_contribute_only_their_optional_symbols() {
+    fn only_symbols_that_nothing_requires_are_optional_for_the_linker() {
         for target in [NativeTarget::Aarch64MacOs, NativeTarget::X86_64LinuxGnu] {
-            let reference = |name: &str, presence| {
-                let name = bray_base::NonEmptySharedStr::try_new(target.object_symbol_name(name).as_ref())
-                    .expect("fixture symbol name must be valid");
+            let unit = |digest, references: &[(&str, NativeSymbolPresence)]| {
+                let references = references.iter().map(|&(name, presence)| {
+                    let name = bray_base::NonEmptySharedStr::try_new(target.object_symbol_name(name).as_ref())
+                        .expect("fixture symbol name must be valid");
 
-                NativeSymbolContract::new(NativeSymbolIdentity::Name(name), None, NativeSymbolBinding::Strong, presence)
+                    NativeSymbolContract::new(
+                        NativeSymbolIdentity::Name(name),
+                        None,
+                        NativeSymbolBinding::Strong,
+                        presence,
+                    )
+                });
+
+                NativeUnit::new(
+                    NativeContentDigest::new([digest; 32]),
+                    NativeUnitKind::Object,
+                    NativeUnitSummary::Exact {
+                        definitions: [].into(),
+                        references: references.collect(),
+                        roots: [].into(),
+                    },
+                    [],
+                )
             };
 
-            let unit = NativeUnit::new(
-                NativeContentDigest::new([1; 32]),
-                NativeUnitKind::Object,
-                NativeUnitSummary::Exact {
-                    definitions: [].into(),
-                    references: [
-                        reference("required", NativeSymbolPresence::Required),
-                        reference("optional", NativeSymbolPresence::Optional),
-                    ]
-                    .into(),
-                    roots: [].into(),
-                },
-                [],
+            let units = [
+                unit(
+                    1,
+                    &[
+                        ("package", NativeSymbolPresence::Optional),
+                        ("required_by_package", NativeSymbolPresence::Optional),
+                        ("required_by_product", NativeSymbolPresence::Optional),
+                    ],
+                ),
+                unit(2, &[("required_by_package", NativeSymbolPresence::Required)]),
+            ];
+
+            let mut optional = ["product", "required_by_package"]
+                .map(|name| BinarySymbolName::try_new(name).expect("fixture symbol name must be valid"))
+                .into();
+
+            super::add_unit_optional_symbols(
+                &mut optional,
+                &BTreeSet::from(["required_by_product"]),
+                units.iter(),
+                target,
             );
 
-            let names = super::optional_references(&unit, target)
-                .map(|symbol| symbol.as_str().to_owned())
-                .collect::<Vec<_>>();
+            let names = optional.iter().map(BinarySymbolName::as_str).collect::<Vec<_>>();
 
-            assert_eq!(names, ["optional"], "{target:?}");
+            assert_eq!(names, ["package", "product"], "{target:?}");
         }
     }
 }
