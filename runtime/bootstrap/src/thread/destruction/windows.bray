@@ -44,7 +44,6 @@ trusted internal func context_storage_exit(pos value: DataPointer<u8>)
 }
 
 trusted internal func context_destructor_address() -> FunctionPointer<std.os.windows.ThreadStorageDestructor>
-    executes(total)
     uses(layout_reinterpret)
     ensures(trusted core.memory.callable_address_valid<std.os.windows.ThreadStorageDestructor>(pointer = result))
 {

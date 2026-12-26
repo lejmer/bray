@@ -6,6 +6,7 @@ using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.pool;
+using internal bray.runtime.bootstrap.thread.destruction;
 
 @copy
 @layout(c)
@@ -90,6 +91,12 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
     if bray.runtime.bootstrap.host.current_native_thread_identity() == 0
     {
         return bray.runtime.bootstrap.STATUS_NOT_INITIALIZED;
+    }
+
+    // Only threads with thread-local values need it.
+    if !bray.runtime.bootstrap.thread.destruction.observe_thread_exit()
+    {
+        return 4;
     }
 
     if trusted enter_domain(key, 0) == 0 || !trusted access_thread_dependencies(key, registration.identity)

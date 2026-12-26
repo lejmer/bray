@@ -14,34 +14,21 @@ using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.execution;
 
 // One more than the key of the slot that marks a thread whose exit callback is registered, or zero before the first
-// attachment. A thread can't unregister its callback, so the slot outlives every attachment and every host.
+// use. A thread can't unregister its callback, so the slot outlives every attachment and every host.
 static EXIT_KEY: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
 
 // macOS releases the thread-local memory of an image before it empties the storage slots that the image created. The
 // slot of an attachment would therefore end it after its statics are gone. This callback runs before that release, as
-// it does for C++ thread-local objects. The caller holds the host lock. The result is false when the thread can't
-// observe its exit.
+// it does for C++ thread-local objects. The caller is about to create a thread-local static of this image. macOS never
+// unloads an image that has one, so the callback stays valid. The result is false when the thread can't observe its
+// exit.
 trusted internal func observe_thread_exit() -> bool
-    executes(total)
 {
-    let mut selected = core.atomic.load<u64, 1>(&EXIT_KEY);
+    let selected = exit_slot();
 
     if selected == 0
     {
-        let mut key: u64 = 0;
-
-        let created = trusted internal std.thread.platform_thread_storage_create(
-            context_destructor_address(),
-            std.memory.address_of_mut<u64>(&mut key)
-        );
-
-        if created.category != 0 || key == std.numeric.U64_MAX
-        {
-            return false;
-        }
-
-        selected = key + 1;
-        core.atomic.store<u64, 2>(&EXIT_KEY, selected);
+        return false;
     }
 
     if internal bray.runtime.bootstrap.host.load_attachment_identity(selected - 1) != 0
@@ -57,6 +44,40 @@ trusted internal func observe_thread_exit() -> bool
     trusted internal std.thread.platform_thread_exit_observe(observed_exit_address());
 
     return true;
+}
+
+// Several threads can create the slot at the same time. The first one that publishes its key wins.
+trusted internal func exit_slot() -> u64
+{
+    let published = core.atomic.load<u64, 1>(&EXIT_KEY);
+
+    if published != 0
+    {
+        return published;
+    }
+
+    let mut key: u64 = 0;
+
+    let created = trusted internal std.thread.platform_thread_storage_create(
+        context_destructor_address(),
+        std.memory.address_of_mut<u64>(&mut key)
+    );
+
+    if created.category != 0 || key == std.numeric.U64_MAX
+    {
+        return 0;
+    }
+
+    let (previous, selected) = core.atomic.compare_exchange<u64, 3, 1>(&EXIT_KEY, expected = 0, desired = key + 1);
+
+    if selected
+    {
+        return key + 1;
+    }
+
+    _ = internal std.thread.platform_thread_storage_destroy(key);
+
+    return previous;
 }
 
 trusted internal func mark_exit_callback(pos key: u64, pos registered: usize) -> bool
