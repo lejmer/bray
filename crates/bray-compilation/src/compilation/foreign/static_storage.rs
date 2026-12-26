@@ -116,6 +116,13 @@ impl Compilation {
         };
 
         if let Some(symbol) = &symbol {
+            if direction == ForeignCallableDirection::Export && symbol.version().is_some() {
+                diagnostics.add(invalid_symbol_policy(
+                    symbol_directive.map_or(anchor, bray_symbols::DirectiveTemplate::syntax),
+                    "version",
+                ));
+            }
+
             match (direction, symbol.binding(), symbol.presence()) {
                 (
                     ForeignCallableDirection::Import,

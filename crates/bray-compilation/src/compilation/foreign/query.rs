@@ -213,6 +213,14 @@ impl Compilation {
             diagnostics.add(invalid_symbol_policy(anchor, "presence"));
         }
 
+        if direction == ForeignCallableDirection::Export
+            && symbol.as_ref().is_some_and(|symbol| symbol.version().is_some())
+        {
+            let anchor = symbol_directive.map_or(anchor, bray_symbols::DirectiveTemplate::syntax);
+
+            diagnostics.add(invalid_symbol_policy(anchor, "version"));
+        }
+
         if direction == ForeignCallableDirection::Import
             && symbol
                 .as_ref()
@@ -697,6 +705,29 @@ func weak_export() -> i32
             .unwrap_or_else(|| panic!("weak native export must publish its contract"));
 
         assert_eq!(contract.symbol().binding(), NativeSymbolBinding::Weak);
+    }
+
+    #[test]
+    fn exported_callables_reject_a_symbol_version() {
+        let compilation = compilation(
+            r#"module app;
+
+@symbol(name = "versioned", version = "V1")
+@abi(c)
+func versioned() -> i32
+{
+    return 1;
+}
+"#,
+        );
+
+        let result = compilation
+            .foreign_callable_contract(source_function(&compilation, "versioned"))
+            .unwrap_or_else(|error| panic!("foreign contract must be available: {error:?}"));
+
+        assert!(result.value().is_none());
+
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingInvalidNativeSymbolDirective);
     }
 
     #[test]

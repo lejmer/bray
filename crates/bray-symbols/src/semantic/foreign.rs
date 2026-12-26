@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use bray_base::{NonEmptySharedStr, shared_slice};
@@ -106,6 +107,18 @@ impl NativeSymbolContract {
     /// Returns the optional target symbol version.
     pub fn version(&self) -> Option<&str> {
         self.version.as_ref().map(NonEmptySharedStr::as_str)
+    }
+
+    /// Returns the spelling that object files use for a symbol identified by name.
+    ///
+    /// ELF object files request an exact version with the suffix `@version`. No other object format has versions.
+    pub fn object_name(&self) -> Option<Cow<'_, str>> {
+        let name = self.identity.name()?;
+
+        Some(match self.version() {
+            Some(version) => Cow::Owned(format!("{name}@{version}")),
+            None => Cow::Borrowed(name),
+        })
     }
 
     /// Returns the native link-selection strength.
