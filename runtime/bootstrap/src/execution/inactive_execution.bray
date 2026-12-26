@@ -28,7 +28,7 @@ trusted internal func inactive_execution(
 {
     let executing =
     {
-        let selected = current();
+        let selected = trusted entered_current();
 
         yield selected.status == 0 && trusted has_execution(&selected);
     };

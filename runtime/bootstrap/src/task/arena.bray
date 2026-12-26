@@ -294,18 +294,40 @@ trusted internal func release_arena(pos owner: ArenaReference)
 
         permit(storage);
 
-        let entries = trusted std.memory.read<Entries>(storage);
+        let mut entries = trusted std.memory.read<Entries>(storage);
 
         if entries.active != 0
         {
             trusted core.target.abort();
         }
+
+        release_records(&mut entries);
     }
 
     bray.runtime.bootstrap.heap.free_value_memory<Arena>(pointer);
 
     // The domain acquisition ends after the arena's physical cleanup.
     bray.runtime.bootstrap.host.release_execution_domain();
+}
+
+// The execution domain, which the arena still holds, keeps the pool of the records.
+trusted internal func release_records(pos entries: &mut Entries)
+{
+    let permit = trusted lambda()
+        ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
+        executes(pure, total) {};
+
+    permit();
+
+    for index in 1..entries.total + 1
+    {
+        let record = slot_at(entries, index).record;
+
+        if record.count != 0
+        {
+            _ = trusted bray.runtime.bootstrap.consume_record_values(record, 0);
+        }
+    }
 }
 
 trusted internal func take_retired_arena(

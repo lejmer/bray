@@ -114,6 +114,23 @@ trusted internal func execution_context(pos replacement: DataPointer<u8>?) -> Re
     return result;
 }
 
+// The entry of the calling thread keeps the host, and with it the key, so the lookup needs no reader count.
+trusted internal func entered_execution_context() -> Result<DataPointer<u8>, u32>
+    requires(
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host()
+    )
+    ensures(
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host()
+    )
+    uses(raw_memory, unchecked_alias)
+{
+    let synchronization = trusted &synchronization_pointer().*;
+
+    return execution_context_key(core.atomic.load<u64, 1>(&synchronization.execution_key), none);
+}
+
 trusted internal func execution_context_key(
     pos key: u64,
     pos replacement: DataPointer<u8>?

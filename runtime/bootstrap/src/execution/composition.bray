@@ -72,7 +72,7 @@ trusted internal func awaited_composition(
     uses(intrinsic)
 {
     let request = trusted token.into_composition(state, destination, disposition);
-    let selected = current();
+    let selected = trusted entered_current();
 
     if selected.status != 0 || !trusted has_execution(&selected)
     {

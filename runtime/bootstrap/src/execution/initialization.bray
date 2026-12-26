@@ -94,7 +94,8 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
         selected.status == 0,
         trusted native_configuration(owner = &configuration),
         trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host()
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted view_owned(owner = &selected.acquisition))
 {
@@ -120,13 +121,6 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
 
     if !trusted open_execution(&execution)
     {
-        // The native entry that starts this execution also linked the report provider.
-        let entered = trusted lambda()
-            ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
-            executes(pure, total) {};
-
-        entered();
-
         trusted release_pin(trusted close_owner(execution));
 
         return 4;
