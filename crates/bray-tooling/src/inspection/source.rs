@@ -1,3 +1,4 @@
+use bray_base::lowercase_hex;
 use bray_compilation::Compilation;
 use bray_source::{LineIndex, SourceNewlinePolicy, SourceSnapshot};
 use serde::Serialize;
@@ -58,7 +59,7 @@ struct SourceInspection<'source> {
     identity: u32,
     version: u64,
     origin: SourceOriginOutput,
-    checksum: u64,
+    text_digest: String,
     byte_len: u32,
     line_count: usize,
     line_starts: Vec<u32>,
@@ -75,7 +76,7 @@ impl<'source> SourceInspection<'source> {
             identity: snapshot.identity().raw(),
             version: snapshot.version().raw(),
             origin: SourceOriginOutput::from_origin(snapshot.origin()),
-            checksum: snapshot.checksum().raw(),
+            text_digest: lowercase_hex(snapshot.text_digest()),
             byte_len: snapshot.text_len().bytes(),
             line_count: line_index.line_count(),
             line_starts: line_start_offsets(line_index)?,
@@ -125,7 +126,7 @@ fn push_text_source(output: &mut String, source: &SourceInspection) {
     push_indented_report_value(output, "version", source.version);
     push_indented_report_value(output, "origin_kind", source.origin.kind());
     push_text_origin_detail(output, &source.origin);
-    push_indented_report_value(output, "checksum", format!("0x{:016x}", source.checksum));
+    push_indented_report_value(output, "text_digest", &source.text_digest);
     push_indented_report_value(output, "byte_len", source.byte_len);
     push_indented_report_value(output, "line_count", source.line_count);
 
