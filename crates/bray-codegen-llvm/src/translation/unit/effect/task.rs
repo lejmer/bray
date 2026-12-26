@@ -261,10 +261,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .cloned()
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let represented = mapping
-            .layout()
-            .expect("checked MIR effect translation requires an established mapping or value");
-
         let CodegenTypeKind::Union { tag, .. } = mapping.kind() else {
             panic!("checked MIR effect translation violated an established compiler contract");
         };
@@ -318,8 +314,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let value = layout_type.const_named_struct(&[
-            usize_constant(represented.size()),
-            usize_constant(represented.alignment().get()),
             usize_constant(tag_size),
             tag_constant(
                 completed
@@ -328,7 +322,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             ),
             usize_constant(completed_field.offset_bytes()),
             usize_constant(completed_layout.size()),
-            usize_constant(completed_layout.alignment().get()),
             tag_constant(
                 panicked
                     .tag()

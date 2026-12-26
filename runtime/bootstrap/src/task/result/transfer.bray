@@ -5,7 +5,6 @@ using core.memory;
 using core.target;
 using std.memory;
 using std.numeric;
-using internal std.memory;
 using internal bray.runtime.bootstrap;
 
 // The compiler describes the concrete RunResult<T>. These fields describe
@@ -14,330 +13,178 @@ using internal bray.runtime.bootstrap;
 @layout(c)
 internal struct Layout
 {
-    size: usize;
-    alignment: usize;
+    // The tag is a u8, u16, u32 or u64 at the start of the result.
     tag_size: usize;
     completed_tag: u64;
     completed_offset: usize;
     completed_size: usize;
-    completed_alignment: usize;
     panicked_tag: u64;
     panicked_offset: usize;
     cancelled_tag: u64;
 }
 
-internal func power_of_two(pos value: usize) -> bool
-{
-    return value != 0 && value & value - 1 == 0;
-}
+// The owner of a task lends the storage of one RunResult<T>, which nothing else reaches, and the compiler describes it.
+trusted internal predicate lent(destination: DataPointer<u8>, layout: DataPointer<Layout>);
 
-// A tag of type T fits the tag storage and the result's alignment.
-internal predicate tag_fits<T>(layout: &Layout) = std.memory.size_of<T>() <= layout.tag_size && std.memory.align_of<T>(
-) <= layout.alignment;
-
-// The tag is a u8, u16, u32 or u64.
-internal predicate valid_tag(layout: &Layout) = layout.tag_size == 1 && tag_fits<u8>(layout = layout) ||
-    layout.tag_size == 2 && tag_fits<u16>(layout = layout) || layout.tag_size == 4 && tag_fits<u32>(layout = layout) ||
-    layout.tag_size == 8 && tag_fits<u64>(layout = layout);
-
-internal func valid_layout(pos layout: &Layout) -> bool
-    ensures(!result || valid_tag(layout = layout), !result || layout.completed_offset <= layout.size)
-{
-    if !power_of_two(layout.alignment) || layout.alignment < std.memory.align_of<usize>()
-    {
-        return false;
-    }
-
-    // Each tag size returns on its own path, which keeps the size known at the return.
-    match layout.tag_size
-    {
-        case 1 { return valid_variants<u8>(layout, maximum = 0xff); }
-        case 2 { return valid_variants<u16>(layout, maximum = 0xffff); }
-        case 4 { return valid_variants<u32>(layout, maximum = 0xffffffff); }
-        case 8 { return valid_variants<u64>(layout, maximum = std.numeric.U64_MAX); }
-        case _ { return false; }
-    }
-}
-
-internal func valid_variants<T>(pos layout: &Layout, maximum: u64) -> bool
-    ensures(!result || tag_fits<T>(layout = layout), !result || layout.completed_offset <= layout.size)
-{
-    if std.memory.size_of<T>() > layout.tag_size || std.memory.align_of<T>() > layout.alignment
-    {
-        return false;
-    }
-
-    if layout.completed_tag > maximum || layout.panicked_tag > maximum || layout.cancelled_tag > maximum ||
-        layout.completed_tag == layout.panicked_tag || layout.completed_tag == layout.cancelled_tag ||
-        layout.panicked_tag == layout.cancelled_tag
-    {
-        return false;
-    }
-
-    if layout.tag_size > layout.size || layout.completed_offset < layout.tag_size || layout.completed_offset >
-        layout.size || layout.completed_size > layout.size - layout.completed_offset || !power_of_two(
-        layout.completed_alignment
-    ) || layout.completed_alignment > layout.alignment || layout.completed_offset % layout.completed_alignment != 0 ||
-        layout.panicked_offset < layout.tag_size || layout.panicked_offset > layout.size || layout.panicked_offset %
-        std.memory.align_of<bray.runtime.bootstrap.PanicReportData>() != 0
-    {
-        return false;
-    }
-
-    return std.memory.size_of<bray.runtime.bootstrap.PanicReportData>() <= layout.size - layout.panicked_offset;
-}
-
-internal struct Transfer
+// The permission to write one result.
+internal struct Output
 {
     acquisition: bray.runtime.bootstrap.task.Marker;
-    native: &DataPointer<u8>;
-    source: &mut bray.runtime.bootstrap.ReportOutcome;
-    mut outcome: bray.runtime.bootstrap.ReportOutcome;
     destination: DataPointer<u8>;
-    destination_address: usize;
     layout: Layout;
 }
 
-trusted internal predicate transfer_acquired(owner: &bray.runtime.bootstrap.task.Marker);
+trusted internal predicate output_acquired(owner: &bray.runtime.bootstrap.task.Marker);
 
-internal predicate transferred(owner: &Transfer) = transfer_acquired(owner = &owner.acquisition);
+internal predicate writable(output: &Output) = output_acquired(owner = &output.acquisition);
 
-trusted internal func finish_transfer(pos owner: Transfer) -> u32
-    requires(
-        trusted transferred(owner = &owner),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report)
-    )
+trusted internal func accept(pos destination: DataPointer<u8>, pos layout: DataPointer<Layout>) -> Output
+    requires(trusted lent(destination = destination, layout = layout))
+    ensures(trusted writable(output = &result))
+    uses(raw_memory)
 {
-    // The destination must not wrap the address space.
-    if std.memory.is_null<u8>(owner.destination) || !valid_layout(&owner.layout) || owner.layout.size >
-        std.numeric.USIZE_MAX - owner.destination_address
-    {
-        return trusted restore(owner, 3);
-    }
+    let permit = trusted lambda(pos destination: DataPointer<u8>, pos layout: DataPointer<Layout>)
+        requires(trusted lent(destination = destination, layout = layout))
+        ensures(
+            trusted core.memory.valid_read<Layout>(pointer = layout, count = 1),
+            trusted core.memory.aligned_for<Layout>(pointer = layout),
+            trusted core.memory.initialized_as<Layout>(pointer = layout)
+        )
+        executes(pure, total) {};
 
-    if owner.outcome.state == 4
-    {
-        return trusted restore(owner, 6);
-    }
+    trusted permit(destination, layout);
 
-    if owner.outcome.state == 3
-    {
-        return trusted restore(owner, 4);
-    }
-
-    if owner.outcome.state > 2 || owner.outcome.state == 0 && owner.layout.completed_size != 0 &&
-        owner.outcome.payload == 0
-    {
-        return trusted restore(owner, 3);
-    }
-
-    trusted write_result(owner);
-
-    return 0;
-}
-
-internal func staged_outcome() -> bray.runtime.bootstrap.ReportOutcome
-    ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
-{
     return
     {
-        state = 4,
-        payload = 0,
-        report = bray.runtime.bootstrap.empty_panic_report()
+        acquisition = bray.runtime.bootstrap.task.Marker {},
+        destination = destination,
+        layout = trusted std.memory.read<Layout>(layout)
     };
 }
 
-trusted internal func restore(pos mut owner: Transfer, pos status: u32) -> u32
-    requires(
-        trusted transferred(owner = &owner),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report)
-    )
-{
-    let value = std.memory.replace<bray.runtime.bootstrap.ReportOutcome>(&mut owner.outcome, staged_outcome());
-
-    owner.source.* = value;
-
-    return status;
-}
-
-trusted internal func clear_destination(pos owner: &Transfer)
-    requires(
-        trusted transferred(owner = owner),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report)
-    )
+// The result has `count` values of type T at the offset.
+trusted internal func field<T>(pos output: &Output, pos offset: usize, count: usize) -> DataPointer<T>
+    requires(trusted writable(output = output))
     ensures(
-        trusted transferred(owner = owner),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report)
+        trusted writable(output = output),
+        trusted core.memory.valid_write<T>(pointer = result, count = count),
+        trusted core.memory.aligned_for<T>(pointer = result)
     )
-    uses(raw_memory, unchecked_init)
+    writes()
+    uses(intrinsic)
 {
-    trusted internal std.memory.byte_buffer_fill(
-        trusted result_destination(owner),
-        value = 0,
-        count = owner.layout.size
+    return trusted core.target.from_exposed_address<T>(
+        address = trusted core.target.expose_address<u8>(output.destination) + offset
     );
 }
 
-trusted internal func take_report(pos owner: &mut Transfer) -> bray.runtime.bootstrap.PanicReportData
-    requires(
-        trusted transferred(owner = &owner.*),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report)
-    )
-    ensures(
-        trusted transferred(owner = &owner.*),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result)
-    )
-    writes(owner)
+trusted internal func write_tag(pos output: &Output, pos tag: u64)
+    requires(trusted writable(output = output))
+    ensures(trusted writable(output = output))
+    uses(intrinsic, raw_memory, unchecked_init)
 {
-    return std.memory.replace<bray.runtime.bootstrap.PanicReportData>(
-        &mut owner.outcome.report,
-        bray.runtime.bootstrap.empty_panic_report()
-    );
-}
-
-trusted internal func write_result(pos mut owner: Transfer)
-    requires(
-        trusted transferred(owner = &owner),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report),
-        valid_tag(layout = &owner.layout),
-        owner.layout.completed_offset <= std.numeric.USIZE_MAX - owner.destination_address
-    )
-    uses(raw_memory, unchecked_init)
-{
-    let staged = owner.outcome.state == 0 && owner.destination_address + owner.layout.completed_offset ==
-        owner.outcome.payload;
-
-    if !staged
-    {
-        trusted clear_destination(&owner);
-    }
-
-    trusted write_tag(&owner);
-
-    let staged_value = owner.destination_address + owner.layout.completed_offset == owner.outcome.payload;
-
-    if !staged_value && owner.outcome.state == 0 && owner.layout.completed_size != 0
-    {
-        let (source, byte_destination) = trusted completed_bytes(&owner);
-
-        // Padding is representation storage, not initialized u8 values.
-        trusted std.memory.copy<Uninit<u8>>(source, byte_destination, count = owner.layout.completed_size);
-    }
-    else if !staged && owner.outcome.state == 2
-    {
-        let report = trusted take_report(&mut owner);
-        let byte_destination = trusted panic_destination(&owner);
-
-        trusted std.memory.write<bray.runtime.bootstrap.PanicReportData>(byte_destination, report);
-    }
-}
-
-trusted internal func write_tag(pos owner: &Transfer)
-    requires(
-        trusted transferred(owner = owner),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report),
-        valid_tag(layout = &owner.layout)
-    )
-    ensures(
-        trusted transferred(owner = owner),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report)
-    )
-    uses(raw_memory, unchecked_init)
-{
-    let tag = if owner.outcome.state == 0
-    {
-        yield owner.layout.completed_tag;
-    }
-    else if owner.outcome.state == 2
-    {
-        yield owner.layout.panicked_tag;
-    }
-    else
-    {
-        yield owner.layout.cancelled_tag;
-    };
-
-    match owner.layout.tag_size
+    match output.layout.tag_size
     {
         case 1
         {
-            trusted std.memory.write<u8>(trusted tag_destination<u8>(owner), std.numeric.truncate_to<u8, u64>(tag));
+            trusted std.memory.write<u8>(
+                trusted field<u8>(output, 0, count = 1),
+                std.numeric.truncate_to<u8, u64>(tag)
+            );
         }
         case 2
         {
-            trusted std.memory.write<u16>(trusted tag_destination<u16>(owner), std.numeric.truncate_to<u16, u64>(tag));
+            trusted std.memory.write<u16>(
+                trusted field<u16>(output, 0, count = 1),
+                std.numeric.truncate_to<u16, u64>(tag)
+            );
         }
         case 4
         {
-            trusted std.memory.write<u32>(trusted tag_destination<u32>(owner), std.numeric.truncate_to<u32, u64>(tag));
+            trusted std.memory.write<u32>(
+                trusted field<u32>(output, 0, count = 1),
+                std.numeric.truncate_to<u32, u64>(tag)
+            );
         }
-        case _ { trusted std.memory.write<u64>(trusted tag_destination<u64>(owner), tag); }
+        case 8 { trusted std.memory.write<u64>(trusted field<u64>(output, 0, count = 1), tag); }
+        case _ { trusted core.target.abort(); }
     }
 }
 
-trusted internal func result_destination(pos owner: &Transfer) -> DataPointer<u8>
-    requires(trusted transferred(owner = owner))
-    ensures(
-        trusted transferred(owner = owner),
-        trusted core.memory.valid_write<u8>(pointer = result, count = owner.layout.size)
-    )
-    executes(pure, total)
+// Moves the completed value at the address, which its frame gives up.
+trusted internal func write_completed(pos output: &Output, pos value: usize)
+    requires(trusted writable(output = output))
+    ensures(trusted writable(output = output))
+    uses(intrinsic, raw_memory, unchecked_init)
 {
-    return owner.destination;
+    let count = output.layout.completed_size;
+
+    trusted write_tag(output, output.layout.completed_tag);
+
+    // Padding is representation storage, not initialized u8 values.
+    let source = trusted core.target.from_exposed_address<Uninit<u8>>(address = value);
+
+    let completed = trusted field<Uninit<u8>>(output, output.layout.completed_offset, count = count);
+
+    let permit = trusted lambda(
+        pos source: DataPointer<Uninit<u8>>,
+        pos completed: DataPointer<Uninit<u8>>,
+        pos count: usize
+    )
+        ensures(
+            trusted core.memory.valid_read<Uninit<u8>>(pointer = source, count = count),
+            trusted core.memory.initialized_range_as<Uninit<u8>>(pointer = source, count = count),
+            trusted core.memory.non_overlapping<Uninit<u8>>(
+                left = source,
+                left_count = count,
+                right = completed,
+                right_count = count
+            )
+        )
+        executes(pure, total) {};
+
+    permit(source, completed, count);
+
+    trusted std.memory.copy<Uninit<u8>>(source, completed, count = count);
 }
 
-trusted internal func tag_destination<T>(pos owner: &Transfer) -> DataPointer<T>
-    requires(trusted transferred(owner = owner), tag_fits<T>(layout = &owner.layout))
-    ensures(
-        trusted transferred(owner = owner),
-        trusted core.memory.valid_write<T>(pointer = result, count = 1),
-        trusted core.memory.aligned_for<T>(pointer = result)
-    )
-    uses(layout_reinterpret)
-{
-    return trusted std.memory.reinterpret<T, u8>(owner.destination);
-}
-
-trusted internal func completed_bytes(pos owner: &Transfer) -> (DataPointer<Uninit<u8>>, DataPointer<Uninit<u8>>)
+// A failure of the runtime has no representation in the result, so it is returned as a status.
+trusted internal func write_outcome(pos output: &Output, pos mut outcome: bray.runtime.bootstrap.ReportOutcome) -> u32
     requires(
-        trusted transferred(owner = owner),
-        owner.outcome.state == 0,
-        owner.layout.completed_offset <= std.numeric.USIZE_MAX - owner.destination_address,
-        owner.destination_address + owner.layout.completed_offset != owner.outcome.payload
+        trusted writable(output = output),
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &outcome.report)
     )
-    ensures(
-        trusted transferred(owner = owner),
-        trusted core.memory.valid_read<Uninit<u8>>(pointer = result.0, count = owner.layout.completed_size),
-        trusted core.memory.initialized_range_as<Uninit<u8>>(pointer = result.0, count = owner.layout.completed_size),
-        trusted core.memory.valid_write<Uninit<u8>>(pointer = result.1, count = owner.layout.completed_size),
-        trusted core.memory.non_overlapping<Uninit<u8>>(
-            left = result.0,
-            left_count = owner.layout.completed_size,
-            right = result.1,
-            right_count = owner.layout.completed_size
-        )
-    )
-    uses(intrinsic)
+    ensures(trusted writable(output = output))
+    uses(raw_memory, unchecked_init)
 {
-    return (
-        trusted core.target.from_exposed_address<Uninit<u8>>(address = owner.outcome.payload),
-        trusted core.target.from_exposed_address<Uninit<u8>>(
-            address = owner.destination_address + owner.layout.completed_offset
-        )
-    );
-}
+    if outcome.state == bray.runtime.bootstrap.RUN_COMPLETED
+    {
+        trusted write_completed(output, outcome.payload);
 
-trusted internal func panic_destination(pos owner: &Transfer) -> DataPointer<bray.runtime.bootstrap.PanicReportData>
-    requires(trusted transferred(owner = owner))
-    ensures(
-        trusted transferred(owner = owner),
-        trusted core.memory.valid_write<bray.runtime.bootstrap.PanicReportData>(pointer = result, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.PanicReportData>(pointer = result)
-    )
-    uses(intrinsic)
-{
-    return trusted core.target.from_exposed_address<bray.runtime.bootstrap.PanicReportData>(
-        address = trusted core.target.expose_address<u8>(owner.destination) + owner.layout.panicked_offset
+        return bray.runtime.bootstrap.STATUS_SUCCESS;
+    }
+
+    if outcome.state == bray.runtime.bootstrap.RUN_CANCELLED
+    {
+        trusted write_tag(output, output.layout.cancelled_tag);
+
+        return bray.runtime.bootstrap.STATUS_SUCCESS;
+    }
+
+    if outcome.state != bray.runtime.bootstrap.RUN_PANICKED
+    {
+        return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
+    }
+
+    trusted write_tag(output, output.layout.panicked_tag);
+
+    trusted std.memory.write<bray.runtime.bootstrap.PanicReportData>(
+        trusted field<bray.runtime.bootstrap.PanicReportData>(output, output.layout.panicked_offset, count = 1),
+        std.memory.replace<bray.runtime.bootstrap.PanicReportData>(
+            &mut outcome.report,
+            bray.runtime.bootstrap.empty_panic_report()
+        )
     );
+
+    return bray.runtime.bootstrap.STATUS_SUCCESS;
 }

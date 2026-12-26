@@ -60,6 +60,7 @@ internal struct Header
     mut retained_affinity: u32;
     mut retained_lanes: u32;
     mut broadcasted: u32;
+    // The outcome of the frame. It has a report only for a panic.
     mut progress: Progress;
     mut outgoing: bray.runtime.bootstrap.ReportRecords;
     mut destination: usize;

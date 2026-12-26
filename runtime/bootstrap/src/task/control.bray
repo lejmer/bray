@@ -88,29 +88,35 @@ trusted internal func suspend(
 
 // The activation driver calls this only after lexical cleanup. Moving a Task or
 // requesting cancellation never publishes completion or its visibility edge.
-trusted internal func complete(pos owner: &mut Control, pos outcome: bray.runtime.bootstrap.ReportOutcome)
+trusted internal func complete(pos owner: &mut Control, pos outcome: Phase)
+    requires(outcome matches Phase.Completed(_) | Phase.Terminal(_))
     uses(intrinsic)
 {
-    if !(owner.phase matches Phase.Executing) || outcome.state > 3
+    if !(owner.phase matches Phase.Executing)
     {
         trusted core.target.abort();
     }
 
-    owner.phase = Phase.Terminal(outcome);
+    owner.phase = outcome;
 }
 
 trusted internal func observe(pos owner: &mut Control) -> bray.runtime.bootstrap.ReportOutcome
+    requires(owner.phase matches Phase.Completed(_) | Phase.Terminal(_))
     uses(intrinsic)
 {
-    if !(owner.phase matches Phase.Terminal(_))
-    {
-        return empty_outcome();
-    }
-
     let terminal = std.memory.replace<Phase>(&mut owner.phase, Phase.Resolved);
 
     return match consume terminal
     {
+        case Phase.Completed(value)
+        {
+            yield
+            {
+                state = bray.runtime.bootstrap.RUN_COMPLETED,
+                payload = value,
+                report = bray.runtime.bootstrap.empty_panic_report()
+            };
+        }
         case Phase.Terminal(outcome) { yield outcome; }
         case Phase.Admitted | Phase.Active | Phase.Executing | Phase.Resolved { yield trusted core.target.abort(); }
     };

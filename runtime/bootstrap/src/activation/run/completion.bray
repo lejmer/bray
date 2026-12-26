@@ -54,43 +54,23 @@ trusted internal func transfer(pos cursor: &mut Cursor, pos driver: usize) -> u3
 
     trusted permit(cursor, destination);
 
-    let mut progress = bray.runtime.bootstrap.activation.empty_progress();
+    // Moving a value can't fail, and has no other outcome.
+    let mut unused = bray.runtime.bootstrap.activation.empty_progress();
 
     let status = trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
         cursor,
         driver,
-        4,
+        bray.runtime.bootstrap.activation.callback.MOVE,
         destination,
-        &mut progress
+        &mut unused
     );
 
-    if status != bray.runtime.bootstrap.STATUS_SUCCESS
+    if status == bray.runtime.bootstrap.STATUS_SUCCESS
     {
-        return status;
-    }
+        let updated = trusted bray.runtime.bootstrap.activation.execution.access(cursor);
 
-    let updated = trusted bray.runtime.bootstrap.activation.execution.access(cursor);
-
-    if progress.kind == 1
-    {
         updated.progress.payload = destination;
-
-        trusted bray.runtime.bootstrap.activation.execution.report_unreceived(
-            trusted bray.runtime.bootstrap.activation.execution.take_report(&mut progress)
-        );
-    }
-    else
-    {
-        // A failed mover retains its source value. Resolution must abandon that
-        // value before retirement. No code receives the report that it replaces.
-        let previous = trusted bray.runtime.bootstrap.activation.execution.take_report(&mut updated.progress);
-
-        updated.progress = progress;
-
-        trusted bray.runtime.bootstrap.activation.execution.report_unreceived(previous);
-
-        updated.disposition = 1;
-        updated.phase = bray.runtime.bootstrap.activation.CLEANUP;
+        updated.phase = bray.runtime.bootstrap.activation.COMMITTED;
     }
 
     return status;

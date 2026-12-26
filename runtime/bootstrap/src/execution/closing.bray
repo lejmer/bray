@@ -33,7 +33,7 @@ internal const func attachment_option(
 internal func context_idle(pos value: &Context) -> bool
 {
     return core.atomic.load<usize, 0>(&value.views) == 1 && core.atomic.load<usize, 0>(&value.task) == 0 &&
-        core.atomic.load<usize, 0>(&value.invocation) == 0;
+        core.atomic.load<usize, 0>(&value.frame) == 0;
 }
 
 trusted internal func driver_idle(pos owner: &Current) -> bool

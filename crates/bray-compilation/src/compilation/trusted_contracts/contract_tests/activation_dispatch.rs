@@ -118,125 +118,50 @@ fn activation_dispatch_requires_exact_native_ownership() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn activation_callback_requires_one_exact_authorized_invocation() {
-    let authorized = "trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition)";
-
-    let outputs = "trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &owner.acquisition)";
-
-    let other_authorized = "trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &other.acquisition)";
-
-    let other_outputs = "trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &other.acquisition)";
-    let invoke = "_ = bray.runtime.bootstrap.activation.callback.invoke(owner);";
-
-    use bray_diagnostics::DiagnosticKind;
-
-    let requirement = DiagnosticKind::CheckingTrustedObligationNotProven;
-    let separation = DiagnosticKind::CheckingTrustedWitnessTransferNotProven;
-
-    let contracts = [
-        // Both requirements are missing, and the canonical requirement set reports either.
-        (String::new(), invoke, Some(requirement), invoke, "authorized|outputs_owned"),
-        (authorized.to_owned(), invoke, Some(requirement), invoke, "outputs_owned"),
-        (outputs.to_owned(), invoke, Some(requirement), invoke, "authorized"),
+fn activation_callback_requires_the_ready_descriptor() {
+    let cases = [
+        ("", false),
         (
-            format!("{other_authorized}, {outputs}"),
-            invoke,
-            Some(requirement),
-            invoke,
-            "authorized",
+            "requires(trusted bray.runtime.bootstrap.activation.callback.ready(descriptor = other))",
+            false,
         ),
         (
-            format!("{authorized}, {other_outputs}"),
-            invoke,
-            Some(requirement),
-            invoke,
-            "outputs_owned",
+            "requires(trusted bray.runtime.bootstrap.activation.callback.ready(descriptor = descriptor))",
+            true,
         ),
-        (format!("{authorized}, {outputs}"), invoke, None, invoke, ""),
-        (
-            format!("{authorized}, {outputs}"),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(case, (requirement, valid))| {
+        let caller = format!(
             r#"
-                let reconstructed: bray.runtime.bootstrap.activation.callback.Invocation =
-                {
-                    acquisition = owner.acquisition,
-                    execution = other.execution,
-                    descriptor = owner.descriptor,
-                    context = owner.context,
-                    operation = owner.operation,
-                    progress = owner.progress,
-                    records = owner.records,
-                    driver = owner.driver
-                };
-
-                _ = trusted bray.runtime.bootstrap.activation.callback.invoke(reconstructed);
-            "#,
-            Some(separation),
-            "acquisition = owner.acquisition",
-            "authorized|outputs_owned",
-        ),
-    ];
-
-    let double_invocation = contracts.len();
-
-    let cases = contracts
-        .into_iter()
-        .enumerate()
-        .map(|(case, (requirements, body, expected, site, predicate))| {
-            let requirements = if requirements.is_empty() {
-                requirements
-            } else {
-                format!(", {requirements}")
-            };
-
-            let caller = format!(
-                r#"
             trusted internal module bray.runtime.bootstrap;
 
             using internal bray.runtime.bootstrap.activation;
             using internal bray.runtime.bootstrap.entry;
             trusted func production_probe_{case}(
-                pos owner: bray.runtime.bootstrap.activation.callback.Invocation,
-                pos other: bray.runtime.bootstrap.activation.callback.Invocation,
+                pos descriptor: DataPointer<bray.runtime.bootstrap.activation.Descriptor>,
+                pos other: DataPointer<bray.runtime.bootstrap.activation.Descriptor>,
+                pos frame: usize,
+                pos progress: &mut bray.runtime.bootstrap.activation.Progress,
             )
-                requires(trusted bray.runtime.bootstrap.entry.native_entry(){requirements})
+                requires(trusted bray.runtime.bootstrap.entry.native_entry())
+                {requirement}
             {{
-                {body}
+                bray.runtime.bootstrap.activation.callback.call(descriptor, frame, 0, 0, progress);
             }}
-            "#
-            );
+        "#
+        );
 
-            (caller, expected, site, predicate)
-        });
-
-    let caller = format!(
-        r#"
-        trusted internal module bray.runtime.bootstrap;
-
-        using internal bray.runtime.bootstrap.activation;
-        using internal bray.runtime.bootstrap.entry;
-        trusted func production_probe_{double_invocation}(
-            pos owner: bray.runtime.bootstrap.activation.callback.Invocation,
+        (
+            caller,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            "bray.runtime.bootstrap.activation.callback.call",
+            "ready",
         )
-            requires(
-                trusted bray.runtime.bootstrap.entry.native_entry(),
-                trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition),
-                trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &owner.acquisition),
-            )
-        {{
-            _ = trusted bray.runtime.bootstrap.activation.callback.invoke(owner);
-            _ = trusted bray.runtime.bootstrap.activation.callback.invoke(owner);
-        }}
-    "#
-    );
+    });
 
-    let double_invocation = (
-        caller,
-        Some(DiagnosticKind::CheckingUseOfMovedStorage),
-        "_ = trusted bray.runtime.bootstrap.activation.callback.invoke",
-        "",
-    );
-
-    super::fixtures::assert_production_contracts(cases.chain(std::iter::once(double_invocation)));
+    super::fixtures::assert_production_contracts(cases);
 }
 
 #[test]

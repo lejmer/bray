@@ -59,7 +59,8 @@ trusted internal func root_observation(pos handle: u64) -> bray.runtime.bootstra
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
-    let result = trusted wait_for_outcome(&handle);
+    let owner = trusted bray.runtime.bootstrap.task.borrow_source_claim(&handle);
+    let result = trusted wait_for_outcome(&owner);
 
     _ = bray.runtime.bootstrap.entry.test_host.notify(bray.runtime.bootstrap.entry.test_host.Event.Ended);
 
@@ -99,28 +100,6 @@ trusted internal func publish_start_failure(
     {
         bray.runtime.bootstrap.entry.test_host.publish_outcome(&runtime_failure(status));
     }
-}
-
-trusted internal func root_observation_action(
-    pos selected: &Current,
-    pos handle: &u64
-) -> bray.runtime.bootstrap.ReportOutcome
-    requires(
-        trusted view_owned(owner = &selected.acquisition),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted resolution_input(owner = handle),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-{
-    if selected.status != 0
-    {
-        return runtime_failure(selected.status);
-    }
-
-    let owner = trusted bray.runtime.bootstrap.task.borrow_source_claim(handle);
-
-    return trusted observe_reference(selected, &owner);
 }
 
 trusted internal func observe_reference(

@@ -19,6 +19,9 @@ internal union Phase
     Admitted;
     Active;
     Executing;
+    // The task has a value, at this address in its frame.
+    Completed(pos value: usize);
+    // The task has another outcome than a value.
     Terminal(pos outcome: bray.runtime.bootstrap.ReportOutcome);
     Resolved;
 }
@@ -38,17 +41,6 @@ internal struct Control
     mut execution: bray.runtime.bootstrap.activation.requirements.Execution;
     mut failure: bray.runtime.bootstrap.worker.Failure;
     mut failure_records: bray.runtime.bootstrap.ReportRecords;
-}
-
-internal func empty_outcome() -> bray.runtime.bootstrap.ReportOutcome
-    executes(pure, total)
-{
-    return
-    {
-        state = 4,
-        payload = 0,
-        report = bray.runtime.bootstrap.empty_panic_report()
-    };
 }
 
 internal func prepare(pos records: bray.runtime.bootstrap.ReportRecords) -> Control
