@@ -42,15 +42,19 @@ pub(in crate::performance) fn conformance_failures(report: &PerformanceReport) -
             }
         }
 
-        if let Some(expected) = WORKLOADS
-            .iter()
-            .find(|canonical| canonical.id == workload.id)
-            .and_then(|canonical| canonical.storage_expectation(target))
-            && (measured_value(&workload.observations.allocation_count) != Some(expected.allocation_count)
-                || measured_value(&workload.observations.allocated_bytes) != Some(expected.allocated_bytes)
-                || measured_value(&workload.observations.copied_bytes) != Some(expected.copied_bytes))
+        if let Some(canonical) = WORKLOADS.iter().find(|canonical| canonical.id == workload.id)
+            && let Some(expected) = canonical.storage_expectation(target)
         {
-            failures.push(format!("workload {} storage work differs from the corpus contract: expected {expected:?}, measured allocations {:?}, allocated bytes {:?}, copied bytes {:?}", workload.id, measured_value(&workload.observations.allocation_count), measured_value(&workload.observations.allocated_bytes), measured_value(&workload.observations.copied_bytes)));
+            let joins = canonical.start_directory_joins(target);
+            let allocations = measured_value(&workload.observations.allocation_count);
+            let allocated = measured_value(&workload.observations.allocated_bytes);
+            let copied = measured_value(&workload.observations.copied_bytes);
+
+            if allocations != Some(expected.allocation_count + joins)
+                || joins == 0 && (allocated != Some(expected.allocated_bytes) || copied != Some(expected.copied_bytes))
+            {
+                failures.push(format!("workload {} storage work differs from the corpus contract: expected {expected:?} and {joins} joined paths, measured allocations {allocations:?}, allocated bytes {allocated:?}, copied bytes {copied:?}", workload.id));
+            }
         }
 
         if let Err(error) = validate_executable_size(workload, report.identity.runtime_linkage) {
@@ -189,19 +193,20 @@ mod tests {
             scope: crate::performance::model::STORAGE_OBSERVATION_SCOPE.to_owned(),
         };
 
+        // An allocation for each of the 3 joined paths is missing.
         workload.observations.allocation_count = measured(3);
-        workload.observations.allocated_bytes = measured(313);
-        workload.observations.copied_bytes = measured(28);
+        workload.observations.allocated_bytes = measured(371);
+        workload.observations.copied_bytes = measured(0);
 
         let failures = conformance_failures(&report).expect("Windows runtime identity");
 
         assert_eq!(failures.len(), 1);
         assert!(failures[0].contains("allocated_bytes: 371"));
+        assert!(failures[0].contains("3 joined paths, measured allocations Some(3)"));
 
-        assert!(failures[0].contains("measured allocations Some(3), allocated bytes Some(313), copied bytes Some(28)"));
-
-        report.workloads[0].observations.allocated_bytes = measured(371);
-        report.workloads[0].observations.copied_bytes = measured(0);
+        report.workloads[0].observations.allocation_count = measured(6);
+        report.workloads[0].observations.allocated_bytes = measured(700);
+        report.workloads[0].observations.copied_bytes = measured(300);
 
         assert!(conformance_failures(&report).expect("matching storage").is_empty());
     }

@@ -162,6 +162,50 @@ internal func path_from_buffer(pos buffer: std.bytes.Buffer) -> Result<Path, Pat
     return Path.from_native(native);
 }
 
+/// Joins native path text in one allocation that also has room for the terminator.
+internal func joined_path(pos base: &[u8], pos child: &[u8]) -> Result<Path, PathError>
+{
+    if path_replaces_base(child)
+    {
+        return path_from_bytes(child);
+    }
+
+    let child_has_root: bool = path_has_root(child);
+
+    let kept: &[u8] = if child_has_root
+    {
+        yield &base[0..path_prefix_length(base)];
+    }
+    else
+    {
+        yield base;
+    };
+
+    // A separator, a terminator, and one byte that can align the text.
+    let extra: usize = 2 * native_unit_bytes() + 1;
+
+    let mut joined: std.bytes.Buffer = try allocate_buffer(kept.length() + child.length() + extra);
+
+    try append_bytes(&mut joined, kept);
+
+    if !child_has_root && join_requires_separator(kept)
+    {
+        try append_native_unit(&mut joined, separator_value());
+    }
+
+    try append_bytes(&mut joined, child);
+
+    return path_from_buffer(joined);
+}
+
+/// Hands over the storage of a path and the index at which its terminated text starts.
+internal func path_storage(pos path: Path) -> (std.memory.RawBuffer<u8>, isize)
+{
+    let start: isize = std.numeric.truncate_to<isize>(path.native.start);
+
+    return (path.native.bytes.storage, start);
+}
+
 internal func allocate_buffer(pos capacity: usize) -> Result<std.bytes.Buffer, PathError>
 {
     match std.bytes.Buffer.with_capacity(capacity)
