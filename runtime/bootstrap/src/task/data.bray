@@ -35,7 +35,6 @@ internal struct Control
     mut references: usize;
     mut source_owner: bool;
     mut root: usize;
-    mut registration: u64;
     mut execution: bray.runtime.bootstrap.activation.requirements.Execution;
     mut failure: bray.runtime.bootstrap.worker.Failure;
     mut failure_records: bray.runtime.bootstrap.ReportRecords;
@@ -62,7 +61,6 @@ internal func prepare(pos records: bray.runtime.bootstrap.ReportRecords) -> Cont
         references = 2,
         source_owner = true,
         root = 0,
-        registration = 0,
         execution =
         {
             address = 0,

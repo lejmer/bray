@@ -8,8 +8,8 @@ The exact recognized identities are listed by the [conformance catalog](conforma
 recognized.
 
 The recognized numeric-policy operations are `std.numeric.round_to`, `std.numeric.truncate_to`,
-`std.numeric.saturate_to`, `std.numeric.wrap_to`, and the
-[integer arithmetic policies](#integer-arithmetic-policies).
+`std.numeric.saturate_to`, `std.numeric.wrap_to`, the [integer arithmetic policies](#integer-arithmetic-policies), and
+the [integer bit operations](#integer-bit-operations).
 
 `std.numeric.truncate_to` exposes `const`. Integer-to-integer truncation retains the low target bits under the integer
 truncation policy. Real-to-integer truncation discards the fractional part toward zero. Its ordinary requirement accepts
@@ -74,6 +74,20 @@ and `total`.
   `checked_divide(left, right)`, `checked_remainder(left, right)`, `checked_shift_left(left, right)`, and
   `checked_shift_right(left, right)` return a `T?`. It holds the operator's result when the operator's requirement
   holds, and is absent otherwise.
+
+## Integer bit operations
+
+These operations work on the two's complement bits of an integer type `T`. Each has
+[`with(integer<T>())`](../contracts-and-trust/static-constraints.md#integer-types), returns a `T`, and is `const`, `pure`
+and `total`.
+
+- `count_ones(value)` returns how many bits are set.
+- `count_leading_zeros(value)` and `count_trailing_zeros(value)` return how many zero bits come before the most
+  significant set bit and after the least significant one. Both return the bit width for zero.
+- `rotate_left(value, count)` and `rotate_right(value, count)` move the bits toward the most and the least significant
+  end. A bit that leaves at one end enters at the other. `count` has the type `T` and counts modulo the bit width, so a
+  left rotation by -1 is a right rotation by one.
+- `reverse_bytes(value)` returns the bytes in the opposite order.
 
 ## Navigation
 

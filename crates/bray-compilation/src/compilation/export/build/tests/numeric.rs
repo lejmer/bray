@@ -691,6 +691,15 @@ fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
         ("checked_remainder", "?"),
         ("checked_shift_left", "?"),
         ("checked_shift_right", "?"),
+        ("rotate_left", ""),
+        ("rotate_right", ""),
+    ];
+
+    let bit_operations = [
+        "count_ones",
+        "count_leading_zeros",
+        "count_trailing_zeros",
+        "reverse_bytes",
     ];
 
     let types = ["u8", "i32", "u128", "i128", "isize"];
@@ -709,6 +718,18 @@ fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
                 )
             })
         })
+        .chain(types.iter().flat_map(|ty| {
+            bit_operations.iter().map(move |operation| {
+                format!(
+                    "
+            func {operation}_{ty}(pos value: {ty}) -> {ty}
+            {{
+                return std.numeric.{operation}(value);
+            }}
+        "
+                )
+            })
+        }))
         .collect::<String>();
 
     // A generic caller can rely on the condition that it requires in turn.
@@ -745,7 +766,7 @@ fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
         compilation
             .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::CompilerProvidedCallable(_)))
             .expect("the program must reach code generation"),
-        operations.len() * types.len() + 1
+        (operations.len() + bit_operations.len()) * types.len() + 1
     );
 }
 

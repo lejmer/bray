@@ -3,11 +3,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_mir_construction::MirConstructionCapability;
 
 use crate::{
-    MirBlockId, MirCapacityError, MirCleanupExit, MirFrameDescriptor, MirOperand, MirOperationId, MirRequiredProof,
-    MirScopeEnd, MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
+    MirBlock, MirBlockId, MirCapacityError, MirCleanupExit, MirFrameDescriptor, MirOperand, MirOperation,
+    MirOperationId, MirRequiredProof, MirScopeEnd, MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder,
+    MirValueId,
 };
 
-use super::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};
+use super::local_id_remap::{MirLocalIdMapping, remap_operand_ids, remap_operation, remap_terminator};
 use crate::walk::{for_each_operation_storage, for_each_terminator_storage, visit_place_operands};
 
 /// Explicit old-to-new identities produced by immutable MIR reconstruction.
@@ -18,7 +19,8 @@ pub struct MirReconstructionMappings {
     operations: Vec<Option<MirOperationId>>,
     storages: Vec<Option<MirStorageId>>,
     values: Vec<Option<MirValueId>>,
-    aliases: BTreeMap<MirValueId, MirValueId>,
+    /// What stands in for each value that does not survive, in the identities of the old unit.
+    aliases: BTreeMap<MirValueId, MirOperand>,
 }
 
 impl MirReconstructionMappings {
@@ -66,13 +68,69 @@ impl MirLocalIdMapping for MirReconstructionMappings {
     }
 
     fn value(&self, old: MirValueId) -> MirValueId {
-        let mut source = old;
+        MirReconstructionMappings::value(self, old).expect("surviving MIR must not reference a removed value")
+    }
 
-        while let Some(next) = self.aliases.get(&source) {
-            source = *next;
+    fn remap_operand(&self, operand: &mut MirOperand) {
+        while let MirOperand::Value(value) = operand
+            && let Some(alias) = self.aliases.get(value)
+        {
+            // Each use of the value owns its operand.
+            *operand = alias.clone();
         }
 
-        MirReconstructionMappings::value(self, source).expect("surviving MIR must not reference a removed value")
+        remap_operand_ids(operand, self);
+    }
+}
+
+/// A unit with other terminators for some blocks and without some operations.
+#[derive(Clone, Copy)]
+pub(super) struct Edits<'edit> {
+    pub(super) unit: &'edit MirUnit,
+    pub(super) terminators: &'edit BTreeMap<MirBlockId, MirTerminatorKind>,
+    pub(super) omitted: &'edit BTreeSet<MirOperationId>,
+}
+
+impl<'edit> Edits<'edit> {
+    pub(super) const fn none(unit: &'edit MirUnit) -> Self {
+        Self {
+            unit,
+            terminators: const { &BTreeMap::new() },
+            omitted: const { &BTreeSet::new() },
+        }
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.terminators.is_empty() && self.omitted.is_empty()
+    }
+
+    pub(super) fn block(&self, block: MirBlockId) -> &'edit MirBlock {
+        self.unit.block(block).expect("a reachable MIR block must resolve")
+    }
+
+    pub(super) fn terminator(&self, block: MirBlockId) -> &'edit MirTerminatorKind {
+        self.terminators
+            .get(&block)
+            .unwrap_or_else(|| self.block(block).terminator().kind())
+    }
+
+    /// Returns the operations that a block keeps, in their order.
+    pub(super) fn operations(
+        &self,
+        block: MirBlockId,
+    ) -> impl DoubleEndedIterator<Item = (MirOperationId, &'edit MirOperation)> {
+        let Self { unit, omitted, .. } = *self;
+
+        self.block(block)
+            .operations()
+            .iter()
+            .filter(|operation| !omitted.contains(operation))
+            .map(|operation| {
+                (
+                    *operation,
+                    unit.operation(*operation).expect("a surviving MIR operation must resolve"),
+                )
+            })
     }
 }
 
@@ -100,9 +158,14 @@ pub fn reconstruct_with_edits(
     omitted_operations: &BTreeSet<MirOperationId>,
     value_aliases: &BTreeMap<MirValueId, MirValueId>,
 ) -> Result<(MirUnit, MirReconstructionMappings), MirCapacityError> {
-    require_valid(unit);
+    let edits = Edits { unit, terminators, omitted: omitted_operations };
 
-    reconstruct(unit, terminators, omitted_operations, value_aliases, &BTreeMap::new())
+    let aliases = value_aliases
+        .iter()
+        .map(|(value, source)| (*value, MirOperand::Value(*source)))
+        .collect();
+
+    reconstruct(edits, &single_blocks(edits), aliases, &BTreeMap::new())
 }
 
 /// Rebuilds a unit whose descriptor no longer lists every state that the unit names. Only blocks that nothing enters
@@ -113,7 +176,9 @@ pub(super) fn reconstruct_without_entries(
     terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
     omitted_operations: &BTreeSet<MirOperationId>,
 ) -> Result<MirUnit, MirCapacityError> {
-    let (unit, _) = reconstruct(unit, terminators, omitted_operations, &BTreeMap::new(), &BTreeMap::new())?;
+    let edits = Edits { unit, terminators, omitted: omitted_operations };
+
+    let (unit, _) = reconstruct(edits, &single_blocks(edits), BTreeMap::new(), &BTreeMap::new())?;
 
     Ok(unit)
 }
@@ -127,28 +192,30 @@ pub(super) fn reconstruct_with_slots(
     omitted_operations: &BTreeSet<MirOperationId>,
     joined: &BTreeMap<MirStorageId, MirStorageId>,
 ) -> Result<MirUnit, MirCapacityError> {
-    require_valid(unit);
+    let edits = Edits { omitted: omitted_operations, ..Edits::none(unit) };
 
-    let (unit, _) = reconstruct(unit, &BTreeMap::new(), omitted_operations, &BTreeMap::new(), joined)?;
+    let (unit, _) = reconstruct(edits, &single_blocks(edits), BTreeMap::new(), joined)?;
 
     Ok(unit)
 }
 
-fn require_valid(unit: &MirUnit) {
-    if let Err(error) = unit.validate() {
-        panic!("MIR reconstruction requires a valid unit for {:?}: {error}", unit.key());
-    }
+/// Returns each block that control still reaches as a run of its own.
+fn single_blocks(edits: Edits<'_>) -> Vec<Vec<MirBlockId>> {
+    retained_blocks(edits).into_iter().map(|block| vec![block]).collect()
 }
 
-fn reconstruct(
-    unit: &MirUnit,
-    terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
-    omitted_operations: &BTreeSet<MirOperationId>,
-    value_aliases: &BTreeMap<MirValueId, MirValueId>,
+/// Rebuilds a unit with one block for each run of `runs`.
+///
+/// Each block of a run except the last one only continues at the next one, which nothing else enters. `aliases` holds
+/// what each parameter inside a run receives.
+pub(super) fn reconstruct(
+    edits: Edits<'_>,
+    runs: &[Vec<MirBlockId>],
+    aliases: BTreeMap<MirValueId, MirOperand>,
     joined: &BTreeMap<MirStorageId, MirStorageId>,
 ) -> Result<(MirUnit, MirReconstructionMappings), MirCapacityError> {
-    let blocks = retained_blocks(unit, terminators, omitted_operations);
-    let mut storages = retained_storages(unit, &blocks, omitted_operations, terminators);
+    let unit = edits.unit;
+    let mut storages = retained_storages(edits, runs);
 
     let slot =
         |storage: MirStorageId| local_index(unit, storage.unit(), storage.to_index(), unit.storages().len(), "storage");
@@ -159,30 +226,15 @@ fn reconstruct(
         storages[slot(*shared)] |= retained;
     }
 
-    let mut mappings = build_mappings(unit, &blocks, &storages, omitted_operations);
-
-    mappings.aliases = value_aliases.clone();
+    let mut mappings = build_mappings(edits, runs, &storages, aliases);
 
     for (storage, shared) in joined {
         mappings.storages[slot(*storage)] = mappings.storages[slot(*shared)];
     }
 
-    let runs = unit
-        .blocks_with_ids()
-        .filter(|(block, _)| mappings.block(*block).is_some())
-        .map(|(block, _)| vec![block])
-        .collect::<Vec<_>>();
+    let mut reconstructed = rebuild_unit(edits, runs, |storage| storages[slot(storage)], &mappings)?;
 
-    let mut reconstructed = rebuild_unit(
-        unit,
-        &runs,
-        |storage| storages[slot(storage)],
-        omitted_operations,
-        terminators,
-        &mappings,
-    )?;
-
-    keep_marks(&mut reconstructed, unit, &mappings, terminators);
+    keep_marks(&mut reconstructed, edits, runs, &mappings);
 
     if let Err(error) = reconstructed.validate() {
         panic!("MIR reconstruction must produce a valid unit for {:?}: {error}", unit.key());
@@ -194,10 +246,12 @@ fn reconstruct(
 /// Marks what the flow checker reads about a body in its reconstruction.
 fn keep_marks(
     reconstructed: &mut MirUnit,
-    unit: &MirUnit,
+    edits: Edits<'_>,
+    runs: &[Vec<MirBlockId>],
     mappings: &MirReconstructionMappings,
-    terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
 ) {
+    let Edits { unit, terminators, .. } = edits;
+
     // The order of the new identities can differ from the old one.
     let exit = |exit| match exit {
         MirCleanupExit::Returning(storage) => MirCleanupExit::Returning(
@@ -255,8 +309,14 @@ fn keep_marks(
 
     let scope_end = |end: &MirScopeEnd| {
         let block = mappings.block(end.block())?;
-        let before = &unit.block(end.block())?.operations()[..end.position()];
-        let position = before.iter().filter(|id| mappings.operation(**id).is_some()).count();
+        let run = &runs[block.to_index()?];
+        let earlier = run.iter().take_while(|block| **block != end.block());
+
+        let before = unit.block(end.block())?.operations()[..end.position()]
+            .iter()
+            .filter(|id| mappings.operation(**id).is_some());
+
+        let position = earlier.flat_map(|block| edits.operations(*block)).count() + before.count();
         let storages = end.storages().iter().filter_map(|storage| mappings.storage(*storage));
 
         Some(MirScopeEnd::new(block, position, storages.collect()))
@@ -270,18 +330,9 @@ fn keep_marks(
     reconstructed.scope_ends = unit.scope_ends.iter().filter_map(scope_end).collect();
 }
 
-/// Whether control can reach every block of a unit from its entry or where code outside the unit resumes it.
-pub(super) fn reaches_every_block(unit: &MirUnit) -> bool {
-    retained_blocks(unit, &BTreeMap::new(), &BTreeSet::new())
-        .iter()
-        .all(|retained| *retained)
-}
-
-fn retained_blocks(
-    unit: &MirUnit,
-    terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
-    omitted_operations: &BTreeSet<MirOperationId>,
-) -> Vec<bool> {
+/// Returns the blocks of a unit that control can reach from its entry or where code outside the unit resumes it.
+pub(super) fn retained_blocks(edits: Edits<'_>) -> Vec<MirBlockId> {
+    let unit = edits.unit;
     let mut pending = vec![unit.entry()];
 
     if let Some(descriptor) = unit.frame_descriptor() {
@@ -297,7 +348,7 @@ fn retained_blocks(
         pending.push(continuation.tail());
     }
 
-    reachable_with_edits(unit, pending, terminators, omitted_operations, &BTreeMap::new())
+    reachable_with_edits(edits, pending, &BTreeMap::new())
 }
 
 /// Returns the closed MIR blocks reachable from explicit entries and established handoff edges.
@@ -307,29 +358,18 @@ pub fn reachable_blocks(
     entries: impl IntoIterator<Item = MirBlockId>,
     handoffs: &BTreeMap<MirBlockId, Vec<MirBlockId>>,
 ) -> BTreeSet<MirBlockId> {
-    reachable_with_edits(
-        unit,
-        entries.into_iter().collect(),
-        &BTreeMap::new(),
-        &BTreeSet::new(),
-        handoffs,
-    )
-    .into_iter()
-    .enumerate()
-    .filter(|&(_index, retained)| retained)
-    .map(|(index, _retained)| {
-        MirBlockId::from_slot(unit.unit(), u32::try_from(index).expect("allocated block slot fits u32"))
-    })
-    .collect()
+    reachable_with_edits(Edits::none(unit), entries.into_iter().collect(), handoffs)
+        .into_iter()
+        .collect()
 }
 
+/// Returns the blocks reachable from `pending` in the order of the unit.
 fn reachable_with_edits(
-    unit: &MirUnit,
+    edits: Edits<'_>,
     mut pending: Vec<MirBlockId>,
-    terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
-    omitted_operations: &BTreeSet<MirOperationId>,
     handoffs: &BTreeMap<MirBlockId, Vec<MirBlockId>>,
-) -> Vec<bool> {
+) -> Vec<MirBlockId> {
+    let unit = edits.unit;
     let mut retained = vec![false; unit.blocks().len()];
 
     while let Some(block) = pending.pop() {
@@ -345,62 +385,31 @@ fn reachable_with_edits(
             pending.extend(successors);
         }
 
-        for operation in unit.block(block).expect("reachable MIR block must resolve").operations() {
-            if omitted_operations.contains(operation) {
-                continue;
-            }
-
-            unit.operation(*operation)
-                .expect("reachable MIR operation must resolve")
-                .kind()
-                .for_each_retained_block(|entry| pending.push(entry));
+        for (_, operation) in edits.operations(block) {
+            operation.kind().for_each_retained_block(|entry| pending.push(entry));
         }
 
-        let terminator = terminators
-            .get(&block)
-            .unwrap_or_else(|| unit.block(block).expect("reachable MIR block must resolve").terminator().kind());
-
-        terminator.for_each_successor(|successor| pending.push(successor));
+        edits.terminator(block).for_each_successor(|successor| pending.push(successor));
     }
 
-    retained
+    unit.blocks_with_ids()
+        .zip(retained)
+        .filter(|(_, retained)| *retained)
+        .map(|((block, _), _)| block)
+        .collect()
 }
 
-fn retained_storages(
-    unit: &MirUnit,
-    blocks: &[bool],
-    omitted_operations: &BTreeSet<MirOperationId>,
-    terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
-) -> Vec<bool> {
+fn retained_storages(edits: Edits<'_>, runs: &[Vec<MirBlockId>]) -> Vec<bool> {
+    let unit = edits.unit;
     let mut retained = vec![false; unit.storages().len()];
+    let mut retain = |storage| retain_storage(unit, &mut retained, storage);
 
-    for (block_index, block) in unit.blocks().iter().enumerate() {
-        if !blocks[block_index] {
-            continue;
+    for block in runs.iter().flatten() {
+        for (_, operation) in edits.operations(*block) {
+            for_each_operation_storage(operation.kind(), &mut retain);
         }
 
-        for operation in block.operations() {
-            if omitted_operations.contains(operation) {
-                continue;
-            }
-
-            let kind = unit.operation(*operation).expect("surviving MIR operation must resolve").kind();
-
-            for_each_operation_storage(kind, |storage| {
-                retain_storage(unit, &mut retained, storage);
-            });
-        }
-
-        let block_id = MirBlockId::from_slot(
-            unit.unit(),
-            u32::try_from(block_index).expect("validated MIR block slot must fit its identity"),
-        );
-
-        let terminator = terminators.get(&block_id).unwrap_or_else(|| block.terminator().kind());
-
-        for_each_terminator_storage(terminator, |storage| {
-            retain_storage(unit, &mut retained, storage);
-        });
+        for_each_terminator_storage(edits.terminator(*block), &mut retain);
     }
 
     // A frame that owns its completed result keeps that result's slot.
@@ -443,59 +452,54 @@ fn retain_storage(unit: &MirUnit, retained: &mut [bool], storage: MirStorageId) 
 }
 
 fn build_mappings(
-    unit: &MirUnit,
-    blocks: &[bool],
+    edits: Edits<'_>,
+    runs: &[Vec<MirBlockId>],
     storages: &[bool],
-    omitted_operations: &BTreeSet<MirOperationId>,
+    aliases: BTreeMap<MirValueId, MirOperand>,
 ) -> MirReconstructionMappings {
+    let unit = edits.unit;
+    let mut blocks = vec![None; unit.blocks().len()];
     let mut operations = Numbering::new(unit.operations().len());
     let mut values = Numbering::new(unit.values().len());
 
-    for (block, _) in unit.blocks().iter().zip(blocks).filter(|(_, retained)| **retained) {
-        for parameter in block.parameters() {
-            values.push(local_index(
-                unit,
-                parameter.unit(),
-                parameter.to_index(),
-                unit.values().len(),
-                "value",
-            ));
+    let value_index =
+        |value: MirValueId| local_index(unit, value.unit(), value.to_index(), unit.values().len(), "value");
+
+    for (slot, run) in runs.iter().enumerate() {
+        let slot = u32::try_from(slot).expect("a rebuilt unit has no more blocks than before");
+
+        for parameter in edits.block(run[0]).parameters() {
+            values.push(value_index(*parameter));
         }
 
-        for operation in block.operations() {
-            if omitted_operations.contains(operation) {
-                continue;
-            }
+        for block in run {
+            let index = local_index(unit, block.unit(), block.to_index(), blocks.len(), "block");
 
-            operations.push(local_index(
-                unit,
-                operation.unit(),
-                operation.to_index(),
-                unit.operations().len(),
-                "operation",
-            ));
+            blocks[index] = Some(MirBlockId::from_slot(unit.unit(), slot));
 
-            let data = unit.operation(*operation).expect("surviving MIR operation must resolve");
-
-            if let Some(result) = data.result() {
-                values.push(local_index(
+            for (id, operation) in edits.operations(*block) {
+                operations.push(local_index(
                     unit,
-                    result.unit(),
-                    result.to_index(),
-                    unit.values().len(),
-                    "value",
+                    id.unit(),
+                    id.to_index(),
+                    unit.operations().len(),
+                    "operation",
                 ));
+
+                if let Some(result) = operation.result() {
+                    values.push(value_index(result));
+                }
             }
         }
     }
 
     MirReconstructionMappings {
         unit: unit.unit(),
-        blocks: compact_mapping(blocks, |slot| MirBlockId::from_slot(unit.unit(), slot)),
+        blocks,
         operations: operations.finish(|slot| MirOperationId::from_slot(unit.unit(), slot)),
         storages: compact_mapping(storages, |slot| MirStorageId::from_slot(unit.unit(), slot)),
         values: values.finish(|slot| MirValueId::from_slot(unit.unit(), slot)),
-        aliases: BTreeMap::new(),
+        aliases,
     }
 }
 
@@ -536,23 +540,22 @@ fn compact_mapping<T>(retained: &[bool], from_slot: impl Fn(u32) -> T) -> Vec<Op
     numbering.finish(from_slot)
 }
 
-/// Rebuilds `unit` with one block for each run of `runs`.
+/// Rebuilds a unit with one block for each run of `runs`.
 ///
 /// `mappings` names every surviving node by the identity it receives: blocks in the order of the runs, and operations
 /// and values run by run in the order the blocks list them.
-pub(super) fn rebuild_unit(
-    unit: &MirUnit,
+fn rebuild_unit(
+    edits: Edits<'_>,
     runs: &[Vec<MirBlockId>],
     storages: impl Fn(MirStorageId) -> bool,
-    omitted_operations: &BTreeSet<MirOperationId>,
-    terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
     mappings: &impl MirLocalIdMapping,
 ) -> Result<MirUnit, MirCapacityError> {
+    let unit = edits.unit;
     let mut builder = MirUnitBuilder::for_reconstruction(unit);
 
     // Every rebuilt node owns its source anchor independently of the input snapshot.
     for run in runs {
-        let first = unit.block(run[0]).expect("a surviving MIR block must resolve");
+        let first = edits.block(run[0]);
         let actual = builder.push_block(first.source().clone(), first.kind())?;
 
         assert_eq!(actual, mappings.block(run[0]), "MIR block reconstruction order changed");
@@ -575,22 +578,15 @@ pub(super) fn rebuild_unit(
 
     for run in runs {
         let mapped = mappings.block(run[0]);
-        let first = unit.block(run[0]).expect("a surviving MIR block must resolve");
 
-        for parameter in first.parameters() {
+        for parameter in edits.block(run[0]).parameters() {
             let value = unit.value(*parameter).expect("a surviving MIR block parameter must resolve");
             let actual = builder.push_block_parameter(mapped, value.source().clone(), value.ty())?;
 
             assert_eq!(actual, mappings.value(*parameter), "MIR value reconstruction order changed");
         }
 
-        let operations = run
-            .iter()
-            .flat_map(|block| unit.block(*block).expect("a surviving MIR block must resolve").operations())
-            .filter(|operation| !omitted_operations.contains(operation));
-
-        for operation in operations {
-            let data = unit.operation(*operation).expect("surviving MIR operation must resolve");
+        for (_, data) in run.iter().flat_map(|block| edits.operations(*block)) {
             let mut kind = data.kind().clone();
 
             remap_operation(&mut kind, mappings);
@@ -609,12 +605,11 @@ pub(super) fn rebuild_unit(
         }
 
         let last = *run.last().expect("a run holds at least one block");
-        let terminator = unit.block(last).expect("a surviving MIR block must resolve").terminator();
-        let mut kind = terminators.get(&last).unwrap_or_else(|| terminator.kind()).clone();
+        let mut kind = edits.terminator(last).clone();
 
         remap_terminator(&mut kind, mappings);
 
-        builder.set_terminator(mapped, terminator.source().clone(), kind);
+        builder.set_terminator(mapped, edits.block(last).terminator().source().clone(), kind);
     }
 
     if let Some(descriptor) = unit.frame_descriptor() {

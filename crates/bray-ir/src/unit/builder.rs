@@ -35,7 +35,7 @@ pub struct MirUnitBuilder {
     cleanup_continuation: Option<crate::MirCleanupContinuation>,
     cleanup_candidates: Vec<(MirOperationId, crate::MirCleanupExit)>,
     asserted_checks: BTreeSet<MirBlockId>,
-    entry_checks: BTreeSet<MirBlockId>,
+    pub(super) entry_checks: BTreeSet<MirBlockId>,
     pub(super) required_proofs: Vec<(MirBlockId, crate::MirRequiredProof)>,
     scope_ends: Vec<MirScopeEnd>,
     pub(super) blocks: Vec<MirBlockBuilder>,
@@ -103,6 +103,7 @@ impl MirUnitBuilder {
 
         // Expansion owns the node tables while immutable paths and descriptors remain shared.
         builder.cleanup_continuation = unit.cleanup_continuation().cloned();
+        builder.entry_checks = unit.entry_checks().iter().copied().collect();
         builder.required_proofs = unit.required_proofs().to_vec();
         builder.storages = unit.storages().to_vec();
         builder.values = unit.values().to_vec();

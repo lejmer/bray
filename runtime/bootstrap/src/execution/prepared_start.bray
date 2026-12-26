@@ -34,7 +34,7 @@ trusted internal func release_preparation(pos owner: PreparedStart)
 {
     if let ?registration = owner.registration
     {
-        trusted withdraw_registration(&owner.execution.execution, registration);
+        _ = trusted withdraw_registration(&owner.execution.execution, registration);
     }
 
     trusted release_pin(trusted close_owner(owner.execution));
@@ -66,7 +66,7 @@ trusted internal func commit_preparation(
     {
         yield trusted bray.runtime.bootstrap.scheduler.register_secured(
             trusted scheduler_reference(&owner.execution.execution),
-            owner.reference.handle,
+            trusted bray.runtime.bootstrap.task.source_claim(owner.reference),
             lane,
             driver
         );
@@ -75,7 +75,7 @@ trusted internal func commit_preparation(
     {
         yield trusted register_task(
             &owner.execution.execution,
-            owner.reference.handle,
+            trusted bray.runtime.bootstrap.task.source_claim(owner.reference),
             core.atomic.load<u64, 0>(&(trusted context(owner.selected)).registration),
             lane,
             driver
@@ -296,9 +296,9 @@ trusted internal func commit_start(
         let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
         let control = guard.get();
 
-        control.registration = registration;
-
         bray.runtime.bootstrap.task.publish(control, root, initial);
+
+        core.atomic.store<u64, 2>(&(trusted bray.runtime.bootstrap.task.cell(reference)).scheduled, registration);
     }
 
     return 0;

@@ -229,7 +229,10 @@ The recognized numeric-policy declarations under `std.numeric` are:
 - `saturating_add<T>(left, right)`, `saturating_subtract<T>(left, right)`, and `saturating_multiply<T>(left, right)`,
 - `checked_add<T>(left, right)`, `checked_subtract<T>(left, right)`, `checked_multiply<T>(left, right)`,
   `checked_divide<T>(left, right)`, `checked_remainder<T>(left, right)`, `checked_shift_left<T>(left, right)`, and
-  `checked_shift_right<T>(left, right)`.
+  `checked_shift_right<T>(left, right)`,
+- `count_ones<T>(value)`, `count_leading_zeros<T>(value)`, and `count_trailing_zeros<T>(value)`,
+- `rotate_left<T>(value, count)` and `rotate_right<T>(value, count)`,
+- `reverse_bytes<T>(value)`.
 
 The `RoundingRule` variants have the listed ordinal order from zero through four.
 

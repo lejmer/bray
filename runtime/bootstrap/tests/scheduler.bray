@@ -177,7 +177,7 @@ trusted func a_blocked_task_is_replaced_only_when_another_task_can_move()
 
     assert(trusted has_other(&owner, blocked));
 
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.withdraw_registration(&owner, waiting);
+    _ = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.withdraw_registration(&owner, waiting);
 
     assert(!(trusted has_other(&owner, blocked)));
 
@@ -241,7 +241,7 @@ trusted func a_wake_cannot_reach_an_ended_task_or_its_successor()
     let owner = scheduler(limit = 8);
     let ended = trusted admit(&owner, 1);
 
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.withdraw_registration(&owner, ended);
+    _ = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.withdraw_registration(&owner, ended);
 
     let successor = trusted admit(&owner, 2);
 
@@ -260,7 +260,7 @@ trusted func withdrawal_removes_a_queued_task()
 
     assert(trusted wake(&owner, task) == 1);
 
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.withdraw_registration(&owner, task);
+    _ = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.withdraw_registration(&owner, task);
 
     assert(trusted taken_task(&owner) == 0);
 }

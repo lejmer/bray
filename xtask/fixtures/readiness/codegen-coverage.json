@@ -698,7 +698,7 @@
     },
     {
       "name": "MirBinaryOperator",
-      "variants": ["Add", "Subtract", "Multiply", "Exponentiate", "RealExponentiate", "ComplexMultiply", "ComplexDivide", "ComplexExponentiate", "Divide", "Remainder", "Equal", "NotEqual", "LessThan", "LessThanOrEqual", "GreaterThan", "GreaterThanOrEqual", "BitwiseAnd", "BitwiseOr", "BitwiseXor", "ShiftLeft", "ShiftRight", "AddOverflows", "SubtractOverflows", "MultiplyOverflows"],
+      "variants": ["Add", "Subtract", "Multiply", "Exponentiate", "RealExponentiate", "ComplexMultiply", "ComplexDivide", "ComplexExponentiate", "Divide", "Remainder", "Equal", "NotEqual", "LessThan", "LessThanOrEqual", "GreaterThan", "GreaterThanOrEqual", "BitwiseAnd", "BitwiseOr", "BitwiseXor", "ShiftLeft", "ShiftRight", "RotateLeft", "RotateRight", "AddOverflows", "SubtractOverflows", "MultiplyOverflows"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/scalar.rs",
         "item": "UnitTranslator::translate_binary"
@@ -788,7 +788,7 @@
     },
     {
       "name": "MirUnaryOperator",
-      "variants": ["Negate", "Not", "BitwiseNot"],
+      "variants": ["Negate", "Not", "BitwiseNot", "CountOnes", "CountLeadingZeros", "CountTrailingZeros", "ReverseBytes"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/scalar.rs",
         "item": "UnitTranslator::translate_unary"

@@ -52,6 +52,9 @@ internal struct Observation
     wakes: u64;
 }
 
+// The thread that `acquire` gave this task runs its next turn. Until that turn ends, the task stays alive.
+trusted internal predicate turn_acquired(owner: &Observation);
+
 internal struct Entry
 {
     mut generation: u32;

@@ -6,9 +6,9 @@ using core.target;
 using internal std.memory;
 using std.numeric;
 using internal bray.runtime.bootstrap.execution;
+using internal bray.runtime.bootstrap.scheduler;
 
-// Coordinates remain arena-local scheduler observations. A protected Source
-// task instead transports the cell's stable address under its actual claim.
+// The address of the cell stands for the task outside this module. A source task transports it under its claim.
 trusted internal func source_claim(pos owner: &Reference) -> u64
     requires(trusted retained(owner = owner), trusted resolution_owner(owner = owner))
     ensures(trusted retained(owner = owner), trusted resolution_owner(owner = owner))
@@ -68,11 +68,7 @@ trusted internal func borrow_wake_claim(pos source: &u64) -> Reference
         return
         {
             acquisition = Marker {},
-            pointer = std.memory.counted_pointer<Slot>(std.memory.address_of<Slot>(slot)),
-            runtime = slot.runtime,
-            handle = std.numeric.truncate_to<u64, u32>(slot.generation) << 32 | std.numeric.truncate_to<u64, usize>(
-                slot.index
-            )
+            pointer = std.memory.counted_pointer<Slot>(std.memory.address_of<Slot>(slot))
         };
     };
 
@@ -112,4 +108,30 @@ trusted internal func retain_source_claim(pos source: &u64) -> Reference
     let borrowed = trusted borrow_source_claim(source);
 
     return trusted duplicate_reference(&borrowed);
+}
+
+// The registration of a task keeps its cell. A task that is acquired from the scheduler stays alive until its turn has
+// ended, even if its owner withdraws the registration in the meantime.
+trusted internal func borrow_ready(pos ready: &bray.runtime.bootstrap.scheduler.Observation) -> Reference
+    requires(trusted bray.runtime.bootstrap.scheduler.turn_acquired(owner = ready))
+    ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
+    borrows()
+{
+    let permit = trusted lambda(pos ready: &bray.runtime.bootstrap.scheduler.Observation)
+        requires(trusted bray.runtime.bootstrap.scheduler.turn_acquired(owner = ready))
+        ensures(trusted bray.runtime.bootstrap.execution.wake_input(owner = &ready.task))
+        executes(pure, total) {};
+
+    trusted permit(ready);
+
+    let reference = trusted borrow_wake_claim(&ready.task);
+
+    let own = trusted lambda(pos reference: &Reference)
+        requires(trusted retained(owner = reference))
+        ensures(trusted retained(owner = reference), trusted owned_reference(owner = reference))
+        executes(pure, total) {};
+
+    trusted own(&reference);
+
+    return reference;
 }
