@@ -45,6 +45,14 @@ trusted internal func driver_idle(pos owner: &Current) -> bool
     return context_idle(value);
 }
 
+// Whether no run is active on this thread.
+trusted internal func thread_driver_idle() -> bool
+{
+    let selected = current();
+
+    return selected.status != 0 || trusted driver_idle(&selected);
+}
+
 trusted internal func driver_start_status(pos owner: &Current) -> u32
     requires(trusted view_owned(owner = &owner.acquisition), owner.status == 0)
     ensures(trusted view_owned(owner = &owner.acquisition))

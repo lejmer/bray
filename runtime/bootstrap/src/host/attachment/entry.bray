@@ -103,6 +103,11 @@ trusted internal func enter_attachment_locked(
         return Ok(unavailable);
     }
 
+    if !internal bray.runtime.bootstrap.thread.destruction.observe_thread_exit()
+    {
+        return Ok(unavailable);
+    }
+
     // The calls below take the storage, so the count is read while its bound is known.
     let previous = storage.active;
 
@@ -156,8 +161,6 @@ trusted internal func enter_attachment_locked(
 
         return Ok(unavailable);
     }
-
-    internal bray.runtime.bootstrap.thread.destruction.observe_thread_exit();
 
     return Ok((bray.runtime.bootstrap.STATUS_SUCCESS, next));
 }
