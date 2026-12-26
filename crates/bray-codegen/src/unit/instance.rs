@@ -92,6 +92,7 @@ struct CodegenInstanceData {
     witnesses: Arc<[CodegenImplementationWitness]>,
     contextual_self_witness: Option<CodegenImplementationWitness>,
     runs_entry_checks: bool,
+    completes_directly: bool,
     target: MirTargetContract,
 }
 
@@ -113,6 +114,7 @@ impl CodegenInstanceKey {
             witnesses: sorted_unique_shared_slice(witnesses),
             contextual_self_witness: None,
             runs_entry_checks: false,
+            completes_directly: false,
             target,
         }))
     }
@@ -129,6 +131,7 @@ impl CodegenInstanceKey {
             witnesses: Arc::clone(&self.0.witnesses),
             contextual_self_witness: Some(witness),
             runs_entry_checks: self.0.runs_entry_checks,
+            completes_directly: self.0.completes_directly,
             target: self.0.target.clone(),
         })))
     }
@@ -137,6 +140,14 @@ impl CodegenInstanceKey {
     /// member that it fulfills.
     pub fn with_entry_checks(mut self) -> Self {
         Arc::make_mut(&mut self.0).runs_entry_checks = true;
+
+        self
+    }
+
+    /// Selects the ordinary function that runs the body of an async function which never suspends and returns its
+    /// completion.
+    pub fn with_direct_completion(mut self, completes_directly: bool) -> Self {
+        Arc::make_mut(&mut self.0).completes_directly = completes_directly;
 
         self
     }
@@ -169,6 +180,11 @@ impl CodegenInstanceKey {
     /// Whether the definition checks what its declaration asserts beyond the trait member that it fulfills.
     pub fn runs_entry_checks(&self) -> bool {
         self.0.runs_entry_checks
+    }
+
+    /// Whether the definition is the ordinary function that runs the body of an async function which never suspends.
+    pub fn completes_directly(&self) -> bool {
+        self.0.completes_directly
     }
 
     /// Returns the target affecting this generated definition.

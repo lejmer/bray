@@ -222,6 +222,14 @@ impl ConcreteCodegenInstance {
         Self { key: self.key.with_entry_checks(), ..self }
     }
 
+    /// Selects the ordinary function that runs the body of an async function which never suspends, or the async function.
+    pub(in crate::compilation::product) fn with_direct_completion(self, completes_directly: bool) -> Self {
+        Self {
+            key: self.key.with_direct_completion(completes_directly),
+            ..self
+        }
+    }
+
     pub(in crate::compilation::product) fn callable_instance(&self) -> Option<CallableInstanceData> {
         self.callable
     }

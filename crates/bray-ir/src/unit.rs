@@ -1,4 +1,5 @@
 mod builder;
+mod direct_completion;
 mod elaboration;
 mod error;
 mod frame_storages;
@@ -16,6 +17,9 @@ mod substitution;
 mod validation;
 
 pub use builder::MirUnitBuilder;
+pub use direct_completion::{
+    awaited_calls, complete_awaited_calls, directly_completing_body, suspends_only_in_awaited_calls,
+};
 pub use elaboration::{
     MakeEndCalls, MirCleanupPlan, MirCleanupReport, MirCleanupScalars, MirDropFlag, MirDropFlagStep, MirElementEnds,
     MirEndAction, MirExitCleanup, MirMatchedEnds, MirValueEnd, ReachOwnedTarget, elaborate_cleanup, enter_directly,

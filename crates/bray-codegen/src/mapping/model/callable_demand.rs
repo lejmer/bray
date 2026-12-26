@@ -40,6 +40,11 @@ impl DemandedCallableInstance {
         self.selection.conversion()
     }
 
+    /// Whether the call enters an async function that never suspends as an ordinary function.
+    pub const fn completes_directly(&self) -> bool {
+        self.selection.completes_directly()
+    }
+
     /// Returns selected implementation witnesses in canonical semantic order.
     pub fn witnesses(&self) -> &[ImplementationInstanceId] {
         self.selection.witnesses()
