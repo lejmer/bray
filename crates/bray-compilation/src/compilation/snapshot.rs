@@ -525,6 +525,8 @@ fn reuse_mapped_cells(
         CompilationFactKey::CheckedBodyBehavior(key.clone())
     });
 
+    reuse!(unit_checks, |key| CompilationFactKey::UnitCheck(key.clone()));
+
     reuse!(lowered_units, |key| { CompilationFactKey::LoweredUnit(key.clone()) });
 
     reuse!(symbolic_constant_terms, |key| {

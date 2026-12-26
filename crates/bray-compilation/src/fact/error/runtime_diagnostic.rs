@@ -115,6 +115,7 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::SourceOutputUnit(_) => "source_output_unit",
         Value::ExecutionGuaranteeDiagnostics => "execution_guarantee_diagnostics",
         Value::ImportedStandardLibraryRecognition => "imported_standard_library_recognition",
+        Value::UnitCheck(_) => "unit_check",
         Value::LoweredUnit(_) => "lowered_unit",
         Value::CodegenArtifact(_) => "codegen_artifact",
         Value::OptimizedMir(_) => "optimized_mir",

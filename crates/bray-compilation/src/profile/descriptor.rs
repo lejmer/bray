@@ -21,6 +21,7 @@ pub(crate) const fn profile_query_kind(key: &CompilationFactKey) -> ProfileQuery
         CompilationFactKey::GenericNeeds(_) => ProfileQueryKind::GenericNeeds,
         CompilationFactKey::SelectedBodyBehavior(_) => ProfileQueryKind::SelectedBodyBehavior,
         CompilationFactKey::CheckedBodyBehavior(_) => ProfileQueryKind::CheckedBodyBehavior,
+        CompilationFactKey::UnitCheck(_) => ProfileQueryKind::UnitCheck,
         CompilationFactKey::LoweredUnit(_) => ProfileQueryKind::LoweredUnit,
         CompilationFactKey::SourceOutputUnit(_) => ProfileQueryKind::SourceOutputUnit,
         CompilationFactKey::CodegenArtifact(_) => ProfileQueryKind::CodegenArtifact,

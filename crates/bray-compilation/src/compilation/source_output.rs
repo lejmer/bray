@@ -343,7 +343,7 @@ mod tests {
     }
 
     #[test]
-    fn check_only_does_not_create_source_outputs() {
+    fn check_only_creates_no_source_outputs_and_no_code() {
         let compilation = compilation(IDENTITY_SOURCE);
 
         let key = source_function_body_key(&compilation, "identity");
@@ -357,6 +357,14 @@ mod tests {
                 .published(&key)
                 .expect("output lookup must succeed")
                 .is_none()
+        );
+
+        assert!(
+            !compilation
+                .state
+                .lowered_units
+                .is_published(&key)
+                .expect("lowering lookup must succeed")
         );
     }
 

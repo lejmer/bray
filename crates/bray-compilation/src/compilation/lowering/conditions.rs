@@ -89,7 +89,7 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
 
         Ok(self
-            .elaborate_lowered_body(mir, key, storage.result().value(), cancellation)?
+            .check_lowered_body(mir, key, storage.result().value(), cancellation, |_, _| Ok(()))?
             .err()
             .unwrap_or_default())
     }

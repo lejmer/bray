@@ -167,8 +167,8 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Option<DiagnosticBag>, FactQueryError> {
-        match self.lowered_unit_with_cancellation(key.clone(), cancellation) {
-            Ok(lowered) if lowered.diagnostics().has_errors() => Ok(Some(lowered.diagnostics().clone())),
+        match self.unit_check_with_cancellation(key, cancellation) {
+            Ok(check) if check.diagnostics().has_errors() => Ok(Some(check.diagnostics().clone())),
             Ok(_) | Err(FactQueryError::Cycle(_)) => Ok(None),
             Err(error) => Err(error),
         }
