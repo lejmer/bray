@@ -38,11 +38,22 @@ async func timed_wait() -> Result<unit, std.time.ClockError>
 trusted async func main()
     uses(foreign_call)
 {
-    await timed_waits(WARM_UP);
+    let mut before: u32 = 0;
+    let mut count = WARM_UP;
 
-    let before = trusted allocation_attempts(0);
+    // One call for both rounds, so that the first one also allocates the frames that the second one needs.
+    loop
+    {
+        await timed_waits(count);
 
-    await timed_waits(REPEATS);
+        if count == REPEATS
+        {
+            break;
+        }
+
+        before = trusted allocation_attempts(0);
+        count = REPEATS;
+    }
 
     assert(before != 0, "the probe saw no allocation");
 

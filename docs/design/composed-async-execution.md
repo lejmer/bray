@@ -18,8 +18,9 @@ enclosing storage, while recursive or erased frames use owned indirection. Only 
 change the chain or invoke generated operations. Runtime locks are released before callbacks execute.
 
 An iterative driver enters children and returns results at callback boundaries. Async depth therefore does not become
-native call-stack depth. A child that can never suspend is an ordinary call without an activation. That adds only a
-bounded depth, because a function that can await itself always keeps its own activation. Results move once into admitted
+native call-stack depth. A child that can never suspend is an ordinary call without an activation, and one that can may
+share the activation of its parent. Both add only a bounded depth, because a function that can await itself always keeps
+its own activation. Results move once into admitted
 destinations, and frames remain alive until their remaining cleanup and storage borrows end. Ordinary synchronous
 foreign reentry retains its native nesting.
 
@@ -66,6 +67,12 @@ it keeps one worker that isn't blocked for those tasks. A worker counts as block
 operation. When every formed worker is blocked, the pool starts another one. Extra workers stay parked after the
 blocking ends and serve later work. A thread without a worker attachment has no movable tasks to hand over, so its
 announcements change nothing.
+
+A thread that finds no task looks for changes for a few microseconds before it sleeps, because waking a sleeping thread
+takes longer than most short waits. A change wakes only the threads that can act on it. A movable task wakes the
+workers. A task that is bound to the thread which made it ready wakes nobody, because that thread takes the task as soon
+as its current one pauses. The end of a task wakes other threads only if one of them waits for that task or for a free
+slot.
 
 A failed start for a blocked worker rolls back and leaves the pool open, because the blocked worker continues when its
 operation ends. A failed start for the first demand closes worker admission, because movable tasks would have no thread.

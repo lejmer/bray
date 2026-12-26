@@ -171,8 +171,15 @@ impl InliningContext for ConcreteMirQueries<'_> {
     fn prepared_body(&self, instance: &Self::Instance) -> Result<MirUnit, Self::Error> {
         let basic = self.options.with_optimization(OptimizationLevel::Basic);
 
-        self.compilation
-            .optimized_mir_for_plan(instance, None, basic, self.target, self.cancellation)
+        let body = self
+            .compilation
+            .optimized_mir_for_plan(instance, None, basic, self.target, self.cancellation)?;
+
+        let completed =
+            self.compilation
+                .with_direct_completions(instance, &body, self.options, self.target, self.cancellation)?;
+
+        Ok(completed.unwrap_or(body))
     }
 
     fn concrete_type(&self, instance: &Self::Instance, ty: TypeId) -> Result<TypeId, Self::Error> {

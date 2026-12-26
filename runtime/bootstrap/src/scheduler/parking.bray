@@ -3,95 +3,102 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 
 using core.atomic;
 using core.target;
-using std.numeric;
 using internal std.atomic;
 
-trusted internal func prepare_signal(pos value: &Domain, pos state: &State) -> u32
+// How often an idle thread looks for a change before it sleeps. Together they take about as long as it takes to put a
+// thread to sleep and to wake it, so a short wait saves that time and a long one at most doubles it.
+const SPINS: usize = 512;
+
+// Which idle threads can act on a change.
+@copy
+internal union Audience
 {
-    let mut notifications: u32 = 0;
-
-    for group in 0..state.waiters.length()
-    {
-        if state.waiters[group] != 0 && core.atomic.load<u32, 1>(&value.signals[group]) == 0
-        {
-            core.atomic.store<u32, 4>(&value.signals[group], 1);
-            notifications |= 1 << std.numeric.truncate_to<u32, usize>(group);
-        }
-    }
-
-    return notifications;
+    Nobody;
+    // Threads that take movable tasks.
+    Workers;
+    Everyone;
 }
 
-trusted internal func notify(pos value: &Domain, pos notifications: u32)
+internal func idle() -> Idle
 {
-    // Target notification runs after collection release. With no parked
-    // consumers, queue transitions make no wait-system call at all.
-    if notifications & 1 != 0
+    return
     {
-        core.atomic.notify_all<u32>(&value.signals[0]);
-    }
-
-    if notifications & 2 != 0
-    {
-        core.atomic.notify_all<u32>(&value.signals[1]);
-    }
+        changes = core.atomic.initialize<u32>(0),
+        sleeping = core.atomic.initialize<u32>(0)
+    };
 }
 
-trusted internal func register_parking(pos owner: &Reference) -> u32
+// The idle threads that a thread which serves `lanes` belongs to.
+internal func idle_threads(pos value: &Domain, pos lanes: u32) -> &Idle
+{
+    return if lanes & 1 != 0
+    {
+        yield &value.workers;
+    }
+    else
+    {
+        yield &value.others;
+    };
+}
+
+// A thread that finds nothing to do reads the number of changes before it looks, and sleeps only while that number
+// stays the same. A change after the look therefore always keeps it awake or wakes it.
+trusted internal func changes(pos owner: &Reference, pos lanes: u32) -> u32
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    let value = trusted domain(owner);
-    let mut guard = trusted lock(value);
-    let state = guard.get();
-
-    for group in 0..state.waiters.length()
-    {
-        if core.atomic.load<u32, 1>(&value.signals[group]) == 0
-        {
-            state.waiters[group] += 1;
-
-            return std.numeric.truncate_to<u32, usize>(group);
-        }
-    }
-
-    // Both committed broadcasts are still being acknowledged, and no new waiter
-    // may clear either outstanding signal. Parking waits for the first group to
-    // drain, so the woken consumers can run.
-    return 2;
+    return core.atomic.load<u32, 1>(&idle_threads(trusted domain(owner), lanes).changes);
 }
 
-trusted internal func withdraw_parking(pos owner: &Reference, pos group: u32)
+// Waits until the number of changes differs from `seen`, or for `milliseconds` at most.
+trusted internal func park_reference(pos owner: &Reference, pos lanes: u32, pos seen: u32, pos milliseconds: u32)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
 {
-    if group == 2
+    let threads = idle_threads(trusted domain(owner), lanes);
+
+    for _ in 0..SPINS
     {
-        return;
-    }
-
-    let value = trusted domain(owner);
-    let index = group as usize;
-
-    let drained =
-    {
-        let mut guard = trusted lock(value);
-        let state = guard.get();
-
-        if state.waiters[index] == 0
+        if core.atomic.load<u32, 0>(&threads.changes) != seen
         {
-            trusted core.target.abort();
+            return;
         }
 
-        state.waiters[index] -= 1;
+        trusted core.target.spin_loop_hint();
+    }
 
-        yield state.waiters[index] == 0 && core.atomic.exchange<u32, 4>(&value.signals[index], 0) != 0;
-    };
+    core.atomic.store<u32, 4>(&threads.sleeping, 1);
 
-    if drained && index == 0
+    if core.atomic.load<u32, 4>(&threads.changes) == seen
     {
-        core.atomic.notify_all<u32>(&value.signals[0]);
+        internal std.atomic.platform_wait_word_for(&threads.changes, seen, milliseconds);
+    }
+}
+
+// Reports a change to the threads that can act on it. The caller has made it visible and released the lock.
+internal func announce(pos value: &Domain, pos audience: Audience)
+{
+    match audience
+    {
+        case Nobody {}
+        case Workers { wake(&value.workers); }
+        case Everyone
+        {
+            wake(&value.workers);
+            wake(&value.others);
+        }
+    }
+}
+
+internal func wake(pos threads: &Idle)
+{
+    _ = core.atomic.fetch_add<u32, 4>(&threads.changes, 1);
+
+    // The first change wakes every sleeping thread, so the next ones make no system call.
+    if core.atomic.load<u32, 4>(&threads.sleeping) != 0 && core.atomic.exchange<u32, 4>(&threads.sleeping, 0) != 0
+    {
+        core.atomic.notify_all<u32>(&threads.changes);
     }
 }
 
@@ -99,32 +106,51 @@ trusted internal func notify_ready(pos owner: &Reference)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    let value = trusted domain(owner);
-
-    let notifications: u32 =
-    {
-        let mut guard = trusted lock(value);
-
-        let state = guard.get();
-
-        yield prepare_signal(value, &state.*);
-    };
-
-    notify(value, notifications);
+    announce(trusted domain(owner), Audience.Everyone);
 }
 
-trusted internal func park_reference(pos owner: &Reference, pos group: u32, pos milliseconds: u32)
+// The threads that have to look for a task that became ready in `lane`. A task that is bound to the thread which made
+// it ready needs none, because that thread takes the next task when its own one pauses.
+internal func ready_audience(pos lane: Lane, pos follower: Follower) -> Audience
+{
+    if lane.placement == 0
+    {
+        return Audience.Workers;
+    }
+
+    return if serves(lane, follower.thread, follower.lanes)
+    {
+        yield Audience.Nobody;
+    }
+    else
+    {
+        yield Audience.Everyone;
+    };
+}
+
+internal func everyone_if(pos changed: bool) -> Audience
+{
+    return if changed
+    {
+        yield Audience.Everyone;
+    }
+    else
+    {
+        yield Audience.Nobody;
+    };
+}
+
+// Marks a task whose end a thread waits for.
+trusted internal func watch_registration(pos owner: &Reference, pos registration: u64)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    let value = trusted domain(owner);
+    let mut guard = trusted lock(trusted domain(owner));
+    let state = guard.get();
+    let index = index_of(state, registration);
 
-    if group == 2
+    if index != 0
     {
-        internal std.atomic.platform_wait_word_for(&value.signals[0], 1, milliseconds);
-
-        return;
+        entry(state, index).watched = true;
     }
-
-    internal std.atomic.platform_wait_word_for(&value.signals[group as usize], 0, milliseconds);
 }

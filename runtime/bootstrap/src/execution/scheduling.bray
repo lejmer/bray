@@ -123,14 +123,56 @@ trusted internal func wake_reference(pos reference: &bray.runtime.bootstrap.task
 
     let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
 
-    // Queue timestamps are optional diagnostic metadata. Waking a task must
-    // not acquire a clock or retain the optional deadline service.
     return trusted bray.runtime.bootstrap.scheduler.wake_registration(
         trusted scheduler_reference(execution),
         registration,
         cause,
-        0
+        trusted current_follower(execution)
     );
+}
+
+// The calling thread as the one that takes a task next, if it runs a task of the same execution.
+trusted internal func current_follower(
+    pos owner: &bray.runtime.bootstrap.execution.Reference
+) -> bray.runtime.bootstrap.scheduler.Follower
+    requires(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
+    ensures(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
+{
+    let selected = current();
+
+    if selected.status != 0 || !trusted has_execution(&selected)
+    {
+        return bray.runtime.bootstrap.scheduler.NO_FOLLOWER;
+    }
+
+    if core.atomic.load<usize, 0>(&(trusted context(&selected)).task) == 0 || !trusted same_execution(
+        owner,
+        trusted bound_execution(&selected)
+    )
+    {
+        return bray.runtime.bootstrap.scheduler.NO_FOLLOWER;
+    }
+
+    return trusted follower(&selected);
+}
+
+// A nested wait looks only for the tasks that it depends on.
+trusted internal func follower(pos selected: &Current) -> bray.runtime.bootstrap.scheduler.Follower
+    requires(selected.status == 0, trusted view_owned(owner = &selected.acquisition))
+    ensures(trusted view_owned(owner = &selected.acquisition))
+{
+    let value = trusted context(selected);
+
+    if value.nested
+    {
+        return bray.runtime.bootstrap.scheduler.NO_FOLLOWER;
+    }
+
+    return
+    {
+        thread = value.thread,
+        lanes = value.lanes
+    };
 }
 
 trusted internal func demand_lane(

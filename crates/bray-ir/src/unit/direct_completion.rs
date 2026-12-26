@@ -7,25 +7,25 @@ use bray_mir_construction::MirConstructionCapability;
 
 use super::reconstruction::{reconstruct_reachable, reconstruct_without_entries};
 use crate::{
-    MirAsyncOperation, MirBlock, MirBlockId, MirCall, MirCapacityError, MirFrameComposition, MirFrameInitializer,
-    MirFrameStateId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirOutgoingOwner, MirRuntimeReference,
-    MirStorageKind, MirStoreKind, MirSuspensionKind, MirTaskTerminalState, MirTerminator, MirTerminatorKind, MirUnit,
-    MirUnitBuilder, MirUnitKind, MirValue, MirValueId, MirValueOrigin,
+    MirAsyncOperation, MirBlock, MirBlockId, MirCall, MirCapacityError, MirFrameComposition, MirFrameDescriptor,
+    MirFrameInitializer, MirFrameStateId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirOutgoingOwner,
+    MirRuntimeReference, MirStorageKind, MirStoreKind, MirSuspensionKind, MirTaskTerminalState, MirTerminator,
+    MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValue, MirValueId, MirValueOrigin,
 };
 
 /// An await of a direct call whose future exists only for the await.
-struct AwaitedCall<'unit> {
+pub(super) struct AwaitedCall<'unit> {
     /// The block that creates the future and suspends.
-    block: MirBlockId,
+    pub(super) block: MirBlockId,
     /// The operation that creates the future.
-    creation: MirOperationId,
+    pub(super) creation: MirOperationId,
     call: &'unit MirCall,
     /// The block that admits the cleanup of the future.
     admission: Option<MirBlockId>,
     /// How many of the last operations of the block belong to the await.
     length: usize,
     /// The frame state that the await resumes.
-    state: MirFrameStateId,
+    pub(super) state: MirFrameStateId,
     /// The value that the await produces.
     completion: MirValueId,
     /// How the body continues with the outcome.
@@ -88,21 +88,6 @@ pub fn complete_awaited_calls(
 
     for awaited in find_awaited_calls(unit).filter(|awaited| creations.contains(&awaited.creation)) {
         states.insert(awaited.state);
-
-        if let Some(admission) = awaited.admission {
-            let (_, terminator) = builder.take_last_effect(admission);
-
-            let MirTerminatorKind::CheckCallOutcome { completed, .. } = terminator.kind() else {
-                panic!("an admission ends at its outcome: {terminator:?}");
-            };
-
-            builder.set_terminator(
-                admission,
-                terminator.source().clone(),
-                MirTerminatorKind::Goto(completed.clone()),
-            );
-        }
-
         complete_awaited_call(&mut builder, unit, &awaited);
     }
 
@@ -134,10 +119,19 @@ pub fn directly_completing_body(
 
     builder.kind = MirUnitKind::Synchronous;
 
-    for (id, block) in entered.blocks_with_ids() {
+    return_publications(&mut builder, &entered, propagation);
+
+    let body = builder.finish(entered.entry());
+
+    reconstruct_reachable(capability, &body).map(|(unit, _)| unit)
+}
+
+/// Lets a body end with what it would publish, as an ordinary function ends.
+pub(super) fn return_publications(builder: &mut MirUnitBuilder, unit: &MirUnit, propagation: MirRuntimeReference) {
+    for (id, block) in unit.blocks_with_ids() {
         let publishes = block.operations().last().is_some_and(|operation| {
             matches!(
-                entered.operation(*operation).expect("a block lists its operations").kind(),
+                unit.operation(*operation).expect("a block lists its operations").kind(),
                 MirOperationKind::Async(MirAsyncOperation::PublishTerminalState { .. })
             )
         });
@@ -164,10 +158,6 @@ pub fn directly_completing_body(
 
         builder.set_terminator(id, terminator.source().clone(), kind);
     }
-
-    let body = builder.finish(entered.entry());
-
-    reconstruct_reachable(capability, &body).map(|(unit, _)| unit)
 }
 
 /// Removes every frame entry but the first, and the ways that only delivered cancellation takes.
@@ -177,17 +167,7 @@ fn without_delivered_cancellation(
 ) -> Result<MirUnit, MirCapacityError> {
     let descriptor = unit.frame_descriptor().expect("only a protected frame completes directly");
 
-    // Node tables stay shared with the frame until reconstruction removes the other entries.
-    let mut entered = unit.clone();
-
-    entered.frame_descriptor = Some(descriptor.with_only_first_state());
-
-    // Only the entry that ends an untaken result reads its slot.
-    for storage in Arc::make_mut(&mut entered.storages) {
-        if matches!(storage.kind(), MirStorageKind::FrameCompletion) {
-            storage.become_temporary();
-        }
-    }
+    let mut entered = with_entries(unit, descriptor.with_states([descriptor.states()[0].clone()]));
 
     // A cleanup keeps the states of a frame only for a step that suspends.
     for operation in Arc::make_mut(&mut entered.operations) {
@@ -210,8 +190,39 @@ fn without_delivered_cancellation(
     reconstruct_without_entries(capability, &entered, &undelivered, &observations)
 }
 
+/// Returns a frame body with the entries of `descriptor`, which doesn't have the one that ends an untaken result.
+pub(super) fn with_entries(unit: &MirUnit, descriptor: MirFrameDescriptor) -> MirUnit {
+    // Node tables stay shared with the frame until reconstruction removes the other entries.
+    let mut entered = unit.clone();
+
+    entered.frame_descriptor = Some(descriptor);
+
+    // Only the entry that ends an untaken result reads its slot.
+    for storage in Arc::make_mut(&mut entered.storages) {
+        if matches!(storage.kind(), MirStorageKind::FrameCompletion) {
+            storage.become_temporary();
+        }
+    }
+
+    entered
+}
+
 /// Puts an ordinary call where a block creates a future and awaits it.
-fn complete_awaited_call(builder: &mut MirUnitBuilder, unit: &MirUnit, awaited: &AwaitedCall<'_>) {
+pub(super) fn complete_awaited_call(builder: &mut MirUnitBuilder, unit: &MirUnit, awaited: &AwaitedCall<'_>) {
+    if let Some(admission) = awaited.admission {
+        let (_, terminator) = builder.take_last_effect(admission);
+
+        let MirTerminatorKind::CheckCallOutcome { completed, .. } = terminator.kind() else {
+            panic!("an admission ends at its outcome: {terminator:?}");
+        };
+
+        builder.set_terminator(
+            admission,
+            terminator.source().clone(),
+            MirTerminatorKind::Goto(completed.clone()),
+        );
+    }
+
     let slot = |id: MirOperationId| id.to_index().expect("an operation has a local slot");
     let created = unit.operation(awaited.creation).expect("the future has its creation");
     let result = created.result().expect("a creation produces its future");
@@ -247,7 +258,7 @@ fn complete_awaited_call(builder: &mut MirUnitBuilder, unit: &MirUnit, awaited: 
 }
 
 /// Gives the frame states that the body names their new identities.
-fn renumber_frame_states(
+pub(super) fn renumber_frame_states(
     builder: &mut MirUnitBuilder,
     unit: &MirUnit,
     states: &BTreeMap<MirFrameStateId, MirFrameStateId>,
@@ -278,7 +289,7 @@ fn renumber_frame_states(
     }
 }
 
-fn find_awaited_calls(unit: &MirUnit) -> impl Iterator<Item = AwaitedCall<'_>> {
+pub(super) fn find_awaited_calls(unit: &MirUnit) -> impl Iterator<Item = AwaitedCall<'_>> {
     let mut predecessors = BTreeMap::<_, Vec<_>>::new();
 
     for (id, block) in unit.blocks_with_ids() {

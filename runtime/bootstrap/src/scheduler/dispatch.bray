@@ -27,8 +27,7 @@ trusted internal func observation(pos state: &mut State, pos index: usize) -> Ob
         {
             yield row.cause;
         },
-        wakes = row.wakes,
-        queued_at = row.queued_at
+        wakes = row.wakes
     };
 }
 
@@ -138,7 +137,8 @@ trusted internal func release_registration(
     pos registration: u64,
     pos lane: Lane,
     pos cancellation: u32,
-    pos now: u64
+    pos finished: bool,
+    pos follower: Follower
 ) -> u32
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
@@ -146,7 +146,7 @@ trusted internal func release_registration(
 {
     let value = trusted domain(owner);
 
-    let notifications: u32 =
+    let audience: Audience =
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
@@ -178,17 +178,30 @@ trusted internal func release_registration(
         row.pending = 0;
         row.cause = 0;
         row.lane = lane;
-        state.running -= 1;
+
+        let watched = finished && row.watched;
+        let freed = release_running(state, value.limit);
 
         if pending != 0
         {
-            enqueue(state, index, pending, now);
+            enqueue(state, index, pending);
         }
 
-        yield prepare_signal(value, &state.*);
+        yield if watched || freed
+        {
+            yield Audience.Everyone;
+        }
+        else if pending != 0
+        {
+            yield ready_audience(lane, follower);
+        }
+        else
+        {
+            yield Audience.Nobody;
+        };
     };
 
-    notify(value, notifications);
+    announce(value, audience);
 
     return 0;
 }

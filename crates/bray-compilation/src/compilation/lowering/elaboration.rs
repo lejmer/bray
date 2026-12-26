@@ -21,7 +21,7 @@ use bray_ir::{
     MirBlockId, MirCallTarget, MirCleanupPlan, MirCleanupScalars, MirOperationId, MirOperationKind, MirProjection,
     MirUnit,
 };
-use bray_lowering::{CompileTimeUnit, EndCalls};
+use bray_lowering::EndCalls;
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableSymbolId, NamedTypeSymbolId, SemanticValueStore, StructSymbolId, SymbolGraph,
@@ -59,12 +59,24 @@ pub(super) struct BodyAnalysis<'a> {
     pub(super) scope: BodyScope<'a>,
 }
 
-/// What the flow checker decides about a body without errors.
-#[derive(Default)]
+/// A lowered body in which the flow checker found no errors.
+pub(super) struct CheckedBody<T> {
+    /// The body with its raw accesses recorded.
+    mir: MirUnit,
+    /// What the check of the body itself derived from its proofs.
+    derived: T,
+    /// The properties of the target that the check of its borrows relies on.
+    layouts: TargetInputs,
+}
+
+/// The plan for the cleanup of a body, when it has any.
+pub(super) type PlannedCleanup = Option<(MirCleanupPlan, MirCleanupScalars)>;
+
+/// What the flow checker decides for the code of a body.
 pub(super) struct Elaboration {
     /// The asserted checks that the body proves or refutes.
     checks: BTreeMap<MirBlockId, bool>,
-    cleanup: Option<(MirCleanupPlan, MirCleanupScalars)>,
+    cleanup: PlannedCleanup,
     /// Whether the decisions use the size limit, which depends on the width of a pointer.
     reads_pointer_width: bool,
     /// The types and the traits whose requirements the decisions rely on.
@@ -72,32 +84,32 @@ pub(super) struct Elaboration {
 }
 
 impl Compilation {
-    /// Runs the flow checker on a lowered body and returns the errors that it finds. Without errors, the asserted
-    /// checks that it proves go, the cleanup that it decides replaces the cleanup candidates, and it returns the
-    /// properties of the target that its decisions rely on.
-    pub(super) fn elaborate_lowered_body(
+    /// Runs the flow checker on a lowered body and returns the errors that it finds. Without errors, `derive` gets the
+    /// proofs of the body and its cleanup.
+    pub(super) fn check_lowered_body<T>(
         &self,
         mir: MirUnit,
         key: &BoundUnitKey,
         storage: &StoragePlan,
         cancellation: &CancellationToken,
-    ) -> Result<Result<(MirUnit, TargetInputs), DiagnosticBag>, FactQueryError> {
+        derive: impl FnOnce(&BodyProofs<'_>, PlannedCleanup) -> Result<T, FactQueryError>,
+    ) -> Result<Result<CheckedBody<T>, DiagnosticBag>, FactQueryError> {
         let unchecked = mir.clone();
         let mir = self.with_limited_calls(mir, key, BodyScope::default(), cancellation)?;
 
         let (mir, checked) =
             self.analyze_body(mir, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
-                self.check_flow(analysis, key, storage, cancellation)
+                self.check_flow(analysis, key, storage, cancellation, derive)
             })?;
 
         let checked = match checked {
-            Ok(elaboration) => {
+            Ok(derived) => {
                 let errors = self.limited_body_errors(&mir, key, None, cancellation)?;
 
                 if errors.has_errors() {
                     Err(errors)
                 } else {
-                    Ok(elaboration)
+                    Ok(derived)
                 }
             }
             errors => errors,
@@ -113,11 +125,43 @@ impl Compilation {
 
         let other_errors = guarded.merged(&misaligned).merged(&lent).merged(&handed_over);
 
-        let Elaboration { checks, cleanup, reads_pointer_width, requiring } = match checked {
-            Ok(_) if other_errors.has_errors() => return Ok(Err(other_errors)),
-            Ok(elaboration) => elaboration,
-            Err(errors) => return Ok(Err(errors.merged(&other_errors))),
-        };
+        Ok(match checked {
+            Ok(_) if other_errors.has_errors() => Err(other_errors),
+            Ok(derived) => Ok(CheckedBody { mir, derived, layouts }),
+            Err(errors) => Err(errors.merged(&other_errors)),
+        })
+    }
+
+    /// Decides what the code of a body leaves out and how its values end.
+    pub(super) fn decide_elaboration(
+        proofs: &BodyProofs<'_>,
+        cleanup: PlannedCleanup,
+    ) -> Result<Elaboration, FactQueryError> {
+        let checks = proofs
+            .obligations
+            .decided_checks()
+            .map_err(FactQueryError::SemanticValueStore)?
+            .clone();
+
+        Ok(Elaboration {
+            checks,
+            cleanup,
+            reads_pointer_width: proofs.reads_pointer_width,
+            requiring: proofs.own_clauses.requiring_declarations(),
+        })
+    }
+
+    /// Applies what the flow checker decided to a body. The asserted checks that it proves go, and the cleanup that it
+    /// decides replaces the cleanup candidates. Also returns the properties of the target that the decisions rely on.
+    pub(super) fn elaborate_checked_body(
+        &self,
+        body: CheckedBody<Elaboration>,
+        key: &BoundUnitKey,
+        storage: &StoragePlan,
+        cancellation: &CancellationToken,
+    ) -> Result<(MirUnit, TargetInputs), FactQueryError> {
+        let CheckedBody { mir, derived, layouts } = body;
+        let Elaboration { checks, cleanup, reads_pointer_width, requiring } = derived;
 
         let mut targets = self
             .assumed_targets(&mir, key, reads_pointer_width, cancellation)?
@@ -137,7 +181,7 @@ impl Compilation {
             None => mir,
         };
 
-        Ok(Ok((mir, targets)))
+        Ok((mir, targets))
     }
 
     /// Derives what the flow checker needs from a lowered body, and returns the body with its raw accesses recorded.
@@ -315,32 +359,34 @@ impl Compilation {
         Ok((mir, checked))
     }
 
-    /// Decides everything about a body, and returns the errors when it breaks a rule.
-    pub(super) fn check_flow(
+    /// Checks a body, and returns the errors when it breaks a rule. Otherwise `derive` gets its proofs and its cleanup.
+    pub(super) fn check_flow<T>(
         &self,
         analysis: &BodyAnalysis<'_>,
         key: &BoundUnitKey,
         storage: &StoragePlan,
         cancellation: &CancellationToken,
-    ) -> Result<Result<Elaboration, DiagnosticBag>, FactQueryError> {
+        derive: impl FnOnce(&BodyProofs<'_>, PlannedCleanup) -> Result<T, FactQueryError>,
+    ) -> Result<Result<T, DiagnosticBag>, FactQueryError> {
         // A condition only looks at values. What reads them owns none of them.
         if !key.kind().states_conditions() {
             self.assert_single_owners(analysis.mir, key, cancellation)?;
         }
 
         self.with_proofs(analysis, key, cancellation, |proofs| {
-            self.check_proofs(analysis, proofs, key, storage, cancellation)
+            self.check_proofs(analysis, proofs, key, storage, cancellation, derive)
         })
     }
 
-    fn check_proofs(
+    fn check_proofs<T>(
         &self,
         analysis: &BodyAnalysis<'_>,
         proofs: &BodyProofs<'_>,
         key: &BoundUnitKey,
         storage: &StoragePlan,
         cancellation: &CancellationToken,
-    ) -> Result<Result<Elaboration, DiagnosticBag>, FactQueryError> {
+        derive: impl FnOnce(&BodyProofs<'_>, PlannedCleanup) -> Result<T, FactQueryError>,
+    ) -> Result<Result<T, DiagnosticBag>, FactQueryError> {
         let BodyAnalysis { mir, own, facts, .. } = *analysis;
         let BodyProofs { own_clauses, obligations, ownership, ended, .. } = *proofs;
         let constants = self.semantic_value_store()?;
@@ -486,22 +532,7 @@ impl Compilation {
             return Ok(Err(errors));
         }
 
-        // A condition that exists only at compile time has nothing to elaborate.
-        if CompileTimeUnit::try_new(key.clone()).is_some() {
-            return Ok(Ok(Elaboration::default()));
-        }
-
-        let checks = obligations
-            .decided_checks()
-            .map_err(FactQueryError::SemanticValueStore)?
-            .clone();
-
-        Ok(Ok(Elaboration {
-            checks,
-            cleanup,
-            reads_pointer_width: proofs.reads_pointer_width,
-            requiring: proofs.own_clauses.requiring_declarations(),
-        }))
+        derive(proofs, cleanup).map(Ok)
     }
 
     /// Returns the errors for what the calls of a body require and its own declaration promises, when the body doesn't

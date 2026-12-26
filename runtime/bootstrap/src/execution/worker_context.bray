@@ -6,7 +6,6 @@ using core.memory;
 using core.target;
 using std.memory;
 using internal std.memory;
-using std.sync;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.worker;
 using internal bray.runtime.bootstrap.host;
@@ -51,8 +50,7 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
         task = core.atomic.initialize<usize>(0),
         registration = core.atomic.initialize<u64>(0),
         lane = core.atomic.initialize<u32>(0),
-        invocation = core.atomic.initialize<usize>(0),
-        pending = std.sync.SpinLock<(bray.runtime.bootstrap.scheduler.Observation?)>(none)
+        invocation = core.atomic.initialize<usize>(0)
     };
 }
 

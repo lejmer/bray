@@ -213,6 +213,11 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
         }
         Fact::ExecutionGuaranteeDiagnostics => "execution_guarantee_diagnostics",
         Fact::ImportedStandardLibraryRecognition => "imported_standard_library_recognition",
+        Fact::UnitCheck(unit) => {
+            push_bound_unit_key(fields, unit);
+
+            "unit_check"
+        }
         Fact::LoweredUnit(unit) => {
             push_bound_unit_key(fields, unit);
 

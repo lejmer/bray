@@ -160,10 +160,11 @@ trusted internal func run(
 {
     let row = trusted worker(scope);
     let pool = &row.pool;
+    let lanes = trusted bray.runtime.bootstrap.execution.worker_lanes(scope);
 
     loop
     {
-        let group = trusted bray.runtime.bootstrap.scheduler.register_parking(trusted scheduler_reference(pool));
+        let seen = trusted bray.runtime.bootstrap.scheduler.changes(trusted scheduler_reference(pool), lanes);
 
         if core.atomic.exchange<u32, 3>(&row.detach, 0) != 0
         {
@@ -179,25 +180,21 @@ trusted internal func run(
 
         if stopping
         {
-            trusted bray.runtime.bootstrap.scheduler.withdraw_parking(trusted scheduler_reference(pool), group);
-
             return attachment;
         }
 
-        if trusted bray.runtime.bootstrap.execution.take_worker_task(scope)
+        if let ?ready = trusted bray.runtime.bootstrap.execution.take_worker_task(scope)
         {
-            trusted bray.runtime.bootstrap.scheduler.withdraw_parking(trusted scheduler_reference(pool), group);
-            trusted bray.runtime.bootstrap.execution.run_worker_task(scope);
+            trusted bray.runtime.bootstrap.execution.run_worker_task(scope, ready);
 
             continue;
         }
 
         trusted bray.runtime.bootstrap.scheduler.park_reference(
             trusted scheduler_reference(pool),
-            group,
+            lanes,
+            seen,
             trusted bray.runtime.bootstrap.execution.worker_wait(scope)
         );
-
-        trusted bray.runtime.bootstrap.scheduler.withdraw_parking(trusted scheduler_reference(pool), group);
     }
 }

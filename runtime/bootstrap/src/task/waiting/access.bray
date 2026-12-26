@@ -38,18 +38,3 @@ trusted internal func registration_access(pos parent: &Reference) -> bray.runtim
 {
     return bray.runtime.bootstrap.host.host_access();
 }
-
-trusted internal func dispatch_wait_access(pos owner: &Dispatch) -> bray.runtime.bootstrap.host.HostLease
-    borrows(
-        &bray.runtime.bootstrap.domain.BINDING,
-        &bray.runtime.bootstrap.host.HOST_OWNER,
-        &bray.runtime.bootstrap.host.SYNCHRONIZATION
-    )
-    requires(trusted dispatch_acquired(owner = &owner.acquisition))
-    ensures(
-        trusted dispatch_acquired(owner = &owner.acquisition),
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &result.acquisition)
-    )
-{
-    return bray.runtime.bootstrap.host.host_access();
-}

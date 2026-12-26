@@ -60,10 +60,9 @@ impl Compilation {
                 Ok(())
             } else {
                 self.analyze_body(mir.clone(), &EndCalls::new(), key, checked_as, cancellation, |analysis| {
-                    self.check_flow(analysis, key, storage, cancellation)
+                    self.check_flow(analysis, key, storage, cancellation, |_, _| Ok(()))
                 })?
                 .1
-                .map(drop)
             };
 
             let found_here = match checked {

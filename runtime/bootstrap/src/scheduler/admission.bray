@@ -208,8 +208,8 @@ trusted internal func take_entry(
         row.cause = 0;
         row.wakes = 0;
         row.slot = false;
+        row.watched = false;
         row.driver = driver;
-        row.queued_at = 0;
 
         yield row.generation;
     };

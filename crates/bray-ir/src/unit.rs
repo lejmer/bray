@@ -37,5 +37,5 @@ pub use reverse_loop::MirReverseLoop;
 pub use scope::{MirCleanupExit, MirRequiredProof, MirScopeEnd};
 pub use shields::unobservable_shields;
 pub use slots::{join_moved_slots, propagated_slots};
-pub use splice::{MirInlineParameters, append_cleanup_continuation, inline_call};
+pub use splice::{MirInlineParameters, append_cleanup_continuation, inline_call, merge_awaited_call};
 pub use validation::{MirValidationError, MirValidationSite, MirValidationSubject};

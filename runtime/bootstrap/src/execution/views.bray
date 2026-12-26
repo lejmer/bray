@@ -6,7 +6,6 @@ using core.memory;
 using core.target;
 using std.memory;
 using std.numeric;
-using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.heap;
 
@@ -14,12 +13,15 @@ using internal bray.runtime.bootstrap.heap;
 trusted internal func acquire_view(pos value: &Context)
     uses(intrinsic)
 {
-    let previous = core.atomic.fetch_add<usize, 0>(&value.views, 1);
+    // Only the thread of the context counts its views, so no other thread can come in between.
+    let previous = core.atomic.load<usize, 0>(&value.views);
 
     if previous == std.numeric.USIZE_MAX
     {
         trusted core.target.abort();
     }
+
+    core.atomic.store<usize, 0>(&value.views, previous + 1);
 }
 
 trusted internal func release_view(pos owner: &Current)
@@ -30,7 +32,9 @@ trusted internal func release_view(pos owner: &Current)
 
     // Current owns exactly one counted view. Retirement checks the final count
     // before freeing, and this frequent destructor performs only its decrement.
-    _ = core.atomic.fetch_sub<usize, 0>(&value.views, 1);
+    let views = core.atomic.load<usize, 0>(&value.views);
+
+    core.atomic.store<usize, 0>(&value.views, std.numeric.saturating_subtract<usize>(views, 1));
 }
 
 // A view with a nonzero status can still pin a driver that has no async domain.
@@ -40,7 +44,7 @@ trusted internal func view_context(pos owner: &Current) -> &Context
         trusted view_owned(owner = &owner.acquisition),
         owner.status == 0 || !std.memory.is_null<Context>(owner.pointer)
     )
-    ensures(trusted view_owned(owner = &owner.acquisition), trusted std.sync.spin_lock.valid(&result.pending.instance))
+    ensures(trusted view_owned(owner = &owner.acquisition))
     executes(pure, total)
     uses(raw_memory, unchecked_alias)
 {

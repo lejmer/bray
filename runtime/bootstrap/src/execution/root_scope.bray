@@ -293,22 +293,17 @@ trusted internal func resume_binding(pos pointer: DataPointer<Context>)
 
     loop
     {
-        let group = trusted bray.runtime.bootstrap.scheduler.register_parking(trusted scheduler_reference(owner));
+        let seen = trusted waiter_changes(&selected, owner);
 
         match trusted bray.runtime.bootstrap.scheduler.acquire_slot(trusted scheduler_reference(owner), registration)
         {
-            case 1
-            {
-                trusted bray.runtime.bootstrap.scheduler.withdraw_parking(trusted scheduler_reference(owner), group);
-
-                return;
-            }
+            case 1 { return; }
             case 0
             {
                 // Another thread returns the slot. A task that ran here could wait for this continuation.
                 trusted poll_deadlines(owner);
 
-                trusted park_waiter(owner, group);
+                trusted park_waiter(&selected, owner, seen);
             }
             case _ { trusted core.target.abort(); }
         }

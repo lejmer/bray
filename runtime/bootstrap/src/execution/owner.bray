@@ -5,8 +5,6 @@ using core.atomic;
 using core.memory;
 using core.target;
 using internal std.memory;
-using std.sync;
-using internal std.sync.spin_lock;
 using std.memory.function;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
@@ -44,8 +42,7 @@ trusted internal func origin_context(pos attachment: bray.runtime.bootstrap.host
         task = core.atomic.initialize<usize>(0),
         registration = core.atomic.initialize<u64>(0),
         lane = core.atomic.initialize<u32>(0),
-        invocation = core.atomic.initialize<usize>(0),
-        pending = std.sync.SpinLock<(bray.runtime.bootstrap.scheduler.Observation?)>(none)
+        invocation = core.atomic.initialize<usize>(0)
     };
 }
 
@@ -101,10 +98,7 @@ trusted internal func initialize_context(
 
 trusted internal func owned_context(pos owner: &bray.runtime.bootstrap.host.ExecutionOwner) -> &Context
     requires(trusted bray.runtime.bootstrap.host.execution_owned(owner = owner))
-    ensures(
-        trusted bray.runtime.bootstrap.host.execution_owned(owner = owner),
-        trusted std.sync.spin_lock.valid(&result.pending.instance)
-    )
+    ensures(trusted bray.runtime.bootstrap.host.execution_owned(owner = owner))
     executes(pure, total)
     uses(raw_memory, unchecked_alias, layout_reinterpret)
 {
