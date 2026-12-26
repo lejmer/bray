@@ -188,7 +188,7 @@ impl Graph {
         for (value, other) in [(left, right), (right, left)] {
             let parts = match other.computed_value().kind() {
                 K::Constructed(_, parts) => Arc::clone(parts),
-                K::Present(payload) => Arc::new([(StorageProjection::NullableValue, payload.as_ref().clone())]),
+                K::Present(payload) => Arc::new([(StorageProjection::NullableValue, payload.clone())]),
                 _ => continue,
             };
 
@@ -243,9 +243,9 @@ impl Graph {
                     continue;
                 };
 
-                let other = if left.as_ref() == owner {
+                let other = if left == owner {
                     right
-                } else if right.as_ref() == owner {
+                } else if right == owner {
                     left
                 } else {
                     continue;
@@ -254,10 +254,7 @@ impl Graph {
                 let equal = self.literals[*index];
 
                 if self.value(equal).is_none() {
-                    let other = fields
-                        .iter()
-                        .rev()
-                        .fold(other.as_ref().clone(), |value, field| value.project(*field));
+                    let other = fields.iter().rev().fold(other.clone(), |value, field| value.project(*field));
 
                     found.push((equal, other));
                 }

@@ -16,11 +16,11 @@ impl ExecutionCondition {
         }
 
         if self.is_reference_computation() {
-            return ExecutionCondition::new(K::Borrowed(Arc::new(self)));
+            return ExecutionCondition::new(K::Borrowed(self));
         }
 
         if let K::Projection(projection, parent) = self.kind() {
-            let selected = parent.as_ref().clone().project(*projection);
+            let selected = parent.clone().project(*projection);
 
             if selected != self {
                 return selected.borrowed();
@@ -34,12 +34,12 @@ impl ExecutionCondition {
         }
 
         if owner == &self {
-            ExecutionCondition::new(K::Borrowed(Arc::new(self)))
+            ExecutionCondition::new(K::Borrowed(self))
         } else if owner.is_reference() {
             // Data reached through a loan is borrowed through that same loan.
             Self::reference_value(owner.clone(), self)
         } else {
-            Self::reference_value(ExecutionCondition::new(K::Borrowed(Arc::new(owner.clone()))), self)
+            Self::reference_value(ExecutionCondition::new(K::Borrowed(owner.clone())), self)
         }
     }
 
@@ -58,7 +58,7 @@ impl ExecutionCondition {
         }
 
         if let K::Present(payload) = base.kind()
-            && matches!(fields.as_ref(), [(bray_bound_tree::StorageProjection::NullableValue, value)] if value == payload.as_ref())
+            && matches!(fields.as_ref(), [(bray_bound_tree::StorageProjection::NullableValue, value)] if value == payload)
         {
             return base;
         }
@@ -79,7 +79,7 @@ impl ExecutionCondition {
                 let elements = Self::constructed(elements.clone(), fields);
                 let fields = previous.iter().filter(|(field, _)| *field != ELEMENTS).cloned();
 
-                Self::constructed(base.as_ref().clone(), fields.chain([(ELEMENTS, elements)]).collect())
+                Self::constructed(base.clone(), fields.chain([(ELEMENTS, elements)]).collect())
             }
             K::Constructed(base, previous) => {
                 // Compose existing immutable snapshots once. Later fields replace
@@ -90,16 +90,14 @@ impl ExecutionCondition {
                     .cloned()
                     .collect::<std::collections::BTreeMap<_, _>>();
 
-                Self::constructed(base.as_ref().clone(), fields.into_iter().collect())
+                Self::constructed(base.clone(), fields.into_iter().collect())
             }
-            K::Observation { owner, contents, kind } => Self::observation(
-                owner.as_ref().clone(),
-                Self::constructed(contents.as_ref().clone(), fields),
-                *kind,
-            ),
+            K::Observation { owner, contents, kind } => {
+                Self::observation(owner.clone(), Self::constructed(contents.clone(), fields), *kind)
+            }
             K::Borrowed(contents) => Self::reference_value(
-                ExecutionCondition::new(K::Borrowed(Arc::clone(contents))),
-                Self::constructed(contents.as_ref().clone(), fields),
+                ExecutionCondition::new(K::Borrowed(contents.clone())),
+                Self::constructed(contents.clone(), fields),
             ),
             _ => {
                 // A field with its own storage snapshot is explicit until proof
@@ -109,7 +107,7 @@ impl ExecutionCondition {
                     matches!((field, value.kind()),
                         (bray_bound_tree::StorageProjection::ProductField(field),
                          K::Projection(bray_bound_tree::StorageProjection::ProductField(projected), owner))
-                            if field == projected && owner.as_ref() == &base)
+                            if field == projected && owner == &base)
                 };
 
                 if fields.iter().any(implicit) {
@@ -120,11 +118,11 @@ impl ExecutionCondition {
                     base
                 } else if let Some(previous) = previous
                     && matches!(previous.kind(), K::Constructed(old_base, old_fields)
-                        if old_base.as_ref() == &base && Arc::ptr_eq(old_fields, &fields))
+                        if old_base == &base && Arc::ptr_eq(old_fields, &fields))
                 {
                     previous.clone()
                 } else {
-                    Self::new(K::Constructed(Arc::new(base), fields))
+                    Self::new(K::Constructed(base, fields))
                 }
             }
         }
@@ -159,7 +157,7 @@ impl ExecutionCondition {
             (right, left)
         };
 
-        ExecutionCondition::new(K::ValueAlias(Arc::new(left), Arc::new(right)))
+        ExecutionCondition::new(K::ValueAlias(left, right))
     }
 
     pub(crate) fn scalar_observation(owner: Self, contents: Self) -> Self {
@@ -180,29 +178,24 @@ impl ExecutionCondition {
     ) -> Self {
         let owner = owner.owner_identity();
 
-        if kind == ObservationKind::Reference
-            && matches!(owner.kind(), K::Borrowed(referent) if referent.as_ref() == &contents)
+        if kind == ObservationKind::Reference && matches!(owner.kind(), K::Borrowed(referent) if referent == &contents)
         {
             return owner.clone();
         }
 
-        if matches!(contents.kind(), K::Observation { owner: current, kind: current_kind, .. } if current.as_ref() == owner && *current_kind == kind)
+        if matches!(contents.kind(), K::Observation { owner: current, kind: current_kind, .. } if current == owner && *current_kind == kind)
         {
             return contents;
         }
 
         if let Some(previous) = previous
             && matches!(previous.kind(), K::Observation { owner: old_owner, contents: old_contents, kind: old_kind }
-                if old_owner.as_ref() == owner && old_contents.as_ref() == &contents && *old_kind == kind)
+                if old_owner == owner && old_contents == &contents && *old_kind == kind)
         {
             return previous.clone();
         }
 
-        ExecutionCondition::new(K::Observation {
-            owner: Arc::new(owner.clone()),
-            contents: Arc::new(contents),
-            kind,
-        })
+        ExecutionCondition::new(K::Observation { owner: owner.clone(), contents, kind })
     }
 
     pub(crate) fn observation_kind(&self) -> Option<ObservationKind> {
@@ -261,7 +254,7 @@ impl ExecutionCondition {
             K::Borrowed(value)
             | K::Observation {
                 contents: value, kind: ObservationKind::Reference, ..
-            } => value.as_ref().clone().into_referent(),
+            } => value.clone().into_referent(),
             _ => self,
         }
     }
@@ -278,7 +271,7 @@ impl ExecutionCondition {
                 contents,
                 kind: ObservationKind::Reference | ObservationKind::Scalar,
                 ..
-            } => contents.as_ref().clone().argument_value(false),
+            } => contents.clone().argument_value(false),
             _ => self,
         }
     }
@@ -291,7 +284,6 @@ mod tests {
     use crate::ValueName;
     use bray_bound_tree::StorageProjection;
     use bray_symbols::{SymbolId, SymbolOrdinal, UnionVariantSymbolId};
-    use std::sync::Arc;
 
     #[test]
     fn shape_decorations_keep_data_out_of_stable_loan_identity() {
@@ -302,7 +294,7 @@ mod tests {
         let make = |contents| {
             ExecutionCondition::new(K::Tagged(
                 variant,
-                Arc::new(ExecutionCondition::constructed(owner.clone(), [(field, contents)].into())),
+                ExecutionCondition::constructed(owner.clone(), [(field, contents)].into()),
             ))
             .present()
             .borrowed()

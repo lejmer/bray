@@ -272,7 +272,7 @@ fn predicate_condition(
             bray_symbols::PredicateDomain::Storage | bray_symbols::PredicateDomain::Trusted
         )
     }) {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(condition)))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(condition))
     } else {
         condition
     }

@@ -50,9 +50,9 @@ mod tests {
             hash.finish()
         };
 
-        let child = std::sync::Arc::new(C::boolean(false));
-        let shared_slots = C::new(K::ValueAlias(std::sync::Arc::clone(&child), std::sync::Arc::clone(&child)));
-        let copied_slots = C::new(K::ValueAlias(child, std::sync::Arc::new(C::boolean(false))));
+        let child = C::boolean(false);
+        let shared_slots = C::new(K::ValueAlias(child.clone(), child.clone()));
+        let copied_slots = C::new(K::ValueAlias(child, C::boolean(false)));
 
         assert_eq!(shared_slots, copied_slots);
 

@@ -339,12 +339,12 @@ impl BodyPremises<'_> {
 
                             missing.push(compare(
                                 BoundOperator::Equal,
-                                owner.as_ref().clone(),
+                                owner.clone(),
                                 ExecutionCondition::new(ExecutionConditionKind::Literal(absent.into())),
                             ));
                         }
                         StorageProjection::ActiveUnionPayloadField { variant, .. } => {
-                            missing.push(not(owner.as_ref().clone().matches_variant(*variant)));
+                            missing.push(not(owner.clone().matches_variant(*variant)));
                         }
                         StorageProjection::ElementFromStart(position) => {
                             let ty = type_of(owner)?;
@@ -366,7 +366,7 @@ impl BodyPremises<'_> {
                 ExecutionConditionKind::Element(sequence, index) => {
                     let length = self.length(sequence, type_of(sequence)?)?;
 
-                    missing.push(compare(BoundOperator::GreaterEqual, index.as_ref().clone(), length));
+                    missing.push(compare(BoundOperator::GreaterEqual, index.clone(), length));
 
                     sequence
                 }
@@ -413,7 +413,7 @@ fn named_values(
 fn with_name(value: &ExecutionCondition, name: &ExecutionCondition) -> ExecutionCondition {
     match value.kind() {
         ExecutionConditionKind::Projection(part, owner) => part_of(&with_name(owner, name), *part),
-        ExecutionConditionKind::Element(sequence, index) => with_name(sequence, name).element(index.as_ref().clone()),
+        ExecutionConditionKind::Element(sequence, index) => with_name(sequence, name).element(index.clone()),
         _ => name.clone(),
     }
 }

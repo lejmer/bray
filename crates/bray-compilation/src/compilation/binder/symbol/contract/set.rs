@@ -325,7 +325,7 @@ mod tests {
 
         assert!(
             matches!(operands[1].kind(), bray_checker::ExecutionConditionKind::Trusted(condition)
-            if matches!(condition.as_ref().kind(), bray_checker::ExecutionConditionKind::Predicate(..)))
+            if matches!(condition.kind(), bray_checker::ExecutionConditionKind::Predicate(..)))
         );
     }
 

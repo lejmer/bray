@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use super::{ExecutionCondition, ExecutionConditionKind as K};
 
 impl ExecutionCondition {
@@ -9,17 +7,17 @@ impl ExecutionCondition {
             K::Observation { contents, .. } | K::Borrowed(contents) | K::Constructed(contents, _) => {
                 contents.discriminant()
             }
-            K::Present(_) => Self::new(K::Present(Arc::new(Self::unknown()))),
-            K::Tagged(variant, _) => Self::new(K::Tagged(*variant, Arc::new(Self::unknown()))),
+            K::Present(_) => Self::new(K::Present(Self::unknown())),
+            K::Tagged(variant, _) => Self::new(K::Tagged(*variant, Self::unknown())),
             K::Literal(value) => match value.kind() {
                 bray_symbols::ConstantValueKind::NullableAbsent => self.clone(),
                 bray_symbols::ConstantValueKind::Union { variant, .. } => {
-                    Self::new(K::Tagged(*variant, Arc::new(Self::unknown())))
+                    Self::new(K::Tagged(*variant, Self::unknown()))
                 }
                 _ => panic!("discriminant requires a nullable or union value: {self:?}"),
             },
             K::Discriminant(_) | K::Unknown => self.clone(),
-            _ => Self::new(K::Discriminant(Arc::new(self.clone()))),
+            _ => Self::new(K::Discriminant(self.clone())),
         }
     }
 
@@ -57,19 +55,17 @@ impl ExecutionCondition {
     pub(crate) fn matches_variant(self, variant: bray_symbols::UnionVariantSymbolId) -> Self {
         match self.kind() {
             K::Unknown => self,
-            K::Borrowed(value) | K::Observation { contents: value, .. } => {
-                value.as_ref().clone().matches_variant(variant)
-            }
+            K::Borrowed(value) | K::Observation { contents: value, .. } => value.clone().matches_variant(variant),
             K::Literal(value) if let bray_symbols::ConstantValueKind::Union { variant: active, .. } = value.kind() => {
                 Self::boolean(*active == variant)
             }
             K::Tagged(active, _) => Self::boolean(*active == variant),
-            K::Constructed(base, _) | K::Discriminant(base) => base.as_ref().clone().matches_variant(variant),
+            K::Constructed(base, _) | K::Discriminant(base) => base.clone().matches_variant(variant),
             _ => {
                 if let Some(snapshot) = self.nullable_payload_snapshot() {
                     snapshot.clone().matches_variant(variant)
                 } else {
-                    Self::new(K::VariantTest(variant, Arc::new(self)))
+                    Self::new(K::VariantTest(variant, self))
                 }
             }
         }

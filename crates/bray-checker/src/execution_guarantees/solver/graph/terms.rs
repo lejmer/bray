@@ -138,7 +138,7 @@ impl Graph {
             K::Operation(BoundOperator::LessEqual, operands) => self.compare(&operands[0], &operands[1], false),
             K::Operation(BoundOperator::Greater, operands) => self.compare(&operands[1], &operands[0], true),
             K::Operation(BoundOperator::GreaterEqual, operands) => self.compare(&operands[1], &operands[0], false),
-            K::VariantTest(variant, value) => self.add(Node::Variant(*variant, value.as_ref().clone())),
+            K::VariantTest(variant, value) => self.add(Node::Variant(*variant, value.clone())),
             _ => {
                 self.add_calls(condition);
 

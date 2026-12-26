@@ -1,6 +1,5 @@
 use super::super::{ExecutionCondition, ExecutionConditionKind as K};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 use super::super::memo::{ConditionMemo, cached_condition};
 use super::scope::{RewriteMap, RewriteMemo};
@@ -66,7 +65,7 @@ impl ExecutionCondition {
                     None => condition,
                 };
 
-                Self::new(K::Entry { condition: Arc::new(condition), captured: true })
+                Self::new(K::Entry { condition, captured: true })
             }
             K::Operation(operator, operands) => Self::operation(
                 *operator,
