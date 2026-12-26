@@ -31,11 +31,11 @@ unsigned bray_native_threads_count(void)
     unsigned threads = 0;
 
 #if defined(__linux__)
-    DIR *directory = opendir("/proc/self/task");
+    DIR* directory = opendir("/proc/self/task");
 
     assert(directory != NULL);
 
-    for (struct dirent *entry = readdir(directory); entry != NULL; entry = readdir(directory))
+    for (struct dirent* entry = readdir(directory); entry != NULL; entry = readdir(directory))
     {
         threads += entry->d_name[0] != '.';
     }
