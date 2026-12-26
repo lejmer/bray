@@ -174,8 +174,7 @@ impl Compilation {
 
                 let name = contract
                     .symbol
-                    .identity()
-                    .name()
+                    .object_name()
                     .and_then(BinarySymbolName::try_new)
                     .unwrap_or_else(|| panic!("checked native InvalidSymbolName contract failed"));
 

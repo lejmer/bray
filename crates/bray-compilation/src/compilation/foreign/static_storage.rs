@@ -116,6 +116,13 @@ impl Compilation {
         };
 
         if let Some(symbol) = &symbol {
+            if direction == ForeignCallableDirection::Export && symbol.version().is_some() {
+                diagnostics.add(invalid_symbol_policy(
+                    symbol_directive.map_or(anchor, bray_symbols::DirectiveTemplate::syntax),
+                    "version",
+                ));
+            }
+
             match (direction, symbol.binding(), symbol.presence()) {
                 (
                     ForeignCallableDirection::Import,
@@ -273,6 +280,20 @@ mod tests {
             .unwrap_or_else(|error| panic!("foreign static contract must be available: {error:?}"))
             .diagnostics()
             .clone()
+    }
+
+    #[test]
+    fn exported_statics_reject_a_symbol_version() {
+        let diagnostics = foreign_static_diagnostics(
+            r#"module app;
+
+@symbol(name = "versioned", version = "V1")
+@abi(c)
+static VERSIONED: i32 = 1;
+"#,
+        );
+
+        assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::CheckingInvalidNativeSymbolDirective);
     }
 
     #[test]

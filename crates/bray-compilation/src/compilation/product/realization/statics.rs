@@ -401,8 +401,7 @@ impl Compilation {
         let symbol = match self.optional_native_static_contract(reference, cancellation)? {
             Some(native) if native.direction == bray_symbols::ForeignCallableDirection::Export => native
                 .symbol
-                .identity()
-                .name()
+                .object_name()
                 .and_then(BinarySymbolName::try_new)
                 .expect("checked exported static must have a valid named symbol"),
             _ => generated_symbol_name(target, CodegenLinkage::LinkOnce, "static", &key)?,

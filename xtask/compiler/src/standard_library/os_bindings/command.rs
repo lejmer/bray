@@ -5,15 +5,15 @@ use bray_diagnostics::DiagnosticLlvmToolRole;
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
 use super::files;
-use super::model::{LinkKind, TargetDescription};
-use super::sdk;
+use super::model::TargetDescription;
+use super::sdk::{self, SdkSelection};
 use xtask::command::require_success;
 
 pub(in crate::standard_library) fn run(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
     match arguments.next().as_deref() {
         Some("generate") => generate(arguments),
         Some("probe") => probe(arguments),
-        _ => Err("expected `os-bindings <generate [--check] | probe [--target <triple>] --sdk-root <path> [--compiler-root <path>]>`".to_owned()),
+        _ => Err("expected `os-bindings <generate [--check] | probe [--target <triple>] --sdk-root <path> [--compiler-root <path>] [--compile-only]>`".to_owned()),
     }
 }
 
@@ -37,6 +37,7 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
     let mut requested = None;
     let mut sdk_root = None;
     let mut compiler_root = None;
+    let mut compile_only = false;
 
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
@@ -55,6 +56,7 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
 
                 set_once(&mut compiler_root, PathBuf::from(value), "--compiler-root")?;
             }
+            "--compile-only" => compile_only = true,
             _ => return Err(format!("unexpected argument: {argument}")),
         }
     }
@@ -64,11 +66,18 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
     let host =
         NativeTarget::current().ok_or_else(|| "the current host has no supported native target profile".to_owned())?;
 
-    let requested = requested.as_deref().unwrap_or_else(|| host.as_str());
+    let requested = match requested {
+        Some(name) => NativeTarget::ALL
+            .into_iter()
+            .find(|target| target.as_str() == name)
+            .ok_or_else(|| format!("unsupported native target {name}"))?,
+        None => host,
+    };
 
-    if requested != host.as_str() {
+    if !compile_only && requested != host {
         return Err(format!(
-            "native OS binding probes run on their exact target host, requested {requested}, current host {}",
+            "native OS binding probes run on their exact target host, requested {}, current host {}",
+            requested.as_str(),
             host.as_str()
         ));
     }
@@ -78,8 +87,22 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
     let loaded = files::load()?;
 
     let probe = loaded
-        .probe(requested)
-        .ok_or_else(|| format!("no OS binding probe exists for {requested}"))?;
+        .probe(requested.as_str())
+        .ok_or_else(|| format!("no OS binding probe exists for {}", requested.as_str()))?;
+
+    let sdk = SdkSelection {
+        root: &sdk_root,
+        compiler_root: compiler_root.as_deref(),
+        compile_only,
+    };
+
+    let mut command = compiler_command(&probe.source, requested, probe.target, &sdk)?;
+
+    if compile_only {
+        command.args(["-fsyntax-only", "-DBRAY_PROBE_COMPILE_ONLY"]);
+
+        return require_success(command, "compiling the native OS binding probe").map(|_| ());
+    }
 
     let directory = xtask::workspace::scratch_directory("bray-os-binding-probe-")
         .map_err(|error| format!("could not create native probe directory: {error}"))?;
@@ -90,14 +113,13 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
 
     let executable = directory.path().join(executable_name);
 
-    compile(
-        &probe.source,
-        &executable,
-        host,
-        probe.target,
-        &sdk_root,
-        compiler_root.as_deref(),
-    )?;
+    command.arg("-o").arg(&executable);
+
+    for link in &probe.target.links {
+        command.arg(format!("-l{}", link.name));
+    }
+
+    require_success(command, "compiling the native OS binding probe")?;
 
     xtask::validation_process::success(subprocess::Exec::cmd(&executable), xtask::validation_process::TIMEOUT)
         .map(|_| ())
@@ -112,14 +134,12 @@ fn set_once<T>(slot: &mut Option<T>, value: T, option: &str) -> Result<(), Strin
     Ok(())
 }
 
-fn compile(
+fn compiler_command(
     source: &Path,
-    executable: &Path,
     target: NativeTarget,
     description: &TargetDescription,
-    sdk_root: &Path,
-    compiler_root: Option<&Path>,
-) -> Result<(), String> {
+    sdk: &SdkSelection<'_>,
+) -> Result<Command, String> {
     let compiler = bray_tooling::llvm_tool_path(DiagnosticLlvmToolRole::CompilerDriver)
         .map_err(|error| format!("the provisioned C compiler is unavailable: {error}"))?;
 
@@ -132,26 +152,11 @@ fn compile(
         .env_remove("LIB")
         .env_remove("SDKROOT");
 
-    sdk::configure(&mut command, &compiler, target, description, sdk_root, compiler_root)?;
+    sdk::configure(&mut command, &compiler, target, description, sdk)?;
 
-    command.arg(source).arg("-o").arg(executable);
+    command.arg(source);
 
-    add_link_arguments(&mut command, description);
-
-    require_success(command, "compiling the native OS binding probe").map(|_| ())
-}
-
-fn add_link_arguments(command: &mut Command, description: &TargetDescription) {
-    for link in &description.links {
-        match link.kind {
-            LinkKind::Framework => {
-                command.args(["-framework", &link.name]);
-            }
-            LinkKind::Dynamic | LinkKind::Static | LinkKind::System => {
-                command.arg(format!("-l{}", link.name));
-            }
-        }
-    }
+    Ok(command)
 }
 
 #[cfg(test)]

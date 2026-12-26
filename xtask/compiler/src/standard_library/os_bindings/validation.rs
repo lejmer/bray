@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use bray_target::NativeTarget;
 
 use super::model::{
-    Description, FORMAT, OverrideAuthority, ParameterDescription, SdkRevision, SymbolBinding, SymbolDescription,
-    SymbolPresence, TargetDescription, TypeDescription, is_primitive_abi_type, is_windows_handle,
+    Description, FORMAT, OverrideAuthority, ParameterDescription, SdkRevision, TargetDescription, TypeDescription,
+    is_primitive_abi_type, is_windows_handle,
 };
 
 pub(super) fn validate(description: &Description) -> Result<(), String> {
@@ -88,16 +88,10 @@ fn validate_target(target: &TargetDescription) -> Result<(), String> {
         target.statics.iter().map(|static_| static_.name.as_str()),
     )?;
 
-    validate_unique_names(
-        &target.target,
-        "dynamic symbol",
-        target.dynamic_symbols.iter().map(|symbol| symbol.name.as_str()),
-    )?;
-
     validate_links(target)?;
     validate_types(target)?;
     validate_abi_types(target)?;
-    validate_symbols(target, native_target)?;
+    validate_symbol_versions(target, native_target)?;
 
     Ok(())
 }
@@ -243,35 +237,6 @@ fn validate_types(target: &TargetDescription) -> Result<(), String> {
                 validate_layout(target, &opaque.name, opaque.size, opaque.align)?;
                 validate_override(&opaque.override_)?;
             }
-            TypeDescription::Flexible(flexible) => {
-                if flexible.align == 0 || flexible.tail.offset == 0 {
-                    return Err(format!(
-                        "{} flexible type {} has an invalid layout",
-                        target.target, flexible.name
-                    ));
-                }
-            }
-            TypeDescription::Bitfields(bitfields) => {
-                validate_layout(target, &bitfields.name, bitfields.size, bitfields.align)?;
-                validate_override(&bitfields.override_)?;
-
-                let bit_width = match bitfields.backing_type.as_str() {
-                    "u8" => 8,
-                    "u16" => 16,
-                    "u32" => 32,
-                    "u64" => 64,
-                    _ => 0,
-                };
-
-                for field in &bitfields.bitfields {
-                    if field.width == 0 || u16::from(field.shift) + u16::from(field.width) > bit_width {
-                        return Err(format!(
-                            "{} bitfield {}.{} exceeds its backing storage",
-                            target.target, bitfields.name, field.name
-                        ));
-                    }
-                }
-            }
             TypeDescription::Incomplete(_) => {}
         }
     }
@@ -297,30 +262,12 @@ fn validate_abi_types(target: &TargetDescription) -> Result<(), String> {
                     validate_abi_type(target, &field.ty)?;
                 }
             }
-            TypeDescription::Flexible(flexible) => {
-                for field in &flexible.fields {
-                    validate_abi_type(target, &field.ty)?;
-                }
-
-                validate_abi_type(target, &flexible.tail.ty)?;
-            }
-            TypeDescription::Bitfields(bitfields) => {
-                validate_abi_type(target, &bitfields.backing_type)?;
-
-                for field in &bitfields.fields {
-                    validate_abi_type(target, &field.ty)?;
-                }
-            }
             TypeDescription::Incomplete(_) | TypeDescription::Opaque(_) => {}
         }
     }
 
     for callback in &target.callbacks {
         validate_callable_types(target, &callback.parameters, &callback.result)?;
-
-        for condition in &callback.requires {
-            validate_text("callback precondition", condition)?;
-        }
     }
 
     for function in &target.functions {
@@ -343,10 +290,6 @@ fn validate_abi_types(target: &TargetDescription) -> Result<(), String> {
 
     for static_ in &target.statics {
         validate_abi_type(target, &static_.ty)?;
-    }
-
-    for symbol in &target.dynamic_symbols {
-        validate_abi_type(target, &symbol.ty)?;
     }
 
     Ok(())
@@ -424,72 +367,25 @@ fn validate_distinct_names<'a>(
     Ok(())
 }
 
-fn validate_symbols(target: &TargetDescription, native_target: NativeTarget) -> Result<(), String> {
-    for function in &target.functions {
-        if let Some(symbol) = &function.symbol {
-            validate_symbol(target, native_target, &function.name, symbol, false)?;
-        }
+fn validate_symbol_versions(target: &TargetDescription, native_target: NativeTarget) -> Result<(), String> {
+    if native_target.profile().properties().native_symbols().versions() {
+        return Ok(());
     }
 
-    for static_ in &target.statics {
-        validate_symbol(target, native_target, &static_.name, &static_.symbol, true)?;
+    let functions = target
+        .functions
+        .iter()
+        .filter_map(|function| Some((&function.name, function.symbol.as_ref()?)));
+
+    let statics = target.statics.iter().map(|static_| (&static_.name, &static_.symbol));
+
+    match functions.chain(statics).find(|(_, symbol)| symbol.version.is_some()) {
+        Some((name, _)) => Err(format!(
+            "{} declaration {name} uses an unsupported symbol version",
+            target.target
+        )),
+        None => Ok(()),
     }
-
-    Ok(())
-}
-
-fn validate_symbol(
-    target: &TargetDescription,
-    native_target: NativeTarget,
-    declaration: &str,
-    symbol: &SymbolDescription,
-    data: bool,
-) -> Result<(), String> {
-    if symbol.name.is_some() == symbol.ordinal.is_some() {
-        return Err(format!(
-            "{} declaration {} must select one symbol name or ordinal",
-            target.target, declaration
-        ));
-    }
-
-    if !data && matches!(symbol.presence, SymbolPresence::Optional) {
-        return Err(format!(
-            "{} callable {} cannot use optional static presence",
-            target.target, declaration
-        ));
-    }
-
-    let support = native_target.profile().properties().native_symbols();
-
-    if symbol.ordinal.is_some() && !support.ordinals() {
-        return Err(format!(
-            "{} declaration {} uses an unsupported symbol ordinal",
-            target.target, declaration
-        ));
-    }
-
-    if symbol.version.is_some() && !support.versions() {
-        return Err(format!(
-            "{} declaration {} uses an unsupported symbol version",
-            target.target, declaration
-        ));
-    }
-
-    if matches!(symbol.binding, SymbolBinding::Weak) && !support.weak_binding() {
-        return Err(format!(
-            "{} declaration {} uses unsupported weak binding",
-            target.target, declaration
-        ));
-    }
-
-    if matches!(symbol.presence, SymbolPresence::Optional) && !support.optional_data() {
-        return Err(format!(
-            "{} declaration {} uses unsupported optional data",
-            target.target, declaration
-        ));
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]

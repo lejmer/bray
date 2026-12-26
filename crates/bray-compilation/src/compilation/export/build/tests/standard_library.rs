@@ -1488,7 +1488,7 @@ using core.memory;
 @link(name = "c", kind = system)
 {}
 @link(name = "c", kind = system)
-{}
+{};
 }}
 trusted module std.os.unix {{
 using core.memory;
@@ -1496,7 +1496,7 @@ using std.os.linux;
 {}
 }}"#,
         section(sdk, "@symbol(name = \"strnlen\")", "// Error state: returns minus one"),
-        section(sdk, "@symbol(name = \"environ\")", "// Dynamic code symbol"),
+        section(sdk, "@symbol(name = \"environ\")", ";"),
         section(os, "trusted func narrow_string_length", "trusted func open_file"),
     );
 

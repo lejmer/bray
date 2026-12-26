@@ -608,6 +608,27 @@ BRAY_EXPORT int32_t bray_foreign_integer_value(BrayForeignValue value)
     return value.integer;
 }
 
+typedef struct BrayForeignBits
+{
+    uint32_t mode : 3;
+    uint32_t count : 12;
+    uint32_t ready : 1;
+    uint32_t tag : 16;
+} BrayForeignBits;
+
+BRAY_EXPORT void bray_foreign_set_bits(BrayForeignBits* bits)
+{
+    bits->mode = 5;
+    bits->count = 2748;
+    bits->ready = 1;
+    bits->tag = 51966;
+}
+
+BRAY_EXPORT int32_t bray_foreign_check_bits(const BrayForeignBits* bits)
+{
+    return bits->mode == 5 && bits->count == 291 && bits->ready == 1 && bits->tag == 51966;
+}
+
 _Thread_local int32_t bray_foreign_thread_value = 3;
 
 BRAY_EXPORT int32_t bray_foreign_read_thread_value(void)

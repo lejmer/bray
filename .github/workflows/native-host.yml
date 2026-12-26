@@ -201,6 +201,21 @@ jobs:
       - name: Verify every target's source and the reproducibility of the bundle
         if: ${{ !cancelled() }}
         run: ./target/ci/xtask-compiler standard-library verify
+      # Compares the operating-system declarations with the headers of the runner. The headers have other
+      # revisions than the pinned ones, so the probes are only compiled.
+      - name: Compile the operating-system binding probes
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          probe() { ./target/ci/xtask-compiler standard-library os-bindings probe --compile-only "$@"; }
+
+          if [ "$RUNNER_OS" = Windows ]; then
+            for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
+              probe --target "$target" --sdk-root "$WindowsSdkDir" --compiler-root "$VCToolsInstallDir"
+            done
+          else
+            probe --sdk-root /
+          fi
       - name: Run the native execution readiness checks
         if: ${{ !cancelled() }}
         run: ./target/ci/xtask-compiler readiness native-execution

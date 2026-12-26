@@ -19,7 +19,7 @@ trusted internal func prepare_joined_path(pos path: PlatformPath) -> Result<Prep
 {
     match consume try trusted joined_start_path(path)
     {
-        case ?joined { return Ok(copied_path(trusted internal copy_native_path(platform_path(&joined), 2))); }
+        case ?joined { return Ok(copied_path(internal std.path.path_storage(joined))); }
         case none { return trusted internal prepare_native_path(path); }
     }
 }

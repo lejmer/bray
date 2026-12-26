@@ -626,14 +626,6 @@ fn native_atomic_word_production_source_bindings_export() {
         include_str!("../../../../../../../../standard-library/std/src/os/generated/aarch64_apple_darwin.bray"),
     ];
 
-    // Retain real SDK declarations. Loader convenience bodies need a different library closure.
-    let native_apis = native_apis.map(|source| {
-        source
-            .split_once("// Dynamic code symbol")
-            .expect("generated SDK separates its loader helpers")
-            .0
-    });
-
     let sources = [
         include_str!("../../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../../standard-library/std/src/numeric/policy.bray"),
@@ -644,9 +636,6 @@ fn native_atomic_word_production_source_bindings_export() {
         include_str!("../../../../../../../../runtime/bootstrap/src/atomic/linux.bray"),
         include_str!("../../../../../../../../runtime/bootstrap/src/atomic/darwin.bray"),
         include_str!("../../../../../../../../runtime/bootstrap/src/atomic/windows.bray"),
-        // The removed loader helpers are all that needs these modules, but the imports stay.
-        "module std.dynamic;",
-        "module std.ffi;",
     ];
 
     let roles = [
