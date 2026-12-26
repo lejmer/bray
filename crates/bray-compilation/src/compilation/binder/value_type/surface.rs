@@ -347,14 +347,14 @@ impl DeclaredValueTypeBinding<'_> {
             ));
         };
 
-        let value = surface_value(self.owner);
-
-        self.add_evidence(value, template);
+        // A reference to an externally mutable static inside its own initializer has the type of a pointer, so the
+        // initializer can't share the term of such references.
+        self.add_evidence(DeclaredValueTypeTerm::ConstantResult, template);
 
         self.add_constraint(
             DeclaredValueTypeConstraintKind::Initializer,
             DeclaredValueTypeTerm::Expression(initializer),
-            value,
+            DeclaredValueTypeTerm::ConstantResult,
         );
 
         Ok(())
@@ -529,13 +529,10 @@ impl DeclaredValueTypeBinding<'_> {
     fn constant_declared_type(&self, owner: AnySymbolId) -> BindingQueryResult<TypeExpressionTemplate> {
         match owner {
             AnySymbolId::Constant(constant) => self.constant_type(constant),
-            AnySymbolId::Static(static_symbol) => {
-                let declared = self
-                    .context
-                    .resolve_symbol_query(SymbolQueryRequest::<StaticDeclaredTypeQuery>::new(static_symbol))?;
-
-                static_reference_type(self.context, static_symbol, owned_template(declared.value()))
-            }
+            AnySymbolId::Static(static_symbol) => self
+                .context
+                .resolve_symbol_query(SymbolQueryRequest::<StaticDeclaredTypeQuery>::new(static_symbol))
+                .map(|result| owned_template(result.value())),
             AnySymbolId::TraitConstantMember(member) => self
                 .context
                 .resolve_symbol_query(SymbolQueryRequest::<TraitConstantMemberDeclaredTypeQuery>::new(member))
@@ -566,9 +563,13 @@ impl DeclaredValueTypeBinding<'_> {
         let template = match symbol {
             AnySymbolId::CallableParameter(_) => Some(self.declared_surface_value_type(symbol)?),
             AnySymbolId::Constant(_)
-            | AnySymbolId::Static(_)
             | AnySymbolId::TraitConstantMember(_)
             | AnySymbolId::TraitConstantFulfillment(_) => Some(self.constant_declared_type(symbol)?),
+            AnySymbolId::Static(static_symbol) => {
+                let declared = self.constant_declared_type(symbol)?;
+
+                Some(static_reference_type(self.context, static_symbol, declared)?)
+            }
             // A parameter of the trait that the refinement around this unit refines.
             AnySymbolId::GenericConstParameter(parameter)
                 if !visible_generic_const_parameters(self.context.symbols(), self.owner).contains(&parameter) =>

@@ -46,6 +46,15 @@ BRAY_EXPORT int32_t bray_foreign_read_exported_value(void)
 {
     return bray_exported_value;
 }
+
+extern int32_t bray_exported_flags;
+
+BRAY_EXPORT int32_t bray_foreign_add_exported_flags(int32_t flags)
+{
+    bray_exported_flags |= flags;
+
+    return bray_exported_flags;
+}
 #endif
 
 BRAY_EXPORT int32_t bray_foreign_read_counter(const int32_t* value)
@@ -534,4 +543,81 @@ BRAY_EXPORT uint64_t bray_foreign_requirement_entries(void)
 BRAY_EXPORT uint64_t bray_foreign_resource_release_calls(void)
 {
     return atomic_load_explicit(&resource_release_calls, memory_order_relaxed);
+}
+
+struct BrayForeignOwner
+{
+    int32_t value;
+};
+
+BRAY_EXPORT struct BrayForeignOwner* bray_foreign_owner(void)
+{
+    static struct BrayForeignOwner owner = {7};
+
+    return &owner;
+}
+
+BRAY_EXPORT int32_t bray_foreign_owner_value(const struct BrayForeignOwner* owner)
+{
+    return owner->value;
+}
+
+typedef struct BrayForeignPacket
+{
+    size_t length;
+    uint32_t payload[];
+} BrayForeignPacket;
+
+BRAY_EXPORT BrayForeignPacket* bray_foreign_packet(void)
+{
+    static _Alignas(BrayForeignPacket) unsigned char storage[sizeof(BrayForeignPacket) + 3 * sizeof(uint32_t)];
+    BrayForeignPacket* packet = (BrayForeignPacket*)storage;
+
+    packet->length = 3;
+    packet->payload[0] = 10;
+    packet->payload[1] = 20;
+    packet->payload[2] = 30;
+
+    return packet;
+}
+
+BRAY_EXPORT uint32_t bray_foreign_packet_sum(const BrayForeignPacket* packet)
+{
+    uint32_t sum = 0;
+
+    for (size_t index = 0; index < packet->length; ++index)
+        sum += packet->payload[index];
+
+    return sum;
+}
+
+typedef union BrayForeignValue
+{
+    int32_t integer;
+    float floating;
+    void* pointer;
+} BrayForeignValue;
+
+BRAY_EXPORT int32_t bray_foreign_next_value(const BrayForeignValue* value)
+{
+    return value->integer + 1;
+}
+
+BRAY_EXPORT int32_t bray_foreign_integer_value(BrayForeignValue value)
+{
+    return value.integer;
+}
+
+_Thread_local int32_t bray_foreign_thread_value = 3;
+
+BRAY_EXPORT int32_t bray_foreign_read_thread_value(void)
+{
+    return bray_foreign_thread_value;
+}
+
+BRAY_EXPORT int32_t bray_foreign_mutable_value = 5;
+
+BRAY_EXPORT int32_t bray_foreign_read_mutable_value(void)
+{
+    return bray_foreign_mutable_value;
 }
