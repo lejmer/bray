@@ -94,24 +94,10 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
         },
     };
 
-    let description: bray.runtime.bootstrap.activation.Descriptor? = none;
-    let mut progress = bray.runtime.bootstrap.activation.empty_progress();
-    let mut records = bray.runtime.bootstrap.empty_records();
+    // The parent has to be able to continue somewhere in its own execution.
+    let admission = trusted admit_child(&owner.parent, &requested);
 
-    let mut invocation = trusted bray.runtime.bootstrap.activation.callback.prepare_invocation(
-        &mut owner.parent,
-        &requested,
-        &description,
-        operation,
-        argument,
-        &mut progress,
-        &mut records,
-        0
-    );
-
-    trusted bray.runtime.bootstrap.activation.callback.admit(&owner.parent, owner.request.ready, &mut invocation);
-
-    if invocation.admission != 0
+    if admission != 0
     {
         return 0;
     }
@@ -164,7 +150,7 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
         return (owner, address);
     };
 
-    let (mut admitted, address) = trusted begin_child(owner, invocation.admission);
+    let (mut admitted, address) = trusted begin_child(owner, admission);
 
     if address == 0
     {
@@ -252,4 +238,15 @@ trusted internal func inspect_child(
     )
 {
     return trusted bray.runtime.bootstrap.activation.requirements.read(value, 0, operation, argument, origin);
+}
+
+// Admission reads the execution of this thread and leaves the held parent alone.
+trusted internal func admit_child(
+    pos parent: &bray.runtime.bootstrap.activation.run.Cursor,
+    pos execution: &bray.runtime.bootstrap.activation.requirements.Execution
+) -> u32
+    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = parent))
+    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = parent))
+{
+    return bray.runtime.bootstrap.execution.composition_status(execution);
 }

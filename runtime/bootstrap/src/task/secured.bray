@@ -10,15 +10,12 @@ trusted internal func secure_cells(pos directory: &ArenaReference, pos count: us
     requires(
         count != 0,
         trusted arena_retained(owner = directory),
-        trusted bray.runtime.bootstrap.host.product.native_host()
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted arena_retained(owner = directory))
 {
-    let mut prepared: Prepared =
-    {
-        slabs = none,
-        slots = none
-    };
+    let mut prepared = nothing_prepared();
 
     while true
     {
@@ -54,7 +51,7 @@ trusted internal func secure_cells(pos directory: &ArenaReference, pos count: us
             };
         };
 
-        if !prepare_growth(&mut prepared, request)
+        if !trusted prepare_growth(&mut prepared, request)
         {
             return false;
         }
@@ -76,9 +73,9 @@ trusted internal func admit_secured(pos directory: &ArenaReference) -> Reference
     )
     uses(intrinsic)
 {
-    let failure_records = trusted bray.runtime.bootstrap.activate_secured_record();
+    let mut record = trusted bray.runtime.bootstrap.activate_secured_record();
 
-    while true
+    let reference = loop
     {
         {
             let lease = bray.runtime.bootstrap.host.host_access();
@@ -93,15 +90,22 @@ trusted internal func admit_secured(pos directory: &ArenaReference) -> Reference
 
             if entries.available != 0
             {
-                let reference = trusted take_cell(entries, failure_records, directory);
+                let reference = trusted take_cell(entries, &mut record, directory);
 
                 if reference matches ?_
                 {
-                    return reference;
+                    break reference;
                 }
             }
         }
 
         trusted core.target.spin_loop_hint();
+    };
+
+    if record.count != 0
+    {
+        _ = trusted bray.runtime.bootstrap.consume_record_values(record, 0);
     }
+
+    return reference;
 }

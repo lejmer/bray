@@ -196,20 +196,6 @@ fn operation_runtime_references(
         | MirOperationKind::DischargeOutgoing { runtime, .. }
         | MirOperationKind::SuppressReport { runtime, .. }
         | MirOperationKind::ReportPanic { runtime, .. } => [Some(*runtime), None, None],
-        MirOperationKind::Async(
-            MirAsyncOperation::BroadcastInactiveFrame { runtime, .. }
-            | MirAsyncOperation::ResolveInactiveFrame { runtime, .. },
-        ) => [
-            Some(*runtime),
-            Some(MirRuntimeReference::new(
-                bray_runtime_interface::RuntimeAbiRole::ActivationCallback,
-                abi,
-            )),
-            Some(MirRuntimeReference::new(
-                bray_runtime_interface::RuntimeAbiRole::ActivationActionReadiness,
-                abi,
-            )),
-        ],
         MirOperationKind::Memory(operation) => {
             let mut roles = operation.runtime_roles();
 
@@ -255,7 +241,9 @@ fn operation_runtime_references(
             | MirAsyncOperation::RequestTaskCancellation { runtime, .. }
             | MirAsyncOperation::ObserveCurrentRunCancellation { runtime }
             | MirAsyncOperation::ResolveTask { runtime, .. }
-            | MirAsyncOperation::RunInactiveFrame { runtime, .. },
+            | MirAsyncOperation::RunInactiveFrame { runtime, .. }
+            | MirAsyncOperation::BroadcastInactiveFrame { runtime, .. }
+            | MirAsyncOperation::ResolveInactiveFrame { runtime, .. },
         )
         | MirOperationKind::Host(
             MirHostOperation::InitializeRuntime { runtime }
@@ -307,8 +295,6 @@ fn operation_runtime_references(
         MirOperationKind::Async(MirAsyncOperation::RunInactiveFrame { .. }) => &[
             RuntimeAbiRole::InactiveFrameBroadcast,
             RuntimeAbiRole::InactiveFrameResolution,
-            RuntimeAbiRole::ActivationCallback,
-            RuntimeAbiRole::ActivationActionReadiness,
             RuntimeAbiRole::PanicReportSuppression,
         ],
         _ => &[],

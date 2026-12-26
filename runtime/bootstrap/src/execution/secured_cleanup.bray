@@ -272,7 +272,12 @@ trusted internal func open_reference(pos address: usize) -> Reference
 }
 
 trusted internal func secure_execution(pos owner: &Reference, pos count: usize) -> bool
-    requires(count != 0, trusted retained(owner = owner), trusted bray.runtime.bootstrap.host.product.native_host())
+    requires(
+        count != 0,
+        trusted retained(owner = owner),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
     ensures(trusted retained(owner = owner))
 {
     let value = trusted domain(owner);
@@ -311,7 +316,11 @@ trusted internal func secure_execution(pos owner: &Reference, pos count: usize) 
 // Other modules reach the storage for waits only through this published entry.
 @abi(c)
 trusted internal func secure_open(pos execution: usize, pos count: usize) -> bool
-    requires(count != 0, trusted bray.runtime.bootstrap.host.product.native_host())
+    requires(
+        count != 0,
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
 {
     if execution == 0
     {
@@ -325,7 +334,11 @@ trusted internal func secure_open(pos execution: usize, pos count: usize) -> boo
 
 // Every secured wait can run in the execution once it is open.
 trusted internal func open_execution(pos owner: &Owner) -> bool
-    requires(trusted open_owner(owner = owner), trusted bray.runtime.bootstrap.host.product.native_host())
+    requires(
+        trusted open_owner(owner = owner),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
     ensures(trusted open_owner(owner = owner))
     uses(foreign_call, intrinsic)
 {

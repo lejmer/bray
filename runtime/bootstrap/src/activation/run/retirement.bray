@@ -5,10 +5,7 @@ using core.target;
 using internal bray.runtime.bootstrap;
 using std.memory;
 
-trusted internal func retire(
-    pos mut cursor: Cursor,
-    pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
-) -> (bray.runtime.bootstrap.ReportRecords, u32)
+trusted internal func retire(pos mut cursor: Cursor, pos driver: usize) -> (bray.runtime.bootstrap.ReportRecords, u32)
     requires(
         trusted selected(cursor = &cursor),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -19,7 +16,7 @@ trusted internal func retire(
 
     let consuming = trusted lambda(
         pos mut cursor: Cursor,
-        pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
+        pos driver: usize,
     ) -> (
             Cursor,
             bray.runtime.bootstrap.activation.Progress,
@@ -60,7 +57,7 @@ trusted internal func retire(
         // Admission precedes all mutation. On deferral, both headers and their links
         // remain intact. On success, only the retained parent may be accessed again.
         let (progress, mut remaining, status, mut outcome) =
-            trusted bray.runtime.bootstrap.activation.execution.destroy(&mut cursor, callbacks);
+            trusted bray.runtime.bootstrap.activation.execution.destroy(&mut cursor, driver);
 
         if status == bray.runtime.bootstrap.STATUS_SUCCESS
         {
@@ -82,7 +79,7 @@ trusted internal func retire(
         return (cursor, progress, remaining, status, outcome);
     };
 
-    let (ancestor, progress, remaining, status, outcome) = trusted consuming(cursor, callbacks);
+    let (ancestor, progress, remaining, status, outcome) = trusted consuming(cursor, driver);
 
     if status != bray.runtime.bootstrap.STATUS_SUCCESS
     {

@@ -22,7 +22,7 @@ trusted internal func read(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
     ensures(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
-    uses(intrinsic, raw_memory, unchecked_alias, layout_reinterpret)
+    uses(intrinsic, raw_memory, unchecked_alias)
 {
     let descriptor = trusted bray.runtime.bootstrap.activation.producer_description(token);
 
@@ -79,42 +79,8 @@ trusted internal func read(
         yield header.context;
     };
 
-    let callback = trusted std.memory.function.from_data<Query>(descriptor.state.address);
-
-    let invoke = trusted lambda(
-        pos token: &bray.runtime.bootstrap.activation.Producer,
-        pos callback: FunctionPointer<Query>,
-        pos context: usize,
-        pos state: u32,
-        pos operation: u32,
-        pos argument: usize,
-    ) -> State
-        requires(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
-        ensures(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
-        uses(foreign_call, layout_reinterpret)
-    {
-        let authorize = trusted lambda(
-            pos callback: FunctionPointer<Query>,
-            pos context: usize,
-            pos state: u32,
-            pos operation: u32,
-            pos argument: usize
-        )
-            ensures(
-                trusted core.memory.callable_address_valid<Query>(pointer = callback),
-                trusted query_context(context = context, state = state, operation = operation, argument = argument),
-            )
-            executes(pure, total) {};
-
-        authorize(callback, context, state, operation, argument);
-
-        let selected = trusted std.memory.callable_from_pointer<Query>(callback);
-
-        return trusted selected(context, state, operation, argument);
-    };
-
     // No pool lock or header borrow crosses the provider callback.
-    let requirements = trusted invoke(token, callback, context, state, operation, argument);
+    let requirements = query(descriptor.state.address, context, state, operation, argument);
 
     if !valid(requirements)
     {

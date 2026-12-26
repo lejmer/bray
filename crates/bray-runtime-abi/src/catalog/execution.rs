@@ -464,14 +464,6 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: []
             }
-            ExecutionTaskWake {
-                "Wake a task through its retained Source execution owner.", "execution_task_wake",
-                native: (EXECUTION_TASK_WAKE_SYMBOL = "bray_runtime_execution_task_wake", [Pointer, U32] -> U32),
-                service: Execution,
-                call_hook: (), compiler: C [Pointer, U32] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.wake_task"), host_control: false,
-                capabilities: [CooperativeExecution], effects: []
-            }
             TaskAllocation {
                 "Allocate stable task-owned storage.", "task_allocation",
                 native: (TASK_ALLOCATION_SYMBOL = "bray_runtime_task_allocation", [] -> TaskAllocation),
@@ -832,33 +824,17 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [PropagatePanic]
             }
-            ActivationCallback {
-                "Invoke one producer through its complete Bray activation context.", "activation_callback",
-                native: (ACTIVATION_CALLBACK_SYMBOL = "bray_runtime_activation_callback", [Pointer] -> Void),
-                call_hook: (),
-                compiler: Bray [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.invoke_task"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            ActivationActionReadiness {
-                "Check a synchronous described action against its retained caller execution context.", "activation_action_readiness",
-                native: (ACTIVATION_ACTION_READINESS_SYMBOL = "bray_runtime_activation_action_readiness", [Pointer] -> Void),
-                call_hook: (), compiler: Bray [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.action_readiness"), host_control: false,
-                capabilities: [CooperativeExecution], effects: []
-            }
             InactiveFrameBroadcast {
                 "Broadcast cancellation to an inactive computation's captured owners.", "inactive_frame_broadcast",
-                native: (INACTIVE_FRAME_BROADCAST_SYMBOL = "bray_runtime_inactive_frame_broadcast", [Pointer, Pointer, Pointer, Pointer] -> Void),
-                call_hook: (), compiler: C [Pointer, Pointer, Pointer, Pointer] -> Void,
+                native: (INACTIVE_FRAME_BROADCAST_SYMBOL = "bray_runtime_inactive_frame_broadcast", [Pointer, Pointer] -> Void),
+                call_hook: (), compiler: C [Pointer, Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("activation.inactive.broadcast"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
             InactiveFrameResolution {
                 "Resolve synchronously admitted inactive captures and consume their computation's backing.", "inactive_frame_resolution",
-                native: (INACTIVE_FRAME_RESOLUTION_SYMBOL = "bray_runtime_inactive_frame_resolution", [Pointer, Pointer, Pointer, Pointer] -> Void),
-                call_hook: (), compiler: C [Pointer, Pointer, Pointer, Pointer] -> Void,
+                native: (INACTIVE_FRAME_RESOLUTION_SYMBOL = "bray_runtime_inactive_frame_resolution", [Pointer, Pointer] -> Void),
+                call_hook: (), compiler: C [Pointer, Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("activation.inactive.dispose"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }

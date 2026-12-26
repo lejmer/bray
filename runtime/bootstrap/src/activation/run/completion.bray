@@ -4,10 +4,7 @@ trusted internal module bray.runtime.bootstrap.activation.run;
 using internal bray.runtime.bootstrap;
 using std.memory;
 
-trusted internal func transfer(
-    pos cursor: &mut Cursor,
-    pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
-) -> u32
+trusted internal func transfer(pos cursor: &mut Cursor, pos driver: usize) -> u32
     requires(
         trusted selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -58,7 +55,7 @@ trusted internal func transfer(
 
     let status = trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
         cursor,
-        callbacks,
+        driver,
         4,
         destination,
         &mut progress

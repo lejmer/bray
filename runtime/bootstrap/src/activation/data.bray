@@ -17,6 +17,7 @@ internal struct Descriptor
     completion_bytes: usize;
     completion_align: usize;
     states: u32;
+    // Null when no state of the frame needs a certain thread.
     state: core.memory.SharedPointer<u8>;
     resume: core.memory.SharedPointer<u8>;
     cancel: core.memory.SharedPointer<u8>;

@@ -592,7 +592,7 @@ mod tests {
     }
 
     #[test]
-    fn record_roles_accept_typed_raw_pointers_and_require_void_results() {
+    fn completion_moves_accept_typed_raw_pointers_and_require_void_results() {
         let compilation = compilation("module app;\n");
 
         let usize = compilation
@@ -611,44 +611,31 @@ mod tests {
             .expect("fixture unary representation must resolve")
             .expect("successful fixture query must contain its expected result");
 
-        for role in [
-            RuntimeAbiRole::FrameCompletionMove,
-            RuntimeAbiRole::ActivationCallback,
-            RuntimeAbiRole::ActivationActionReadiness,
+        let role = RuntimeAbiRole::FrameCompletionMove;
+
+        for (parameter, result, expected) in [
+            (pointer, CodegenResultMapping::Void, true),
+            (usize, CodegenResultMapping::Void, false),
+            (pointer, CodegenResultMapping::direct(usize, None, []), false),
         ] {
-            for (parameter, result, expected) in [
-                (pointer, CodegenResultMapping::Void, true),
-                (usize, CodegenResultMapping::Void, false),
-                (pointer, CodegenResultMapping::direct(usize, None, []), false),
-            ] {
-                let signature = CodegenCallableSignature::new(
-                    std::iter::once(CodegenParameterMapping::direct(parameter, None, [])).chain(
-                        (role == RuntimeAbiRole::FrameCompletionMove)
-                            .then(|| CodegenParameterMapping::direct(pointer, None, [])),
-                    ),
-                    result,
-                    CallableAbi::C,
-                    false,
-                );
+            let signature = CodegenCallableSignature::new(
+                [parameter, pointer].map(|parameter| CodegenParameterMapping::direct(parameter, None, [])),
+                result,
+                CallableAbi::C,
+                false,
+            );
 
-                let signature = if bray_runtime_interface::NativeEntryKind::for_runtime_role(role).is_some() {
-                    signature.with_panic_report_context()
-                } else {
-                    signature
-                };
-
-                assert_eq!(
-                    runtime_source_signature_matches(
-                        &compilation,
-                        role,
-                        &signature,
-                        &CancellationToken::new(),
-                        &mut bray_diagnostics::DiagnosticBag::new(),
-                    )
-                    .expect("fixture runtime signature must be checked"),
-                    Some(expected)
-                );
-            }
+            assert_eq!(
+                runtime_source_signature_matches(
+                    &compilation,
+                    role,
+                    &signature,
+                    &CancellationToken::new(),
+                    &mut bray_diagnostics::DiagnosticBag::new(),
+                )
+                .expect("fixture runtime signature must be checked"),
+                Some(expected)
+            );
         }
     }
 

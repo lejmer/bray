@@ -12,34 +12,15 @@ using internal bray.runtime.bootstrap.task;
 using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.host;
 
-trusted internal func task_services() -> bray.runtime.bootstrap.task.Services
-    ensures(trusted bray.runtime.bootstrap.task.native_services(owner = &result))
-    writes()
-{
-    let invoke: bray.runtime.bootstrap.activation.callback.Invoke = invoke_task;
-    let ready: bray.runtime.bootstrap.activation.callback.Ready = action_readiness;
-    let wake: bray.runtime.bootstrap.task.WakeService = wake_task;
-    let cancel_wait: bray.runtime.bootstrap.task.CancelWaitService = cancel_task_wait;
-
-    return
-    {
-        invoke = invoke,
-        ready = ready,
-        wake = wake,
-        cancel_wait = cancel_wait
-    };
-}
-
-@abi(c)
-trusted internal func invoke_task(pos pointer: DataPointer<bray.runtime.bootstrap.activation.callback.Invocation>)
+// Runs the producer that the invocation names, as the current one of its context.
+trusted internal func run_producer(pos owner: &mut bray.runtime.bootstrap.activation.callback.Invocation)
     requires(
         trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.activation.callback.native_invocation(pointer = pointer)
+        trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition),
+        trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &owner.acquisition)
     )
-    ensures(trusted bray.runtime.bootstrap.activation.callback.native_invocation_returned(pointer = pointer))
+    ensures(trusted bray.runtime.bootstrap.activation.callback.returned(owner = &owner.acquisition))
 {
-    let mut address = pointer;
-    let owner = trusted bray.runtime.bootstrap.activation.callback.borrow_invocation(&mut address, pointer);
     let (selected, previous, callback) = trusted enter_producer(&owner.*);
 
     if selected.status != 0
@@ -117,23 +98,6 @@ trusted internal func leave_producer(pos selected: &Current, pos previous: usize
     core.atomic.store<usize, 0>(&(trusted context(selected)).invocation, previous);
 }
 
-@abi(c)
-trusted internal func action_readiness(pos pointer: DataPointer<bray.runtime.bootstrap.activation.callback.Invocation>)
-    requires(
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.activation.callback.native_invocation(pointer = pointer)
-    )
-    ensures(trusted bray.runtime.bootstrap.activation.callback.native_invocation(pointer = pointer))
-{
-    let mut address = pointer;
-    let owner = trusted bray.runtime.bootstrap.activation.callback.borrow_invocation(&mut address, pointer);
-
-    let (status, thread) = trusted readiness_status(&owner.*);
-
-    owner.admission = status;
-    owner.thread = thread;
-}
-
 // Returns the admission status and the thread that it was decided for.
 trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activation.callback.Invocation) -> (u32, u64)
     requires(
@@ -188,42 +152,4 @@ trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activa
     };
 
     return (status, thread);
-}
-
-@abi(c)
-trusted internal func wake_task(
-    pos reference: DataPointer<bray.runtime.bootstrap.task.Reference>,
-    pos cause: u32
-) -> u32
-    requires(trusted bray.runtime.bootstrap.task.reference_slot(owner = &reference))
-{
-    return trusted wake_reference(trusted bray.runtime.bootstrap.task.borrow_reference(&reference), cause);
-}
-
-@abi(c)
-trusted internal func cancel_task_wait()
-    requires(trusted bray.runtime.bootstrap.entry.native_entry(), trusted bray.runtime.bootstrap.pool.protocol_access())
-    ensures(trusted bray.runtime.bootstrap.entry.native_entry(), trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(intrinsic)
-{
-    let selected = current();
-
-    if selected.status != 0
-    {
-        trusted core.target.abort();
-    }
-
-    let permitted = trusted lambda(pos selected: &Current)
-        requires(trusted view_owned(owner = &selected.acquisition), selected.status == 0)
-        ensures(trusted bray.runtime.bootstrap.host.product.native_host())
-        executes(pure, total) {};
-
-    trusted permitted(&selected);
-
-    let task = trusted current_task(&selected);
-
-    if task matches ?_
-    {
-        _ = trusted bray.runtime.bootstrap.task.withdraw_wait(trusted take_task_view(&task), false);
-    }
 }
