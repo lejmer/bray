@@ -26,7 +26,9 @@ trusted internal func attach_worker(pos scope: &bray.runtime.bootstrap.worker.Sc
 }
 
 // Expired deadlines can make a task ready, so they come first.
-trusted internal func take_worker_task(pos scope: &bray.runtime.bootstrap.worker.Scope) -> bool
+trusted internal func take_worker_task(
+    pos scope: &bray.runtime.bootstrap.worker.Scope
+) -> bray.runtime.bootstrap.scheduler.Observation?
     requires(
         trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -38,10 +40,13 @@ trusted internal func take_worker_task(pos scope: &bray.runtime.bootstrap.worker
 
     trusted poll_deadlines(trusted worker_execution(scope));
 
-    return trusted acquire_worker_ready(scope, &selected);
+    return trusted bray.runtime.bootstrap.worker.acquire_ready(scope, (trusted context(&selected)).lanes);
 }
 
-trusted internal func run_worker_task(pos scope: &bray.runtime.bootstrap.worker.Scope)
+trusted internal func run_worker_task(
+    pos scope: &bray.runtime.bootstrap.worker.Scope,
+    pos ready: bray.runtime.bootstrap.scheduler.Observation
+)
     requires(
         trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -52,10 +57,19 @@ trusted internal func run_worker_task(pos scope: &bray.runtime.bootstrap.worker.
 {
     let selected = trusted worker_current(scope);
 
-    trusted dispatch_ready(&selected, trusted worker_execution(scope));
+    trusted dispatch_ready(&selected, trusted worker_execution(scope), ready);
 }
 
 // Returns how many milliseconds a worker without work may sleep.
+trusted internal func worker_lanes(pos scope: &bray.runtime.bootstrap.worker.Scope) -> u32
+    requires(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker))
+    ensures(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker))
+{
+    let selected = trusted worker_current(scope);
+
+    return (trusted context(&selected)).lanes;
+}
+
 trusted internal func worker_wait(pos scope: &bray.runtime.bootstrap.worker.Scope) -> u32
     requires(
         trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker),
@@ -86,38 +100,4 @@ trusted internal func worker_execution(pos scope: &bray.runtime.bootstrap.worker
     return trusted bray.runtime.bootstrap.worker.execution_reference(
         &(trusted bray.runtime.bootstrap.worker.worker(scope)).pool
     );
-}
-
-trusted internal func acquire_worker_ready(
-    pos scope: &bray.runtime.bootstrap.worker.Scope,
-    pos selected: &Current
-) -> bool
-    requires(
-        trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker),
-        trusted view_owned(owner = &selected.acquisition),
-        selected.status == 0,
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker),
-        trusted view_owned(owner = &selected.acquisition)
-    )
-{
-    let ready = match consume trusted bray.runtime.bootstrap.worker.acquire_ready(
-        scope,
-        (trusted context(selected)).lanes
-    )
-    {
-        case ?value { yield value; }
-        case none { return false; }
-    };
-
-    {
-        let mut guard = trusted (trusted context(selected)).pending.lock();
-        let pending = guard.get();
-
-        pending.* = ready;
-    }
-
-    return true;
 }

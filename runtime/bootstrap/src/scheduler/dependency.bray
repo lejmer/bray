@@ -151,7 +151,7 @@ trusted internal func link_registration(pos owner: &Reference, pos registration:
 {
     let value = trusted domain(owner);
 
-    let notifications: u32 =
+    let audience: Audience =
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
@@ -171,13 +171,8 @@ trusted internal func link_registration(pos owner: &Reference, pos registration:
             entry(state, waited).waiter = waiter;
         }
 
-        if !state.selective
-        {
-            return;
-        }
-
-        yield prepare_signal(value, &state.*);
+        yield everyone_if(state.selective);
     };
 
-    notify(value, notifications);
+    announce(value, audience);
 }

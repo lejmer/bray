@@ -5,8 +5,6 @@ using core.memory;
 using core.atomic;
 using core.target;
 using std.memory;
-using std.sync;
-using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.host.product;
@@ -115,7 +113,6 @@ internal struct Context
     registration: core.atomic.Atomic<u64>;
     lane: core.atomic.Atomic<u32>;
     invocation: core.atomic.Atomic<usize>;
-    pending: std.sync.SpinLock<(bray.runtime.bootstrap.scheduler.Observation?)>;
 }
 
 // One acquisition belongs to the complete Current carrier. It is never lent
@@ -242,7 +239,7 @@ trusted internal func current() -> Current
 
 trusted internal func context(pos owner: &Current) -> &Context
     requires(trusted view_owned(owner = &owner.acquisition), owner.status == 0)
-    ensures(trusted view_owned(owner = &owner.acquisition), trusted std.sync.spin_lock.valid(&result.pending.instance))
+    ensures(trusted view_owned(owner = &owner.acquisition))
     executes(pure, total)
 {
     return trusted view_context(owner);

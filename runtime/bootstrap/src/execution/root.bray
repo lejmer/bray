@@ -163,34 +163,29 @@ trusted internal func observe_reference(
         ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
     }
 {
-    trusted link_nested_wait(selected, reference);
+    trusted begin_wait(selected, reference);
+
+    let owner = trusted bray.runtime.bootstrap.task.execution_reference(reference);
 
     loop
     {
-        let group = trusted register_waiter(reference);
+        let seen = trusted waiter_changes(selected, owner);
 
         trusted fail_observed_task(reference);
 
         match consume trusted bray.runtime.bootstrap.task.observe_reference(reference)
         {
-            case Ok(outcome)
-            {
-                trusted withdraw_waiter(reference, group);
-
-                return outcome;
-            }
+            case Ok(outcome) { return outcome; }
             case Error(status)
             {
                 if status != 6
                 {
-                    trusted withdraw_waiter(reference, group);
-
                     return runtime_failure(status);
                 }
             }
         }
 
-        trusted wait_for_task(selected, reference, group);
+        trusted wait_for_task(selected, reference, seen);
     }
 }
 
@@ -281,11 +276,13 @@ trusted internal func retire_reference(
         ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
     }
 {
-    trusted link_nested_wait(selected, reference);
+    trusted begin_wait(selected, reference);
+
+    let owner = trusted bray.runtime.bootstrap.task.execution_reference(reference);
 
     loop
     {
-        let group = trusted register_waiter(reference);
+        let seen = trusted waiter_changes(selected, owner);
 
         trusted fail_observed_task(reference);
 
@@ -293,55 +290,18 @@ trusted internal func retire_reference(
 
         if status != 6
         {
-            trusted withdraw_waiter(reference, group);
-
             return status;
         }
 
         _ = trusted wake_reference(reference, bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
 
-        trusted wait_for_task(selected, reference, group);
+        trusted wait_for_task(selected, reference, seen);
     }
 }
 
-// Registers a waiter before it checks a task, so the end of the task after the
-// check still wakes it.
-trusted internal func register_waiter(pos reference: &bray.runtime.bootstrap.task.Reference) -> u32
-    requires(trusted bray.runtime.bootstrap.task.retained(owner = reference))
-    ensures(trusted bray.runtime.bootstrap.task.retained(owner = reference))
-    when(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    {
-        ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    }
-    when(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
-    {
-        ensures(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
-    }
-{
-    let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
-
-    return trusted bray.runtime.bootstrap.scheduler.register_parking(trusted scheduler_reference(execution));
-}
-
-trusted internal func withdraw_waiter(pos reference: &bray.runtime.bootstrap.task.Reference, pos group: u32)
-    requires(trusted bray.runtime.bootstrap.task.retained(owner = reference))
-    ensures(trusted bray.runtime.bootstrap.task.retained(owner = reference))
-    when(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    {
-        ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    }
-    when(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
-    {
-        ensures(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
-    }
-{
-    let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
-
-    trusted bray.runtime.bootstrap.scheduler.withdraw_parking(trusted scheduler_reference(execution), group);
-}
-
-// The task below a nested wait depends on the awaited one, so an outer wait can reach it through both.
-trusted internal func link_nested_wait(pos selected: &Current, pos reference: &bray.runtime.bootstrap.task.Reference)
+// Lets the end of the task wake this thread. The task below a nested wait depends on the awaited one, so an outer wait
+// can reach it through both.
+trusted internal func begin_wait(pos selected: &Current, pos reference: &bray.runtime.bootstrap.task.Reference)
     requires(
         selected.status == 0,
         trusted view_owned(owner = &selected.acquisition),
@@ -360,6 +320,11 @@ trusted internal func link_nested_wait(pos selected: &Current, pos reference: &b
         ensures(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
     }
 {
+    let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
+    let registration = trusted bray.runtime.bootstrap.task.scheduler_registration(reference);
+
+    trusted bray.runtime.bootstrap.scheduler.watch_registration(trusted scheduler_reference(execution), registration);
+
     let waiter = (trusted context(selected)).waiter;
 
     if waiter == 0
@@ -367,14 +332,12 @@ trusted internal func link_nested_wait(pos selected: &Current, pos reference: &b
         return;
     }
 
-    let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
-
     // The registrations of different executions can't be compared.
     if trusted same_execution(execution, trusted bound_execution(selected))
     {
         trusted bray.runtime.bootstrap.scheduler.link_registration(
             trusted scheduler_reference(execution),
-            trusted bray.runtime.bootstrap.task.scheduler_registration(reference),
+            registration,
             waiter
         );
     }
@@ -385,7 +348,7 @@ trusted internal func link_nested_wait(pos selected: &Current, pos reference: &b
 trusted internal func wait_for_task(
     pos selected: &Current,
     pos reference: &bray.runtime.bootstrap.task.Reference,
-    pos group: u32
+    pos seen: u32
 )
     requires(
         selected.status == 0,
@@ -415,5 +378,5 @@ trusted internal func wait_for_task(
         yield none;
     };
 
-    trusted wait_ready(selected, trusted bray.runtime.bootstrap.task.execution_reference(reference), group, within);
+    trusted wait_ready(selected, trusted bray.runtime.bootstrap.task.execution_reference(reference), seen, within);
 }
