@@ -31,6 +31,8 @@ pub(super) struct FoundInBlock {
     pub(super) operations: Vec<OperationFacts>,
     /// The calls that the block makes frames for, which complete where the body awaits them.
     pub(super) frames: Vec<StartedCall>,
+    /// Whether the block says the same whatever holds where it starts.
+    pub(super) is_settled: bool,
 }
 
 /// Finds what the operations of one block say, and decides what its calls require when the caller wants the decisions.
@@ -197,7 +199,11 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             }
         });
 
-        result.map(|()| FoundInBlock { operations: self.operations, frames: self.frames })
+        result.map(|()| FoundInBlock {
+            is_settled: self.facts.is_none(),
+            operations: self.operations,
+            frames: self.frames,
+        })
     }
 
     fn visit(&mut self, location: BodyLocation, terms: &TermsAt<'_>) -> Result<(), SemanticValueStoreError> {

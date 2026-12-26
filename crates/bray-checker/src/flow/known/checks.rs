@@ -34,7 +34,7 @@ impl BodyPremises<'_> {
         let known = match known {
             Some(known) => Cow::Borrowed(known),
             // Only the facts of the blocks that lead to a check matter to it.
-            None => Cow::Owned(self.find_keeping(&self.leading_to_checks(&open), &KeptFacts::new(), None)?),
+            None => Cow::Owned(self.find_keeping(&self.leading_to_checks(&open), &KeptFacts::new(), None, None)?),
         };
 
         let mut remaining = |open: &mut Vec<_>, known: &KnownFacts| {
@@ -61,8 +61,7 @@ impl BodyPremises<'_> {
         if !goals.is_empty() && self.facts.order().iter().any(|block| self.starts_loop(*block)) {
             let blocks = self.leading_to_checks(&open);
 
-            let known =
-                self.find_with_merges(&blocks, known.into_owned(), &goals, |known| Ok(remaining(&mut open, known)))?;
+            let known = self.find_with_merges(&blocks, known.into_owned(), &goals, true)?;
 
             remaining(&mut open, &known);
         }

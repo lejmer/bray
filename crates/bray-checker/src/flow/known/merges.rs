@@ -36,14 +36,13 @@ impl BodyPremises<'_> {
     /// What a merge needs of a path is a goal for the merges before it, so a value that comes out of nested branches
     /// keeps what each of them establishes. The merges after the loop starts go from the last to the first.
     ///
-    /// `open` returns the goals that some facts leave unproven. Only for those does the search try how the integers that
-    /// change in a loop compare to what they were before it.
+    /// With `bounds`, the search also tries how the integers that change in a loop compare to what they were before it.
     pub(in crate::flow) fn find_with_merges(
         &self,
         blocks: &[MirBlockId],
         known: KnownFacts,
         goals: &[ExecutionCondition],
-        mut open: impl FnMut(&KnownFacts) -> Result<Vec<ExecutionCondition>, SemanticValueStoreError>,
+        bounds: bool,
     ) -> Result<KnownFacts, SemanticValueStoreError> {
         let merges = blocks
             .iter()
@@ -57,25 +56,14 @@ impl BodyPremises<'_> {
             })
             .collect::<Vec<_>>();
 
-        let found = self.find_keeping_goals(blocks, &merges, known.clone(), goals.to_vec(), HashMap::new())?;
-        let bounds = self.integer_bounds(&known, &merges, &open(&found)?);
+        let mut bounds = if bounds {
+            self.integer_bounds(&known, &merges, goals)
+        } else {
+            HashMap::new()
+        };
 
-        if bounds.is_empty() {
-            return Ok(found);
-        }
+        let mut goals = goals.to_vec();
 
-        self.find_keeping_goals(blocks, &merges, known, goals.to_vec(), bounds)
-    }
-
-    /// Finds the facts of some blocks again with what their merges keep of some goals and of the bounds of some loops.
-    fn find_keeping_goals(
-        &self,
-        blocks: &[MirBlockId],
-        merges: &[Merge],
-        known: KnownFacts,
-        mut goals: Vec<ExecutionCondition>,
-        mut bounds: HashMap<MirBlockId, Vec<ExecutionCondition>>,
-    ) -> Result<KnownFacts, SemanticValueStoreError> {
         // The results of expressions that paths meet with, which a value on a path to a later merge can be. A variable
         // keeps its own name at each merge, and what a merge keeps for it comes from the goals already.
         let met = merges
@@ -129,10 +117,10 @@ impl BodyPremises<'_> {
             }
         }
 
-        let mut known = known;
+        let mut found = None;
 
         while !kept.is_empty() {
-            known = self.find_keeping(blocks, &kept, None)?;
+            let mut now = self.find_keeping(blocks, &kept, Some(found.as_ref().unwrap_or(&known)), None)?;
 
             let mut dropped = false;
 
@@ -146,7 +134,7 @@ impl BodyPremises<'_> {
                 // One edge after the other, because the solver has to learn the facts of an edge anew each time that a
                 // question about another edge comes in between.
                 for (from, values) in merge.edges.iter() {
-                    let mut facts = self.after_edge(&known, *from, merge.block);
+                    let mut facts = self.after_edge(&now, *from, merge.block);
 
                     for (established, candidate) in established.iter_mut().zip(&*candidates) {
                         *established = *established && self.holds_on_edge(&mut facts, merge, values, candidate);
@@ -160,7 +148,7 @@ impl BodyPremises<'_> {
                     .collect::<Vec<_>>();
 
                 // What needed one of these fails in this round already.
-                known.blocks[block_index(merge.block)]
+                now.blocks[block_index(merge.block)]
                     .start
                     .retain(|fact| !failing.contains(fact));
 
@@ -172,14 +160,11 @@ impl BodyPremises<'_> {
             }
 
             if !dropped {
-                break;
+                return Ok(now);
             }
 
             kept.retain(|_, candidates| !candidates.is_empty());
-
-            if kept.is_empty() {
-                known = self.find_keeping(blocks, &kept, None)?;
-            }
+            found = Some(now);
         }
 
         Ok(known)
