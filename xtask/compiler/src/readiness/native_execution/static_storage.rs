@@ -50,10 +50,10 @@ pub(super) fn audit_static_storage(native: NativeAuditTarget<'_>) -> Result<(), 
         ),
     )?;
 
-    super::provider::audit(native)?;
-    audit_library_host(native, None)?;
+    let results = [super::provider::audit(native), audit_library_host(native, None), audit_archive_host(native)];
+    let failures: Vec<_> = results.into_iter().filter_map(Result::err).collect();
 
-    audit_archive_host(native)
+    if failures.is_empty() { Ok(()) } else { Err(failures.join("\n\n")) }
 }
 
 fn audit_archive_host(native: NativeAuditTarget<'_>) -> Result<(), String> {

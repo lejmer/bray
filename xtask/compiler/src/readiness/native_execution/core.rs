@@ -47,41 +47,52 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
 
     let native = NativeAuditTarget { root, target, runtime: &runtime.metadata };
 
-    xtask::progress::run("Checking native semantic rejections", || {
+    let mut failures = Vec::<String>::new();
+
+    macro_rules! keep {
+        ($check:expr) => {
+            if let Err(error) = $check {
+                eprintln!("SURVEY FAILURE: {error}");
+                failures.push(error);
+            }
+        };
+    }
+
+    keep!(xtask::progress::run("Checking native semantic rejections", || {
         audit_rejections(root, target, &standard_library)?;
 
         audit_missing_symbol_version(native)
-    })?;
+    }));
 
-    xtask::progress::run("Checking native static storage", || audit_static_storage(native))?;
+    keep!(xtask::progress::run("Checking native static storage", || audit_static_storage(native)));
 
-    xtask::progress::run("Checking transitive native libraries through Tack", || {
+    keep!(xtask::progress::run("Checking transitive native libraries through Tack", || {
         audit_native_libraries(native)
-    })?;
+    }));
 
-    xtask::progress::run("Checking deterministic test product output", || {
+    keep!(xtask::progress::run("Checking deterministic test product output", || {
         audit_deterministic_test_product(native)
-    })?;
+    }));
 
-    xtask::progress::run("Checking standard-library hello world execution", || {
+    keep!(xtask::progress::run("Checking standard-library hello world execution", || {
         audit_standard_hello_world(native)
-    })?;
+    }));
 
-    xtask::progress::run("Checking standard formatting execution", || audit_standard_format(native))?;
+    keep!(xtask::progress::run("Checking standard formatting execution", || audit_standard_format(native)));
 
-    xtask::progress::run("Checking standard buffer execution", || audit_standard_buffer(native))?;
+    keep!(xtask::progress::run("Checking standard buffer execution", || audit_standard_buffer(native)));
 
-    xtask::progress::run("Checking text cursor execution", || audit_text_cursor(native))?;
+    keep!(xtask::progress::run("Checking text cursor execution", || audit_text_cursor(native)));
 
-    xtask::progress::run("Checking native startup", || audit_startup(native))?;
+    keep!(xtask::progress::run("Checking native startup", || audit_startup(native)));
 
-    xtask::progress::run("Checking half-open range execution", || audit_half_open_ranges(native))?;
+    keep!(xtask::progress::run("Checking half-open range execution", || audit_half_open_ranges(native)));
 
-    xtask::progress::run("Checking array and slice iteration", || audit_sequence_iteration(native))?;
+    keep!(xtask::progress::run("Checking array and slice iteration", || audit_sequence_iteration(native)));
 
-    xtask::progress::run("Checking nullable state queries", || audit_nullable_state_queries(native))?;
+    keep!(xtask::progress::run("Checking nullable state queries", || audit_nullable_state_queries(native)));
 
-    xtask::progress::run("Checking guarded root cleanup", || {
+    keep!(xtask::progress::run("Checking guarded root cleanup", || {
         audit_repeatable_fixture(
             native,
             "bray-native-guarded-root-",
@@ -90,9 +101,9 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
             "guarded root cleanup",
             &[],
         )
-    })?;
+    }));
 
-    xtask::progress::run("Checking guarded represented-part cleanup", || {
+    keep!(xtask::progress::run("Checking guarded represented-part cleanup", || {
         audit_repeatable_fixture(
             native,
             "bray-native-guarded-part-",
@@ -101,9 +112,9 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
             "guarded represented-part cleanup",
             &[],
         )
-    })?;
+    }));
 
-    xtask::progress::run("Checking heap storage execution", || {
+    keep!(xtask::progress::run("Checking heap storage execution", || {
         audit_repeatable_fixture(
             native,
             "bray-native-heap-storage-",
@@ -112,7 +123,7 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
             "heap storage execution",
             &[],
         )
-    })?;
+    }));
 
     for (fixture, prefix, name) in [
         (
@@ -138,12 +149,12 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
             "additions under a condition",
         ),
     ] {
-        xtask::progress::run(&format!("Checking {name}"), || {
+        keep!(xtask::progress::run(&format!("Checking {name}"), || {
             audit_repeatable_fixture(native, prefix, fixture, 0, name, &[])
-        })?;
+        }));
     }
 
-    xtask::progress::run("Checking pattern conditions", || {
+    keep!(xtask::progress::run("Checking pattern conditions", || {
         audit_repeatable_fixture(
             native,
             "bray-native-pattern-",
@@ -152,9 +163,9 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
             "pattern conditions",
             &[],
         )
-    })?;
+    }));
 
-    xtask::progress::run("Checking views of trait refinements", || {
+    keep!(xtask::progress::run("Checking views of trait refinements", || {
         audit_repeatable_fixture(
             native,
             "bray-native-refined-views-",
@@ -163,9 +174,9 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
             "views of trait refinements",
             &[],
         )
-    })?;
+    }));
 
-    xtask::progress::run("Checking asserted postconditions of trait members", || {
+    keep!(xtask::progress::run("Checking asserted postconditions of trait members", || {
         audit_repeatable_fixture(
             native,
             "bray-native-trait-postconditions-",
@@ -174,9 +185,9 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
             "asserted postconditions of trait members",
             &[],
         )
-    })?;
+    }));
 
-    xtask::progress::run("Checking asserted requirements of trait members", || {
+    keep!(xtask::progress::run("Checking asserted requirements of trait members", || {
         audit_repeatable_fixture(
             native,
             "bray-native-trait-requirements-",
@@ -185,9 +196,9 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
             "asserted requirements of trait members",
             &[],
         )
-    })?;
+    }));
 
-    xtask::progress::run("Checking what implementations assert beyond their traits", || {
+    keep!(xtask::progress::run("Checking what implementations assert beyond their traits", || {
         audit_repeatable_fixture(
             native,
             "bray-native-implementation-requirements-",
@@ -196,9 +207,9 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
             "asserted requirements of implementation members",
             &[],
         )
-    })?;
+    }));
 
-    xtask::progress::run("Checking operations that follow a trait refinement", || {
+    keep!(xtask::progress::run("Checking operations that follow a trait refinement", || {
         audit_repeatable_fixture(
             native,
             "bray-native-refined-operations-",
@@ -207,21 +218,23 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
             "operations that follow a trait refinement",
             &[],
         )
-    })?;
+    }));
 
-    xtask::progress::run("Checking native entry results", || audit_entry_result(native))?;
+    keep!(xtask::progress::run("Checking native entry results", || audit_entry_result(native)));
 
-    xtask::progress::run("Checking native memory operations", || audit_memory_operations(native))?;
+    keep!(xtask::progress::run("Checking native memory operations", || audit_memory_operations(native)));
 
-    xtask::progress::run("Checking native atomic operations", || audit_atomic_operations(native))?;
+    keep!(xtask::progress::run("Checking native atomic operations", || audit_atomic_operations(native)));
 
-    xtask::progress::run("Checking native memory layout", || audit_memory_layout(native))?;
+    keep!(xtask::progress::run("Checking native memory layout", || audit_memory_layout(native)));
 
-    xtask::progress::run("Checking native host behavior", || audit_host_behavior(native))?;
+    keep!(xtask::progress::run("Checking native host behavior", || audit_host_behavior(native)));
 
-    xtask::progress::run("Checking catastrophic termination", || audit_catastrophic_termination(native))?;
+    keep!(xtask::progress::run("Checking catastrophic termination", || audit_catastrophic_termination(native)));
 
-    xtask::progress::run("Checking native index checks", || audit_index_checks(native))
+    keep!(xtask::progress::run("Checking native index checks", || audit_index_checks(native)));
+
+    if failures.is_empty() { Ok(()) } else { Err(failures.join("\n\n")) }
 }
 
 fn audit_memory_operations(native: NativeAuditTarget<'_>) -> Result<(), String> {

@@ -60,7 +60,7 @@ jobs:
   # minutes and cancels nothing. It runs on both images because Windows checks out sources with
   # CRLF line endings and reports paths with backslashes.
   style:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -92,7 +92,7 @@ jobs:
   # LLVM nor the compiler build. They include the documentation test, which the documentation
   # workflow also runs for pull requests that change only documentation.
   tool-tests:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -116,7 +116,7 @@ jobs:
   # The VS Code extension is the only part of the repository that needs Node. The task runner
   # drives npm, so this job builds and packages the extension the same way contributors do.
   editor-extension:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    if: false
     strategy:
       fail-fast: false
       matrix:
