@@ -79,6 +79,8 @@ impl StableRange {
 #[derive(Debug)]
 pub struct SourceLayout {
     tokens: Box<[LayoutToken]>,
+    /// The number of tokens up to the end of each region.
+    region_ends: Box<[usize]>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -151,14 +153,31 @@ impl SourceLayout {
             return StableRange::empty(self.gap_at(range.start()));
         }
 
-        // Missing tokens before the range share its start, but the range starts with a token that has an extent.
-        let start = self
-            .tokens
-            .get(self.tokens.partition_point(|token| token.full_end <= range.start()))
-            .filter(|token| token.full_start == range.start())
-            .unwrap_or_else(|| panic!("no token starts at {:?}", range.start()));
+        full_range_of(self.covered_tokens(range))
+    }
 
-        StableRange::new(start.gap(), self.full_end(range.end()))
+    /// Returns the tokens of a range that starts and ends between tokens and holds text or trivia.
+    fn covered_tokens(&self, range: TextRange) -> &[LayoutToken] {
+        // Missing tokens before the range share its start, but the range starts with a token that has an extent.
+        let first = self.tokens.partition_point(|token| token.full_end <= range.start());
+        let tokens = &self.tokens[first..];
+
+        // Most nodes have few tokens, so the end is near the start.
+        let mut near = 1;
+
+        while tokens.get(near).is_some_and(|token| token.full_end < range.end()) {
+            near *= 2;
+        }
+
+        let last = tokens[..tokens.len().min(near)].partition_point(|token| token.full_end < range.end());
+
+        assert!(
+            tokens.first().is_some_and(|token| token.full_start == range.start())
+                && tokens.get(last).is_some_and(|token| token.full_end == range.end()),
+            "{range:?} does not start and end between tokens"
+        );
+
+        &tokens[..=last]
     }
 
     /// Returns the position between two tokens. Between a body and the surface around it, that is a position of the body.
@@ -180,24 +199,20 @@ impl SourceLayout {
     /// A node without tokens lies in the gap between two tokens. Its text range is that gap too, so the trivia there
     /// does not move it.
     pub fn stable_node_ranges(&self, full_range: TextRange, range: TextRange) -> (StableRange, StableRange) {
-        let full = self.stable_full_range(full_range);
-
         if full_range.is_empty() {
-            (full, full)
-        } else {
-            (full, self.stable_range(range))
+            let gap = StableRange::empty(self.gap_at(full_range.start()));
+
+            return (gap, gap);
         }
+
+        let tokens = self.covered_tokens(full_range);
+
+        (full_range_of(tokens), text_range_of(tokens, range))
     }
 
     /// Returns the stable form of a range that starts and ends in or at the text of tokens.
     pub fn stable_range(&self, range: TextRange) -> StableRange {
-        let start = self.text_start(range.start());
-
-        if range.is_empty() {
-            return StableRange::empty(start);
-        }
-
-        StableRange::new(start, self.text_end(range.end()))
+        text_range_of(&self.tokens, range)
     }
 
     /// Returns the text range that [`Self::stable_full_range`] mapped to `range`.
@@ -230,33 +245,6 @@ impl SourceLayout {
         TextRange::new(self.text_offset(range.start()), self.text_offset(range.end()))
     }
 
-    fn text_start(&self, offset: TextSize) -> StablePosition {
-        // Tokens without text can share an offset with the token after them, which holds the text.
-        let index = self.tokens.partition_point(|token| token.text.start() <= offset);
-
-        let token = index
-            .checked_sub(1)
-            .map(|index| &self.tokens[index])
-            .filter(|token| offset <= token.text.end())
-            .unwrap_or_else(|| panic!("{offset:?} lies in no token"));
-
-        token.text_position(offset)
-    }
-
-    fn text_end(&self, offset: TextSize) -> StablePosition {
-        let token = self
-            .tokens
-            .get(self.tokens.partition_point(|token| token.text.end() < offset))
-            .filter(|token| token.text.start() <= offset)
-            .unwrap_or_else(|| panic!("{offset:?} lies in no token"));
-
-        if offset == token.text.end() {
-            token.text_end()
-        } else {
-            token.text_position(offset)
-        }
-    }
-
     fn full_end(&self, offset: TextSize) -> StablePosition {
         self.token_at(offset, |token| token.full_end)
             .unwrap_or_else(|| panic!("no token ends at {offset:?}"))
@@ -272,13 +260,21 @@ impl SourceLayout {
 
     /// Returns the last token whose gap is not behind `position`.
     fn token_of(&self, position: StablePosition) -> &LayoutToken {
-        let index = self.tokens.partition_point(|token| token.gap() <= position);
+        self.region_tokens(position.region)
+            .and_then(|tokens| {
+                let index = tokens.partition_point(|token| token.offset <= position.offset);
 
-        index
-            .checked_sub(1)
-            .map(|index| &self.tokens[index])
-            .filter(|token| token.region == position.region)
+                index.checked_sub(1).map(|index| &tokens[index])
+            })
             .unwrap_or_else(|| panic!("{position:?} belongs to another source text"))
+    }
+
+    fn region_tokens(&self, region: u32) -> Option<&[LayoutToken]> {
+        let region = region as usize;
+        let end = *self.region_ends.get(region)?;
+        let start = region.checked_sub(1).map_or(0, |previous| self.region_ends[previous]);
+
+        Some(&self.tokens[start..end])
     }
 
     fn text_offset(&self, position: StablePosition) -> TextSize {
@@ -301,18 +297,68 @@ impl SourceLayout {
     }
 }
 
+/// Returns the stable range from the gap before the first token to the gap after the last one.
+fn full_range_of(tokens: &[LayoutToken]) -> StableRange {
+    let (first, last) = tokens
+        .first()
+        .zip(tokens.last())
+        .expect("a range with text or trivia has tokens");
+
+    StableRange::new(first.gap(), last.gap_after())
+}
+
+/// Returns the stable form of a range that starts and ends in or at the text of `tokens`.
+fn text_range_of(tokens: &[LayoutToken], range: TextRange) -> StableRange {
+    let start = text_start(tokens, range.start());
+
+    if range.is_empty() {
+        return StableRange::empty(start);
+    }
+
+    StableRange::new(start, text_end(tokens, range.end()))
+}
+
+fn text_start(tokens: &[LayoutToken], offset: TextSize) -> StablePosition {
+    // Tokens without text can share an offset with the token after them, which holds the text.
+    let index = tokens.partition_point(|token| token.text.start() <= offset);
+
+    let token = index
+        .checked_sub(1)
+        .map(|index| &tokens[index])
+        .filter(|token| offset <= token.text.end())
+        .unwrap_or_else(|| panic!("{offset:?} lies in no token"));
+
+    token.text_position(offset)
+}
+
+fn text_end(tokens: &[LayoutToken], offset: TextSize) -> StablePosition {
+    let token = tokens
+        .get(tokens.partition_point(|token| token.text.end() < offset))
+        .filter(|token| token.text.start() <= offset)
+        .unwrap_or_else(|| panic!("{offset:?} lies in no token"));
+
+    if offset == token.text.end() {
+        token.text_end()
+    } else {
+        token.text_position(offset)
+    }
+}
+
 /// Builds a [`SourceLayout`] from the tokens of a source in order.
 #[derive(Debug, Default)]
 pub struct SourceLayoutBuilder {
     tokens: Vec<LayoutToken>,
-    region: u32,
+    /// The number of tokens up to the end of each region before the current one.
+    region_ends: Vec<usize>,
 }
 
 impl SourceLayoutBuilder {
     /// Adds a token with its text and the end of its trailing trivia.
     pub fn push_token(&mut self, text: TextRange, full_end: TextSize) {
+        let region = self.region();
+
         let (full_start, offset) = match self.tokens.last() {
-            Some(last) if last.region == self.region => (last.full_end, last.next_offset()),
+            Some(last) if last.region == region => (last.full_end, last.next_offset()),
             Some(last) => (last.full_end, 0),
             None => (TextSize::ZERO, 0),
         };
@@ -326,7 +372,7 @@ impl SourceLayoutBuilder {
             full_start,
             text,
             full_end,
-            region: self.region,
+            region,
             offset,
             ends_region: false,
         });
@@ -335,16 +381,27 @@ impl SourceLayoutBuilder {
     /// Ends the current region. The next token starts a body after the surface and the surface after a body.
     pub fn end_region(&mut self) {
         // Broken syntax can leave a region without tokens. It still counts, so bodies keep their odd numbers.
-        if let Some(last) = self.tokens.last_mut().filter(|token| token.region == self.region) {
+        let region = self.region();
+
+        if let Some(last) = self.tokens.last_mut().filter(|token| token.region == region) {
             last.ends_region = true;
         }
 
-        self.region += 1;
+        self.region_ends.push(self.tokens.len());
+    }
+
+    fn region(&self) -> u32 {
+        u32::try_from(self.region_ends.len()).expect("a source has fewer regions than bytes")
     }
 
     /// Finishes the table.
-    pub fn build(self) -> SourceLayout {
-        SourceLayout { tokens: self.tokens.into_boxed_slice() }
+    pub fn build(mut self) -> SourceLayout {
+        self.region_ends.push(self.tokens.len());
+
+        SourceLayout {
+            tokens: self.tokens.into_boxed_slice(),
+            region_ends: self.region_ends.into_boxed_slice(),
+        }
     }
 }
 
