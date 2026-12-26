@@ -154,12 +154,12 @@ trusted internal func accept_progress(
     )
     uses(intrinsic)
 {
-    if progress.kind > 7 || operation > 3
+    if progress.kind > 7 || operation >= bray.runtime.bootstrap.activation.callback.MOVE
     {
         trusted core.target.abort();
     }
 
-    if operation == 2
+    if operation == bray.runtime.bootstrap.activation.callback.BROADCAST
     {
         if suspended(progress.kind) || progress.kind == 4 || header.broadcasted != 0
         {
@@ -187,7 +187,7 @@ trusted internal func accept_progress(
         header.state = progress.state;
         trusted report_progress(header, progress);
 
-        if operation == 3
+        if operation == bray.runtime.bootstrap.activation.callback.RESOLVE
         {
             header.phase = bray.runtime.bootstrap.activation.RESOLVING;
         }
@@ -206,10 +206,7 @@ trusted internal func accept_progress(
             header.broadcasted = 0;
         }
 
-        header.progress = std.memory.replace<bray.runtime.bootstrap.activation.Progress>(
-            progress,
-            bray.runtime.bootstrap.activation.empty_progress()
-        );
+        trusted keep_outcome(header, progress);
 
         header.phase = bray.runtime.bootstrap.activation.CLEANUP;
 
@@ -246,6 +243,31 @@ trusted internal func accept_progress(
     header.phase = bray.runtime.bootstrap.activation.TERMINAL;
 }
 
+// Makes the outcome of a callback the one of its frame, which had none or a completed one. Only a panic keeps its
+// report.
+trusted internal func keep_outcome(
+    pos header: &mut bray.runtime.bootstrap.activation.Header,
+    pos progress: &mut bray.runtime.bootstrap.activation.Progress,
+)
+    requires(
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &progress.report),
+    )
+{
+    if progress.kind == 3
+    {
+        header.progress.report = trusted take_report(progress);
+    }
+    else
+    {
+        trusted report_progress(header, progress);
+    }
+
+    header.progress.kind = progress.kind;
+    header.progress.state = progress.state;
+    header.progress.payload = progress.payload;
+}
+
 // Move the report as a complete witness before separating it from its progress.
 trusted internal func take_report(
     pos progress: &mut bray.runtime.bootstrap.activation.Progress,
@@ -272,14 +294,8 @@ trusted internal func take_terminal(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report),
     )
-    uses(intrinsic)
 {
     let resident = trusted access(cursor);
-
-    if resident.incoming.kind != 0
-    {
-        trusted core.target.abort();
-    }
 
     return std.memory.replace<bray.runtime.bootstrap.activation.Progress>(
         &mut resident.progress,

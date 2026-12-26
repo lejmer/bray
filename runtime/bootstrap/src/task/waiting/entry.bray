@@ -32,7 +32,7 @@ trusted internal func wait_references(pos child: &Reference, pos parent: &Refere
         return 7;
     }
 
-    if control.phase matches Phase.Terminal(_) | Phase.Resolved
+    if control.phase matches Phase.Completed(_) | Phase.Terminal(_) | Phase.Resolved
     {
         return 0;
     }

@@ -206,33 +206,14 @@ internal func deferred(pos state: u32, pos status: u32) -> bray.runtime.bootstra
     };
 }
 
-// Takes the outcome of a finished run from its root frame.
-trusted internal func take_outcome(pos cursor: &mut Cursor) -> bray.runtime.bootstrap.activation.Progress
-    requires(trusted selected(cursor = &cursor.*), trusted bray.runtime.bootstrap.pool.protocol_access())
-    ensures(
-        trusted selected(cursor = &cursor.*),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report)
-    )
-{
-    let mut progress = trusted bray.runtime.bootstrap.activation.execution.take_terminal(cursor);
-
-    // The root observer consumes successful values and panic reports. No code
-    // receives another terminal report, so it is reported at once.
-    if progress.kind != 3
-    {
-        trusted bray.runtime.bootstrap.activation.execution.report_unreceived(
-            trusted bray.runtime.bootstrap.activation.execution.take_report(&mut progress)
-        );
-    }
-
-    return progress;
-}
-
 trusted internal func entry(
     pos header: &bray.runtime.bootstrap.activation.execution.Snapshot,
     pos cancellation: bool
 ) -> (u32, usize)
-    ensures(result.0 < 4, result.0 != 3 || result.1 < 4)
+    ensures(
+        result.0 < bray.runtime.bootstrap.activation.callback.MOVE,
+        result.0 != bray.runtime.bootstrap.activation.callback.RESOLVE || result.1 < 4
+    )
     writes()
     uses(intrinsic)
 {
@@ -240,7 +221,7 @@ trusted internal func entry(
     {
         if header.disposition != 0
         {
-            return (3, 3);
+            return (bray.runtime.bootstrap.activation.callback.RESOLVE, 3);
         }
 
         if header.kind < 1 || header.kind > 4
@@ -248,12 +229,15 @@ trusted internal func entry(
             trusted core.target.abort();
         }
 
-        return (3, bray.runtime.bootstrap.activation.execution.cleanup_exit(header.kind));
+        return (
+            bray.runtime.bootstrap.activation.callback.RESOLVE,
+            bray.runtime.bootstrap.activation.execution.cleanup_exit(header.kind)
+        );
     }
 
     if header.phase == bray.runtime.bootstrap.activation.RESOLVING
     {
-        return (0, 0);
+        return (bray.runtime.bootstrap.activation.callback.RESUME, 0);
     }
 
     if header.phase != bray.runtime.bootstrap.activation.RUNNING
@@ -264,11 +248,11 @@ trusted internal func entry(
     return (
         if cancellation
         {
-            yield 1;
+            yield bray.runtime.bootstrap.activation.callback.CANCEL;
         }
         else
         {
-            yield 0;
+            yield bray.runtime.bootstrap.activation.callback.RESUME;
         },
         0
     );

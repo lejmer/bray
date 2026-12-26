@@ -1,6 +1,5 @@
 mod diagnostic;
 mod literal;
-mod scan;
 mod scanner;
 mod stream;
 mod text;

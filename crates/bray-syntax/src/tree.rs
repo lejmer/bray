@@ -3,12 +3,12 @@ use std::fmt::{self, Write};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, OnceLock};
 
-use bray_source::{SourceId, StableRange, TextRange, TextSize};
+use bray_source::{SourceId, StableRange};
 
-use crate::green::GreenNode;
+use crate::node::GreenSyntaxNode;
 use crate::{
     CompilationUnitSyntax, PreparsedSyntaxFragment, SourceSyntaxNode, SourceUnitSyntax, SyntaxKind, SyntaxNodeView,
-    SyntaxText, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node,
+    SyntaxText, SyntaxWalkControl, SyntaxWalkEvent,
 };
 
 /// Pre-parsed syntax fragments that a compilation reads besides its source units, each with its own generated source
@@ -152,16 +152,16 @@ impl Eq for GeneratedSyntax {}
 pub struct SyntaxTree {
     root: CompilationUnitSyntax,
     generated: Arc<GeneratedSyntax>,
-    index: OnceLock<Arc<SyntaxIndex>>,
+    sources: Arc<HashMap<SourceId, SourcePlace>>,
 }
 
 impl SyntaxTree {
     /// Creates a syntax tree from a compilation-unit root node.
     pub fn new(root: CompilationUnitSyntax) -> Self {
         Self {
+            sources: Arc::new(source_places(&root)),
             root,
             generated: Arc::default(),
-            index: OnceLock::new(),
         }
     }
 
@@ -231,17 +231,15 @@ impl SyntaxTree {
         full_range: StableRange,
         is_recovered: bool,
     ) -> Option<(SyntaxNodeView<'_>, usize)> {
-        let index = self.index.get_or_init(|| Arc::new(SyntaxIndex::new(&self.root)));
-        let source_unit = index.source_units.get(&source_id)?;
-        let source = self.root.source_units()[source_unit.position].source();
+        let place = self.sources.get(&source_id)?;
+        let source_unit = &self.root.source_units()[place.position];
+        let source = source_unit.source();
         let full_range = source.layout().full_text_range(full_range);
-
-        let position = source_unit.find_node(kind, full_range, is_recovered)?;
-        let node = &source_unit.nodes[position];
+        let found = source_unit.node_index().find(kind, full_range, is_recovered)?;
 
         Some((
-            SyntaxNodeView::new(source, &node.node, node.start),
-            source_unit.first_ordinal + position,
+            SyntaxNodeView::new(source, &found.node, found.start),
+            place.first_ordinal + found.ordinal as usize,
         ))
     }
 }
@@ -273,76 +271,29 @@ impl SyntaxText for SyntaxTree {
     }
 }
 
-/// The nodes of every source unit by their positions.
-struct SyntaxIndex {
-    source_units: HashMap<SourceId, IndexedSourceUnit>,
-}
-
-struct IndexedSourceUnit {
+/// Where a tree holds one source unit.
+#[derive(Debug)]
+struct SourcePlace {
     /// The position among the source units of the tree.
     position: usize,
     /// The number of nodes in the source units before this one.
     first_ordinal: usize,
-    /// Every node in source order, so their starts ascend. A node comes before the nodes in it.
-    nodes: Vec<IndexedSyntaxNode>,
 }
 
-struct IndexedSyntaxNode {
-    node: GreenNode,
-    start: TextSize,
-}
+fn source_places(root: &CompilationUnitSyntax) -> HashMap<SourceId, SourcePlace> {
+    let mut first_ordinal = 0;
 
-impl SyntaxIndex {
-    fn new(root: &CompilationUnitSyntax) -> Self {
-        let mut source_units = HashMap::new();
-        let mut first_ordinal = 0;
+    root.source_units()
+        .iter()
+        .enumerate()
+        .map(|(position, source_unit)| {
+            let place = SourcePlace { position, first_ordinal };
 
-        for (position, source_unit) in root.source_units().iter().enumerate() {
-            let mut nodes = Vec::new();
+            first_ordinal += source_unit.green_node().node_count() as usize;
 
-            walk_syntax_node(source_unit, |event| {
-                if let SyntaxWalkEvent::EnterNode(node) = event {
-                    // The root already owns each immutable source snapshot and its provenance.
-                    nodes.push(IndexedSyntaxNode {
-                        node: node.green_node().clone(),
-                        start: node.start(),
-                    });
-                }
-
-                SyntaxWalkControl::Continue
-            });
-
-            let node_count = nodes.len();
-
-            nodes.shrink_to_fit();
-
-            source_units.insert(
-                source_unit.source().source_id(),
-                IndexedSourceUnit { position, first_ordinal, nodes },
-            );
-
-            first_ordinal += node_count;
-        }
-
-        Self { source_units }
-    }
-}
-
-impl IndexedSourceUnit {
-    /// Returns the position of the outermost node with these properties.
-    fn find_node(&self, kind: SyntaxKind, full_range: TextRange, is_recovered: bool) -> Option<usize> {
-        let first = self.nodes.partition_point(|node| node.start < full_range.start());
-
-        self.nodes[first..]
-            .iter()
-            .take_while(|node| node.start == full_range.start())
-            .position(|node| {
-                node.node.kind() == kind
-                    && node.node.full_width() == full_range.len()
-                    && node.node.is_recovered() == is_recovered
-            })
-            .map(|offset| first + offset)
-    }
+            (source_unit.source().source_id(), place)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -423,11 +374,6 @@ mod tests {
             assert_eq!(node.source().origin(), source.origin());
             assert_eq!(node.source().version(), source.version());
         }
-    }
-
-    #[test]
-    fn indexed_node_storage_excludes_source_snapshot_payloads() {
-        assert!(std::mem::size_of::<super::IndexedSyntaxNode>() <= 2 * std::mem::size_of::<usize>());
     }
 
     fn assert_send_sync<T: Send + Sync>() {}

@@ -2,306 +2,148 @@
 trusted internal module bray.runtime.bootstrap.activation.callback;
 
 using core.memory;
-using core.target;
 using std.memory;
-using internal bray.runtime.bootstrap.activation;
-using internal bray.runtime.bootstrap.activation.requirements;
+using std.memory.function;
+using std.numeric;
 using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.activation;
 
-@copy
-@layout(c, tag = u32)
-internal union Exit
-{
-    Completed;
-    Cancelled;
-    Panicked;
-    RuntimeFailure;
-    SynchronousDisposal;
-}
+// What a callback of a frame does. The numbers are part of the runtime ABI.
+internal const RESUME: u32 = 0;
 
-// The number of `Exit` cases. Every resolve-argument bound uses it.
+internal const CANCEL: u32 = 1;
+
+internal const BROADCAST: u32 = 2;
+
+// The argument says how the body ended.
+internal const RESOLVE: u32 = 3;
+
+// The argument is the address that receives the completed value.
+internal const MOVE: u32 = 4;
+
+// The number of arguments that `RESOLVE` has. Every bound of the argument uses it.
 internal const EXIT_COUNT: usize = 5;
 
 // The resolve argument that ends a frame which never ran without suspending.
 internal const SYNCHRONOUS_DISPOSAL: usize = 4;
 
-@copy
-@layout(c, tag = u32)
-internal union Operation
+trusted internal predicate returned(output: DataPointer<bray.runtime.bootstrap.activation.Progress>);
+
+// The dispatcher of the frame can run its callbacks now.
+trusted internal predicate ready(descriptor: DataPointer<bray.runtime.bootstrap.activation.Descriptor>);
+
+internal callable ProgressAction =
+    @abi(c)
+    trusted func(pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>, pos frame: usize)
+        requires(trusted bray.runtime.bootstrap.entry.native_entry())
+        ensures(trusted returned(output = output));
+
+internal callable ResolveAction =
+    @abi(c)
+    trusted func(
+        pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
+        pos frame: usize,
+        pos cleanup_exit: u32
+    )
+        requires(trusted bray.runtime.bootstrap.entry.native_entry())
+        ensures(trusted returned(output = output));
+
+internal callable MoveAction =
+    @abi(c)
+    trusted func(pos frame: usize, pos destination: usize)
+        requires(trusted bray.runtime.bootstrap.entry.native_entry());
+
+// Whether the operation continues the body of the frame or its cleanup, which may suspend again.
+internal func resumable(pos operation: u32, pos argument: usize) -> bool
+    executes(pure, total)
 {
-    Resume;
-    Cancel;
-    Broadcast;
-    Resolve(pos cleanup_exit: Exit);
-    Move(pos destination: usize);
+    return operation == RESUME || operation == CANCEL || operation == RESOLVE && argument != SYNCHRONOUS_DISPOSAL;
 }
 
-@layout(c)
-internal struct CallAcquisition {}
-
-// This noncopy call scope binds the retained execution/descriptor providers to
-// the exact producer context and its independent, exclusively owned outputs.
-@layout(c)
-internal struct Invocation
+trusted internal func action<F>(pos callback: DataPointer<u8>) -> FunctionPointer<F>
+    ensures(trusted core.memory.callable_address_valid<F>(pointer = result))
+    executes(pure, total)
+    uses(layout_reinterpret)
 {
-    acquisition: CallAcquisition;
-    execution: DataPointer<bray.runtime.bootstrap.activation.requirements.Execution>;
-    descriptor: DataPointer<bray.runtime.bootstrap.activation.Descriptor>;
-    context: usize;
-    operation: Operation;
-    progress: DataPointer<bray.runtime.bootstrap.activation.Progress>;
-    records: DataPointer<bray.runtime.bootstrap.ReportRecords>;
-    // The native thread context that runs the producer, or zero when each callback has to look it up.
-    driver: usize;
+    return trusted std.memory.function.from_data<F>(callback);
 }
 
-trusted internal predicate authorized(owner: &CallAcquisition);
-
-// Output storage and the descriptor provider outlive consuming frame actions.
-trusted internal predicate outputs_owned(owner: &CallAcquisition);
-
-trusted internal predicate returned(owner: &CallAcquisition);
-
-// The selected cursor retains the producer and provider while the call owns
-// its two output slots. Admission can describe proposed call-entry requirements
-// without replacing the run's current execution state.
-trusted internal func prepare_invocation(
-    pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-    pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
+// Calls the callback of the frame for the operation, which writes its progress to the output. `MOVE` has no progress.
+trusted internal func call(
+    pos descriptor: DataPointer<bray.runtime.bootstrap.activation.Descriptor>,
+    pos frame: usize,
     pos operation: u32,
     pos argument: usize,
-    pos progress: &mut bray.runtime.bootstrap.activation.Progress,
-    pos records: &mut bray.runtime.bootstrap.ReportRecords,
-    pos driver: usize
-) -> Invocation
-    requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
-        operation < 5,
-        operation != 3 || argument < bray.runtime.bootstrap.activation.callback.EXIT_COUNT
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
-        trusted authorized(owner = &result.acquisition),
-        trusted outputs_owned(owner = &result.acquisition)
-    )
-    borrows(execution, progress, records)
-    writes()
-    uses(intrinsic)
-{
-    // The provider keeps the descriptor alive, not the cursor that leads to it.
-    let descriptor = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Descriptor>(
-        (trusted bray.runtime.bootstrap.activation.execution.access(cursor)).descriptor
-    );
-
-    return
-    {
-        acquisition = CallAcquisition {},
-        execution = std.memory.address_of<bray.runtime.bootstrap.activation.requirements.Execution>(execution),
-        descriptor = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Descriptor>(
-            address = descriptor
-        ),
-        context = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer),
-        operation = selected_operation(operation, argument),
-        progress = std.memory.address_of_mut<bray.runtime.bootstrap.activation.Progress>(progress),
-        records = std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(records),
-        driver = driver
-    };
-}
-
-// Fills the record slot that the invocation names, before the callback reads it.
-trusted internal func supply_records(
-    pos cursor: &bray.runtime.bootstrap.activation.run.Cursor,
-    pos owner: &Invocation,
-    pos records: bray.runtime.bootstrap.ReportRecords
+    pos output: &mut bray.runtime.bootstrap.activation.Progress
 )
     requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
-        trusted outputs_owned(owner = &owner.acquisition)
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
-        trusted outputs_owned(owner = &owner.acquisition)
-    )
-    writes(owner.records.*)
-    uses(raw_memory, unchecked_init)
-{
-    let permit = trusted lambda(pos owner: &Invocation)
-        requires(trusted outputs_owned(owner = &owner.acquisition))
-        ensures(
-            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportRecords>(pointer = owner.records, count = 1),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = owner.records)
-        )
-        executes(pure, total) {};
-
-    trusted permit(owner);
-    trusted std.memory.write<bray.runtime.bootstrap.ReportRecords>(owner.records, records);
-}
-
-// Returns the status of the action on this thread, and the thread.
-trusted internal func admit(
-    pos cursor: &bray.runtime.bootstrap.activation.run.Cursor,
-    pos owner: &Invocation
-) -> (u32, u64)
-    requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
+        trusted ready(descriptor = descriptor),
         trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted authorized(owner = &owner.acquisition),
-        trusted outputs_owned(owner = &owner.acquisition)
+        operation <= MOVE,
+        operation != RESOLVE || argument < EXIT_COUNT
     )
-    ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
-        trusted authorized(owner = &owner.acquisition),
-        trusted outputs_owned(owner = &owner.acquisition)
-    )
+    uses(foreign_call, layout_reinterpret, raw_memory)
 {
-    return trusted bray.runtime.bootstrap.execution.readiness_status(owner);
-}
-
-trusted internal func invoke(
-    pos mut owner: Invocation
-) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.ReportRecords)
-    requires(
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted authorized(owner = &owner.acquisition),
-        trusted outputs_owned(owner = &owner.acquisition),
-    )
-    ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report))
-{
-    trusted bray.runtime.bootstrap.execution.run_producer(&mut owner);
-
-    return trusted take_returned(owner);
-}
-
-trusted internal func take_returned(
-    pos owner: Invocation
-) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.ReportRecords)
-    requires(trusted returned(owner = &owner.acquisition))
-    ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report))
-    uses(raw_memory)
-{
-    let readable = trusted lambda(pos call: &Invocation)
-        requires(trusted returned(owner = &call.acquisition))
+    let permit = trusted lambda(pos descriptor: DataPointer<bray.runtime.bootstrap.activation.Descriptor>)
+        requires(trusted ready(descriptor = descriptor))
         ensures(
-            trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Progress>(
-                pointer = call.progress,
+            trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Descriptor>(
+                pointer = descriptor,
                 count = 1
             ),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Progress>(pointer = call.progress),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Progress>(pointer = call.progress),
-            trusted core.memory.valid_read<bray.runtime.bootstrap.ReportRecords>(pointer = call.records, count = 1),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportRecords>(pointer = call.records),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = call.records),
-            trusted core.memory.non_overlapping<u8>(
-                left = std.memory.byte_address<bray.runtime.bootstrap.activation.Progress>(call.progress),
-                left_count = std.memory.size_of<bray.runtime.bootstrap.activation.Progress>(),
-                right = std.memory.byte_address<bray.runtime.bootstrap.ReportRecords>(call.records),
-                right_count = std.memory.size_of<bray.runtime.bootstrap.ReportRecords>()
-            ),
+            trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Descriptor>(pointer = descriptor),
+            trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Descriptor>(pointer = descriptor)
         )
         executes(pure, total) {};
 
-    trusted readable(&owner);
+    trusted permit(descriptor);
 
-    let records = trusted std.memory.read<bray.runtime.bootstrap.ReportRecords>(owner.records);
-    let progress = trusted std.memory.read<bray.runtime.bootstrap.activation.Progress>(owner.progress);
+    let callbacks = trusted std.memory.read<bray.runtime.bootstrap.activation.Descriptor>(descriptor);
 
-    return (progress, records);
-}
-
-trusted internal func selected_operation(pos operation: u32, pos argument: usize) -> Operation
-    requires(operation < 5, operation != 3 || argument < bray.runtime.bootstrap.activation.callback.EXIT_COUNT)
-    executes(pure, total)
-    uses(intrinsic)
-{
-    return match operation
+    if operation == MOVE
     {
-        case 0 { yield Operation.Resume; }
-        case 1 { yield Operation.Cancel; }
-        case 2 { yield Operation.Broadcast; }
-        case 3
-        {
-            yield match argument
-            {
-                case 0 { yield Operation.Resolve(Exit.Completed); }
-                case 1 { yield Operation.Resolve(Exit.Cancelled); }
-                case 2 { yield Operation.Resolve(Exit.Panicked); }
-                case 3 { yield Operation.Resolve(Exit.RuntimeFailure); }
-                case 4 { yield Operation.Resolve(Exit.SynchronousDisposal); }
-                case _ { yield trusted core.target.abort(); }
-            };
-        }
-        case 4 { yield Operation.Move(argument); }
-        case _ { yield trusted core.target.abort(); }
-    };
-}
+        let callback = trusted std.memory.callable_from_pointer<MoveAction>(
+            action<MoveAction>(callbacks.move_completion.address)
+        );
 
-internal func exit_code(pos cleanup_exit: Exit) -> u32
-    executes(pure, total)
-{
-    return match cleanup_exit
+        trusted callback(frame, argument);
+
+        return;
+    }
+
+    if operation == RESOLVE
     {
-        case Completed { yield 0; }
-        case Cancelled { yield 1; }
-        case Panicked { yield 2; }
-        case RuntimeFailure { yield 3; }
-        case SynchronousDisposal { yield 4; }
-    };
-}
+        // A frame without cleanup leaves the progress alone, which means that the cleanup is complete.
+        output.kind = 1;
+    }
 
-internal func resumable(pos operation: Operation) -> bool
-    executes(pure, total)
-{
-    return match operation
+    let progress = std.memory.address_of_mut<bray.runtime.bootstrap.activation.Progress>(output);
+
+    if operation == RESOLVE
     {
-        case Resume | Cancel { yield true; }
-        case Resolve(cleanup_exit) { yield !(cleanup_exit matches Exit.SynchronousDisposal); }
-        case Broadcast | Move(_) { yield false; }
+        let callback = trusted std.memory.callable_from_pointer<ResolveAction>(
+            action<ResolveAction>(callbacks.resolve.address)
+        );
+
+        trusted callback(progress, frame, std.numeric.truncate_to<u32, usize>(argument));
+
+        return;
+    }
+
+    let selected = if operation == RESUME
+    {
+        yield callbacks.resume.address;
+    }
+    else if operation == CANCEL
+    {
+        yield callbacks.cancel.address;
+    }
+    else
+    {
+        yield callbacks.broadcast.address;
     };
-}
 
-trusted internal func execution(pos owner: &Invocation) -> &bray.runtime.bootstrap.activation.requirements.Execution
-    requires(trusted authorized(owner = &owner.acquisition))
-    ensures(trusted authorized(owner = &owner.acquisition))
-    executes(pure, total)
-    uses(raw_memory, unchecked_alias)
-{
-    let permit = trusted lambda(pos owner: &Invocation)
-        requires(trusted authorized(owner = &owner.acquisition))
-        ensures(
-            trusted core.memory.valid_read<bray.runtime.bootstrap.activation.requirements.Execution>(
-                pointer = owner.execution,
-                count = 1
-            ),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.requirements.Execution>(
-                pointer = owner.execution
-            ),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.requirements.Execution>(
-                pointer = owner.execution
-            ),
-            trusted core.memory.shared_alias_valid<bray.runtime.bootstrap.activation.requirements.Execution>(
-                pointer = owner.execution,
-                count = 1
-            ),
-            trusted core.memory.epoch_current<bray.runtime.bootstrap.activation.requirements.Execution>(
-                pointer = owner.execution,
-                count = 1
-            ),
-            trusted core.memory.synchronized_access<bray.runtime.bootstrap.activation.requirements.Execution>(
-                pointer = owner.execution,
-                count = 1
-            ),
-            trusted core.memory.movement_stable<bray.runtime.bootstrap.activation.requirements.Execution>(
-                pointer = owner.execution,
-                count = 1
-            ),
-            trusted core.memory.finalization_pending<bray.runtime.bootstrap.activation.requirements.Execution>(
-                pointer = owner.execution,
-                count = 1
-            )
-        )
-        executes(pure, total) {};
+    let callback = trusted std.memory.callable_from_pointer<ProgressAction>(action<ProgressAction>(selected));
 
-    trusted permit(owner);
-
-    return trusted &owner.execution.*;
+    trusted callback(progress, frame);
 }

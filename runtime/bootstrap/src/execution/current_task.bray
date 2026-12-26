@@ -70,6 +70,7 @@ trusted internal func take_task_view(
 trusted internal func selected_lane(pos selected: &Current) -> bray.runtime.bootstrap.scheduler.Lane
     requires(trusted view_owned(owner = &selected.acquisition), selected.status == 0)
     ensures(trusted view_owned(owner = &selected.acquisition))
+    writes()
 {
     let value = trusted context(selected);
 
@@ -133,11 +134,10 @@ trusted internal func dispatch_task(
 
     if !claim.active
     {
-        let turn: bray.runtime.bootstrap.task.Turn =
-        {
-            end = bray.runtime.bootstrap.task.End.Suspended,
-            execution = trusted bray.runtime.bootstrap.task.next_execution(reference)
-        };
+        let turn = bray.runtime.bootstrap.task.Turn.Paused(
+            bray.runtime.bootstrap.task.Pause.Suspended,
+            trusted bray.runtime.bootstrap.task.next_execution(reference)
+        );
 
         return (turn, failure.stage != 0);
     }
@@ -164,12 +164,14 @@ trusted internal func dispatch_task(
     core.atomic.store<u64, 0>(&value.registration, previous_registration);
     core.atomic.store<usize, 0>(&value.task, previous_task);
 
-    if turn.end matches bray.runtime.bootstrap.task.End.Finished(_)
+    let failed = if let bray.runtime.bootstrap.task.Turn.Paused(_, execution) = turn
     {
-        return (turn, false);
+        yield trusted bray.runtime.bootstrap.task.release_dispatch(claim, &execution, &failure);
     }
-
-    let failed = trusted bray.runtime.bootstrap.task.release_dispatch(claim, &turn.execution, &failure);
+    else
+    {
+        yield false;
+    };
 
     return (turn, failed);
 }

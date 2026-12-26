@@ -93,20 +93,24 @@ trusted internal func dispatch_ready(
     let reference = &dispatched;
     let (turn, failed) = trusted dispatch_task(selected, reference, ready.registration, ready.lane);
 
-    if let bray.runtime.bootstrap.task.End.Finished(audience) = turn.end
+    let (pause, execution) = match turn
     {
-        // Another thread can already have ended the task, so nothing may look at it anymore.
-        trusted bray.runtime.bootstrap.scheduler.notify(trusted scheduler_reference(owner), audience);
+        case bray.runtime.bootstrap.task.Turn.Finished(audience)
+        {
+            // Another thread can already have ended the task, so nothing may look at it anymore.
+            trusted bray.runtime.bootstrap.scheduler.notify(trusted scheduler_reference(owner), audience);
 
-        return;
-    }
+            return;
+        }
+        case bray.runtime.bootstrap.task.Turn.Paused(pause, execution) { yield (pause, execution); }
+    };
 
     if failed
     {
         trusted retain_ready_driver(trusted context(selected), owner, ready.registration);
     }
 
-    if let bray.runtime.bootstrap.task.End.Waiting(event) = turn.end
+    if let bray.runtime.bootstrap.task.Pause.Waiting(event) = pause
     {
         if trusted bray.runtime.bootstrap.event.wait_execution(owner, reference, event) != 0
         {
@@ -114,7 +118,7 @@ trusted internal func dispatch_ready(
         }
     }
 
-    let cause = if turn.end matches bray.runtime.bootstrap.task.End.Yielded
+    let cause = if pause matches bray.runtime.bootstrap.task.Pause.Yielded
     {
         yield bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT;
     }
@@ -128,7 +132,7 @@ trusted internal func dispatch_ready(
         owner,
         reference,
         ready.registration,
-        &turn.execution,
+        &execution,
         cause,
         // The worker that ran a movable task takes it again.
         failed || ready.lane.placement == 0

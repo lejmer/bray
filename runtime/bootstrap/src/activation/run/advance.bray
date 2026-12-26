@@ -17,8 +17,9 @@ trusted internal func advance(
         trusted selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
-        operation < 4,
-        operation != 3 || argument < bray.runtime.bootstrap.activation.callback.EXIT_COUNT,
+        operation < bray.runtime.bootstrap.activation.callback.MOVE,
+        operation != bray.runtime.bootstrap.activation.callback.RESOLVE || argument <
+            bray.runtime.bootstrap.activation.callback.EXIT_COUNT,
     )
     ensures(
         trusted selected(cursor = &cursor.*),
