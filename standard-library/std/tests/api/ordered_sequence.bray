@@ -102,6 +102,40 @@ trusted func sort_unstable_orders_a_large_list() -> Result<unit, std.memory.Memo
     return Ok(unit);
 }
 
+/// A sequence of its own, which only compares and exchanges elements.
+struct BorrowedSequence
+{
+    mut values: &mut [u32];
+}
+
+impl BorrowedSequenceOrdering = BorrowedSequence(std.order.OrderedSequence)
+{
+    type Element = u32;
+
+    func order_length() -> usize
+    {
+        return self.values.length();
+    }
+
+    func compare_indices(pos left: usize, pos right: usize) -> Ordering
+    {
+        return self.values[left].compare(&self.values[right]);
+    }
+
+    func compare_value(pos index: usize, pos value: &u32) -> Ordering
+    {
+        return self.values[index].compare(value);
+    }
+
+    mut func swap_indices(pos left: usize, pos right: usize)
+    {
+        let displaced: u32 = self.values[left];
+
+        self.values[left] = self.values[right];
+        self.values[right] = displaced;
+    }
+}
+
 /// Returns the element at `index` of a sequence with a shape that is hard for some ways to choose a pivot.
 func shaped(shape: usize, index: usize) -> u32
 {
@@ -126,6 +160,19 @@ func shaped(shape: usize, index: usize) -> u32
             };
         }
         case 5 { yield position % 40; }
+        case 6 { yield position % 125; }
+        case 7
+        {
+            // A few new elements behind a sequence in order.
+            yield if position < count - 30
+            {
+                yield position;
+            }
+            else
+            {
+                yield scrambled(position) % count;
+            };
+        }
         case _
         {
             yield if position == count - 1
@@ -140,28 +187,125 @@ func shaped(shape: usize, index: usize) -> u32
     };
 }
 
-@test
-trusted func sort_unstable_orders_sequences_of_every_shape() -> Result<unit, std.memory.MemoryLayoutError>
-{
-    let shapes: usize = 7;
+const SHAPES: usize = 9;
 
-    for shape in 0..shapes
+/// Counts how often each number up to `LARGE_COUNT` occurs.
+func occurrences(pos values: &[u32]) -> Result<std.collection.List<u32>, std.memory.MemoryLayoutError>
+{
+    let mut counts: std.collection.List<u32> = std.collection.List<u32>();
+
+    for _ in 0..LARGE_COUNT + 1
     {
-        let mut values: std.collection.List<u32> = std.collection.List<u32>();
-        let mut expected: std.collection.List<u32> = std.collection.List<u32>();
+        try counts.push(0);
+    }
+
+    for value in values.*
+    {
+        counts.as_slice_mut()[value.* as usize] += 1;
+    }
+
+    return Ok(counts);
+}
+
+/// Sorts a sequence of every shape in all ways, and checks that the same elements are in order afterwards.
+@test
+trusted func every_sort_orders_sequences_of_every_shape() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    for shape in 0..SHAPES
+    {
+        for way in 0..4
+        {
+            let mut values: std.collection.List<u32> = std.collection.List<u32>();
+
+            for index in 0..LARGE_COUNT
+            {
+                try values.push(shaped(shape = shape, index = index));
+            }
+
+            let expected: std.collection.List<u32> = try occurrences(values.as_slice());
+
+            match way
+            {
+                case 0 { values.sort_stable(); }
+                case 1 { values.sort_unstable(); }
+                case 2
+                {
+                    let mut borrowed: BorrowedSequence =
+                    {
+                        values = values.as_slice_mut()
+                    };
+
+                    borrowed.sort_stable();
+                }
+                case _
+                {
+                    let mut borrowed: BorrowedSequence =
+                    {
+                        values = values.as_slice_mut()
+                    };
+
+                    borrowed.sort_unstable();
+                }
+            }
+
+            assert_ascending(values.as_slice());
+
+            let counted: std.collection.List<u32> = try occurrences(values.as_slice());
+
+            for number in 0..expected.length()
+            {
+                assert(counted[number] == expected[number]);
+            }
+        }
+    }
+
+    return Ok(unit);
+}
+
+/// A value that is large enough for a split to move only the values on the wrong side of the pivot.
+struct LargeValue
+{
+    key: u32;
+    copies: [u32; 30];
+}
+
+impl LargeValueComparable = LargeValue(Comparable<LargeValue>)
+{
+    func compare(pos rhs: &LargeValue) -> Ordering
+    {
+        return self.key.compare(&rhs.key);
+    }
+}
+
+@test
+trusted func sort_unstable_orders_large_values_of_every_shape() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    for shape in 0..SHAPES
+    {
+        let mut values: std.collection.List<LargeValue> = std.collection.List<LargeValue>();
+        let mut keys: std.collection.List<u32> = std.collection.List<u32>();
 
         for index in 0..LARGE_COUNT
         {
-            try values.push(shaped(shape = shape, index = index));
-            try expected.push(shaped(shape = shape, index = index));
+            let key: u32 = shaped(shape = shape, index = index);
+
+            try keys.push(key);
+
+            try values.push(
+                {
+                    key = key,
+                    copies = [key; 30]
+                }
+            );
         }
 
         values.sort_unstable();
-        expected.sort_stable();
+        keys.sort_stable();
 
         for index in 0..LARGE_COUNT
         {
-            assert(values[index] == expected[index]);
+            assert(values[index].key == keys[index]);
+            assert(values[index].copies[29] == keys[index]);
         }
     }
 
@@ -186,6 +330,36 @@ trusted func a_part_without_steps_left_is_sorted_as_a_heap() -> Result<unit, std
     }
 
     return Ok(unit);
+}
+
+@test
+trusted func sort_stable_accepts_values_without_a_size() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<EmptyValue> = std.collection.List<EmptyValue>();
+
+    for _ in 0..100
+    {
+        try values.push( {});
+    }
+
+    values.sort_stable();
+
+    assert(values.length() == 100);
+
+    return Ok(unit);
+}
+
+/// Always comes before the value that it is compared with, so no order of them satisfies the comparison.
+struct EmptyValue {}
+
+impl EmptyValueComparable = EmptyValue(Comparable<EmptyValue>)
+{
+    func compare(pos rhs: &EmptyValue) -> Ordering
+    {
+        _ = rhs;
+
+        return Ordering.Greater;
+    }
 }
 
 @test
@@ -306,6 +480,33 @@ trusted func sort_unstable_orders_a_wrapped_deque() -> Result<unit, std.memory.M
 }
 
 @test
+trusted func sort_stable_orders_a_wrapped_deque_with_room_left() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.Deque<KeyedValue> = try wrapped_deque(count = 64);
+
+    for _ in 0..10
+    {
+        _ = values.pop_front();
+    }
+
+    values.sort_stable();
+
+    assert(values.length() == 54);
+    assert(values.capacity() == 64);
+
+    for index in 1..values.length()
+    {
+        let previous: &KeyedValue = &values[index - 1];
+        let current: &KeyedValue = &values[index];
+
+        assert(previous.key < current.key || previous.key == current.key && previous.position < current.position);
+        assert(current.bytes.as_slice()[0] == std.numeric.truncate_to<u8>(current.position));
+    }
+
+    return Ok(unit);
+}
+
+@test
 trusted func deque_search_uses_logical_positions() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut values: std.collection.Deque<i32> = try std.collection.Deque<i32>.with_capacity(3);
@@ -389,16 +590,94 @@ func sorting_a_slice_leaves_the_rest_of_its_array_unchanged()
     assert(values == [9, 1, 2, 3, 0]);
 }
 
-/// Panics when it is compared while `fails` is set, and counts how often values are dropped.
+/// A value whose comparisons answer without regard to the values.
+struct ContradictingValue
+{
+    answers: &core.atomic.Atomic<u32>;
+    key: u32;
+}
+
+impl ContradictingValueComparable = ContradictingValue(Comparable<ContradictingValue>)
+{
+    func compare(pos rhs: &ContradictingValue) -> Ordering
+    {
+        _ = rhs;
+
+        let answer: u32 = core.atomic.fetch_add<u32, 0>(self.answers, 1);
+
+        // At first all values are less than each other, so splitting them makes no progress.
+        if answer == 0 || answer > 1000000 && scrambled(answer) < 30000
+        {
+            return Ordering.Greater;
+        }
+
+        return Ordering.Less;
+    }
+}
+
+const CONTRADICTING_COUNT: u32 = 200;
+
+@test
+trusted func contradicting_comparisons_keep_every_value() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    for way in 0..4
+    {
+        let answers = core.atomic.initialize<u32>(
+            if way < 2
+            {
+                yield 0;
+            }
+            else
+            {
+                yield 1000001;
+            }
+        );
+
+        let mut values: std.collection.List<ContradictingValue> = std.collection.List<ContradictingValue>();
+        let mut found: [bool; CONTRADICTING_COUNT as usize] = [false; CONTRADICTING_COUNT as usize];
+
+        for key in 0..CONTRADICTING_COUNT
+        {
+            try values.push(
+                {
+                    answers = &answers,
+                    key = key
+                }
+            );
+        }
+
+        if way % 2 == 0
+        {
+            values.sort_stable();
+        }
+        else
+        {
+            values.sort_unstable();
+        }
+
+        for value in values
+        {
+            assert(!found[value.key as usize]);
+
+            found[value.key as usize] = true;
+        }
+
+        assert(values.length() == 200);
+    }
+
+    return Ok(unit);
+}
+
+/// A value whose comparisons panic once a number of them is used up.
 struct FallibleValue
 {
     dropped: &core.atomic.Atomic<usize>;
+    comparisons: &core.atomic.Atomic<usize>;
     key: u32;
-    fails: bool;
 
     destruct()
     {
-        core.atomic.store<usize, 4>(self.dropped, core.atomic.load<usize, 1>(self.dropped) + 1);
+        _ = core.atomic.fetch_add<usize, 0>(self.dropped, 1);
     }
 }
 
@@ -406,57 +685,125 @@ impl FallibleValueComparable = FallibleValue(Comparable<FallibleValue>)
 {
     func compare(pos rhs: &FallibleValue) -> Ordering
     {
-        if self.fails || rhs.fails
+        if core.atomic.load<usize, 0>(self.comparisons) == 0
         {
             panic("this value cannot be compared");
         }
+
+        _ = core.atomic.fetch_sub<usize, 0>(self.comparisons, 1);
 
         return self.key.compare(&rhs.key);
     }
 }
 
+const FALLIBLE_COUNT: u32 = 40;
+
 @test
 trusted func a_failed_comparison_leaves_every_value_in_the_list() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let dropped = core.atomic.initialize<usize>(0);
-    let count: u32 = 40;
+    // Without an ascending start the values are split. With a long one the rest is merged into it.
+    try fail_each_comparison(ascending = 0, stable = false);
 
-    {
-        let mut values: std.collection.List<FallibleValue> = std.collection.List<FallibleValue>();
-
-        for key in 0..count
-        {
-            try values.push(
-                {
-                    dropped = &dropped,
-                    key = count - key,
-                    fails = key == 37
-                }
-            );
-        }
-
-        let sorted: Result<unit, PanicReport> = catch
-        {
-            values.sort_stable();
-
-            yield unit;
-        };
-
-        _ = std.testing.assert_error<unit, PanicReport>(sorted);
-
-        let mut key_sum: u32 = 0;
-
-        for value in values
-        {
-            key_sum += value.key;
-        }
-
-        assert(values.length() == 40);
-        assert(key_sum == 820);
-        assert(core.atomic.load<usize, 1>(&dropped) == 0);
-    }
-
-    assert(core.atomic.load<usize, 1>(&dropped) == 40);
+    try fail_each_comparison(ascending = 0, stable = true);
+    try fail_each_comparison(ascending = FALLIBLE_COUNT * 3 / 4, stable = false);
+    try fail_each_comparison(ascending = FALLIBLE_COUNT * 3 / 4, stable = true);
 
     return Ok(unit);
+}
+
+/// Sorts the same values with more and more comparisons until no comparison fails.
+func fail_each_comparison(ascending: u32, stable: bool) -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut count: usize = 0;
+
+    loop
+    {
+        let dropped = core.atomic.initialize<usize>(0);
+        let comparisons = core.atomic.initialize<usize>(count);
+
+        let failed: bool = try sorting_fails(
+            ascending = ascending,
+            stable = stable,
+            dropped = &dropped,
+            comparisons = &comparisons
+        );
+
+        assert(core.atomic.load<usize, 0>(&dropped) == 40);
+
+        if !failed
+        {
+            break;
+        }
+
+        count += 1;
+    }
+
+    assert(count > 40);
+
+    return Ok(unit);
+}
+
+/// Sorts a list of values and checks that every value stays in it.
+func sorting_fails(
+    ascending: u32,
+    stable: bool,
+    dropped: &core.atomic.Atomic<usize>,
+    comparisons: &core.atomic.Atomic<usize>
+) -> Result<bool, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<FallibleValue> = std.collection.List<FallibleValue>();
+
+    for index in 0..FALLIBLE_COUNT
+    {
+        let key: u32 = if index < ascending
+        {
+            yield index;
+        }
+        else
+        {
+            yield index * 17 % FALLIBLE_COUNT;
+        };
+
+        try values.push(
+            {
+                dropped = dropped,
+                comparisons = comparisons,
+                key = key
+            }
+        );
+    }
+
+    let expected: u32 = key_sum(values.as_slice());
+
+    let sorted: Result<unit, PanicReport> = catch
+    {
+        if stable
+        {
+            values.sort_stable();
+        }
+        else
+        {
+            values.sort_unstable();
+        }
+
+        yield unit;
+    };
+
+    assert(values.length() == 40);
+    assert(key_sum(values.as_slice()) == expected);
+    assert(core.atomic.load<usize, 0>(dropped) == 0);
+
+    return Ok(sorted matches Error(_));
+}
+
+func key_sum(pos values: &[FallibleValue]) -> u32
+{
+    let mut sum: u32 = 0;
+
+    for value in values.*
+    {
+        sum += value.key * value.key;
+    }
+
+    return sum;
 }

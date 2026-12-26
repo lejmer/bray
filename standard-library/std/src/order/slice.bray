@@ -1,6 +1,7 @@
 module std.order;
 
 using std.memory;
+using internal std.order.places;
 
 /// Searches and sorts the elements of a slice.
 impl SliceOrderedSequence = [T](OrderedSequence)
@@ -26,6 +27,16 @@ impl SliceOrderedSequence = [T](OrderedSequence)
     mut func swap_indices(pos left: usize, pos right: usize)
     {
         internal std.memory.swap_elements<T>(&mut self, left = left, right = right);
+    }
+
+    mut func sort_stable()
+    {
+        internal std.order.places.sort_stable<T>(&mut self);
+    }
+
+    mut func sort_unstable()
+    {
+        internal std.order.places.sort_unstable<T>(&mut self);
     }
 }
 
@@ -53,5 +64,15 @@ impl ArrayOrderedSequence = [T; N](OrderedSequence)
     mut func swap_indices(pos left: usize, pos right: usize)
     {
         internal std.memory.swap_elements<T>(&mut self[..], left = left, right = right);
+    }
+
+    mut func sort_stable()
+    {
+        internal std.order.places.sort_stable<T>(&mut self[..]);
+    }
+
+    mut func sort_unstable()
+    {
+        internal std.order.places.sort_unstable<T>(&mut self[..]);
     }
 }

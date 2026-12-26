@@ -1,0 +1,352 @@
+trusted internal module std.order.places;
+
+using core.memory;
+using std.memory;
+using std.numeric;
+using std.order;
+using internal std.order;
+
+/// The elements of a slice, which sorting reaches without checking again that an index lies within the slice.
+///
+/// No algorithm of `std.order` uses another index, even if the comparisons contradict each other.
+internal struct Places<T>
+{
+    first: DataPointer<T>;
+    count: usize;
+}
+
+impl PlacesOrderedSequence = Places<T>(std.order.OrderedSequence)
+    with(T: TotalOrder<T>)
+{
+    type Element = T;
+
+    func order_length() -> usize
+    {
+        return self.count;
+    }
+
+    func compare_indices(pos left: usize, pos right: usize) -> Ordering
+    {
+        return self.compare_value(left, borrow_place<T>(self.first, right));
+    }
+
+    func compare_value(pos index: usize, pos value: &T) -> Ordering
+    {
+        return borrow_place<T>(self.first, index).compare(value);
+    }
+
+    mut func swap_indices(pos left: usize, pos right: usize)
+    {
+        swap_places<T>(self.first, left, right);
+    }
+}
+
+/// Sorts a slice without preserving the relative order of equal elements.
+internal func sort_unstable<T>(pos values: &mut [T])
+    with(T: TotalOrder<T>)
+{
+    let count: usize = values.length();
+
+    if count < 2
+    {
+        return;
+    }
+
+    let mut places: Places<T> =
+    {
+        first = std.memory.address_of_mut<T>(&mut values[0]),
+        count = count,
+    };
+
+    places.sort_unstable();
+}
+
+/// Sorts a slice while preserving the relative order of equal elements.
+trusted internal func sort_stable<T>(pos values: &mut [T])
+    with(T: TotalOrder<T>)
+    uses(manual_alloc)
+{
+    let count: usize = values.length();
+
+    if count < 2
+    {
+        return;
+    }
+
+    let mut places: Places<T> =
+    {
+        first = std.memory.address_of_mut<T>(&mut values[0]),
+        count = count,
+    };
+
+    let ascending: usize = internal std.order.ascending_start<Places<T>>(&mut places, count = count);
+
+    if ascending == count
+    {
+        return;
+    }
+
+    if count <= internal std.order.SORTED_RUN_LENGTH
+    {
+        internal std.order.sort_run<Places<T>>(&mut places, start = 0, end = count);
+
+        return;
+    }
+
+    let layout: std.memory.MemoryLayout = match std.memory.layout_of<T>(count = count)
+    {
+        case Ok(layout) { yield layout; }
+        case Error(_) { panic("the elements of a slice have a layout"); }
+    };
+
+    let allocation: std.memory.RawAllocation = trusted std.memory.allocate(layout);
+    let spare: DataPointer<T> = spare_places<T>(&allocation);
+
+    // Elements that were added to a sorted slice only have to be sorted themselves.
+    let start: usize = if ascending >= count / 2
+    {
+        yield ascending;
+    }
+    else
+    {
+        yield 0;
+    };
+
+    let steps: usize = internal std.order.split_limit(count = count - start);
+
+    sort_part<T>(&mut places, spare, start = start, end = count, steps = steps);
+
+    if start > 0
+    {
+        merge<T>(&mut places, spare, middle = start);
+    }
+}
+
+/// Sorts `start..end` by splitting it at a pivot, and by merging in place after `steps` splits.
+///
+/// The spare memory has room for all of these elements.
+trusted internal func sort_part<T>(
+    pos places: &mut Places<T>,
+    pos spare: DataPointer<T>,
+    start: usize,
+    end: usize,
+    steps: usize,
+)
+    with(T: TotalOrder<T>)
+{
+    let mut first: usize = start;
+    let mut last: usize = end;
+    let mut left_steps: usize = steps;
+
+    while last - first > internal std.order.SORTED_RUN_LENGTH
+    {
+        if left_steps == 0
+        {
+            let mut part: Places<T> =
+            {
+                first = place<T>(places.first, first, count = last - first),
+                count = last - first,
+            };
+
+            part.sort_stable();
+
+            return;
+        }
+
+        left_steps -= 1;
+
+        let pivot: usize = internal std.order.choose_pivot<Places<T>>(&places.*, start = first, count = last - first);
+        let split: usize = split_at<T>(&mut places.*, spare, pivot, start = first, end = last, keeps_equal = false);
+
+        // The pivot is then the smallest element of the part, and still where it was.
+        if split == first
+        {
+            first = split_at<T>(&mut places.*, spare, pivot, start = first, end = last, keeps_equal = true);
+
+            continue;
+        }
+
+        // The call sorts the smaller part, so the calls nest at most logarithmically deep.
+        if split - first < last - split
+        {
+            sort_part<T>(&mut places.*, spare, start = first, end = split, steps = left_steps);
+            first = split;
+        }
+        else
+        {
+            sort_part<T>(&mut places.*, spare, start = split, end = last, steps = left_steps);
+            last = split;
+        }
+    }
+
+    internal std.order.sort_run<Places<T>>(&mut places.*, start = first, end = last);
+}
+
+/// Moves the elements less than the pivot to the front, or with `keeps_equal` those that aren't greater.
+///
+/// Returns where the others start. Both groups keep their order.
+///
+/// Every element stays in its place until the last comparison, so a comparison that panics can't lose one. The copy of
+/// an element is made after its last comparison, because comparing can change what an element stores.
+trusted internal func split_at<T>(
+    pos places: &mut Places<T>,
+    pos spare: DataPointer<T>,
+    pos pivot: usize,
+    start: usize,
+    end: usize,
+    keeps_equal: bool,
+) -> usize
+    with(T: TotalOrder<T>)
+{
+    let count: usize = end - start;
+    let mut front: usize = 0;
+    let mut pivot_place: usize = 0;
+
+    // The front group fills the spare memory from its start, and the others from its end in reverse order.
+    for offset in 0..count
+    {
+        let index: usize = start + offset;
+
+        let in_front: bool = internal std.order.belongs_in_front<Places<T>>(
+            &places.*,
+            index,
+            pivot = pivot,
+            keeps_equal = keeps_equal
+        );
+
+        // The next element overwrites the copy in the group that this one doesn't belong to. Choosing one of the places
+        // would take a jump that nobody can predict.
+        let behind: usize = count - 1 - (offset - front);
+
+        copy_place<T>(places.first, index, spare, front, count = 1);
+        copy_place<T>(places.first, index, spare, behind, count = 1);
+
+        if index == pivot
+        {
+            pivot_place = if in_front
+            {
+                yield front;
+            }
+            else
+            {
+                yield behind;
+            };
+        }
+
+        if in_front
+        {
+            front += 1;
+        }
+    }
+
+    copy_place<T>(places.first, pivot, spare, pivot_place, count = 1);
+    copy_place<T>(spare, 0, places.first, start, count = front);
+
+    for offset in front..count
+    {
+        copy_place<T>(spare, count - 1 - (offset - front), places.first, start + offset, count = 1);
+    }
+
+    return start + front;
+}
+
+/// Merges the sorted neighbors in front of `middle` and behind it.
+///
+/// Every element stays in its place until the last comparison, as in `split_at`.
+trusted internal func merge<T>(pos places: &mut Places<T>, pos spare: DataPointer<T>, middle: usize)
+    with(T: TotalOrder<T>)
+{
+    let count: usize = places.count;
+    let mut left: usize = 0;
+    let mut right: usize = middle;
+
+    while left < middle && right < count
+    {
+        let new_place: usize = left + (right - middle);
+
+        if places.compare_indices(right, left) == Ordering.Less
+        {
+            copy_place<T>(places.first, right, spare, new_place, count = 1);
+            right += 1;
+        }
+        else
+        {
+            copy_place<T>(places.first, left, spare, new_place, count = 1);
+            left += 1;
+        }
+    }
+
+    // The rest of the second group is already in its place.
+    let merged: usize = left + (right - middle);
+
+    copy_place<T>(places.first, left, spare, merged, count = middle - left);
+    copy_place<T>(spare, 0, places.first, 0, count = right);
+}
+
+trusted internal func spare_places<T>(pos spare: &std.memory.RawAllocation) -> DataPointer<T>
+    uses(layout_reinterpret)
+{
+    return trusted std.memory.reinterpret<T, u8>(spare.pointer.address);
+}
+
+trusted internal func borrow_place<T>(pos first: DataPointer<T>, pos index: usize) -> &T
+    uses(raw_memory, unchecked_alias)
+{
+    let address: DataPointer<T> = place<T>(first, index, count = 1);
+
+    return trusted &address.*;
+}
+
+trusted internal func swap_places<T>(pos first: DataPointer<T>, pos left: usize, pos right: usize)
+    uses(raw_memory, unchecked_init)
+{
+    let displaced: T = trusted std.memory.read<T>(place<T>(first, left, count = 1));
+    let replacement: T = trusted std.memory.read<T>(place<T>(first, right, count = 1));
+
+    trusted std.memory.write<T>(place<T>(first, left, count = 1), replacement);
+    trusted std.memory.write<T>(place<T>(first, right, count = 1), displaced);
+}
+
+/// Copies `count` elements between the slice and the spare memory, which share no memory.
+trusted internal func copy_place<T>(
+    pos source: DataPointer<T>,
+    pos from: usize,
+    pos destination: DataPointer<T>,
+    pos to: usize,
+    count: usize,
+)
+    uses(raw_memory, unchecked_init)
+{
+    let authorize = trusted lambda(pos left: DataPointer<T>, pos right: DataPointer<T>, pos count: usize)
+        ensures(
+            trusted core.memory.non_overlapping<T>(left = left, left_count = count, right = right, right_count = count),
+        )
+        executes(pure, total) {};
+
+    let old_place: DataPointer<T> = place<T>(source, from, count = count);
+    let new_place: DataPointer<T> = place<T>(destination, to, count = count);
+
+    authorize(old_place, new_place, count);
+
+    trusted std.memory.copy<T>(old_place, new_place, count = count);
+}
+
+/// Returns the address of `count` elements behind `first`. The caller vouches that the memory holds them.
+trusted internal func place<T>(pos first: DataPointer<T>, pos index: usize, count: usize) -> DataPointer<T>
+    ensures(
+        trusted core.memory.valid_read<T>(pointer = result, count = count),
+        trusted core.memory.valid_write<T>(pointer = result, count = count),
+        trusted core.memory.aligned_for<T>(pointer = result),
+        trusted core.memory.initialized_as<T>(pointer = result),
+        trusted core.memory.initialized_range_as<T>(pointer = result, count = count),
+        trusted core.memory.shared_alias_valid<T>(pointer = result, count = count),
+        trusted core.memory.exclusive_alias_valid<T>(pointer = result, count = count),
+        trusted core.memory.epoch_current<T>(pointer = result, count = count),
+        trusted core.memory.synchronized_access<T>(pointer = result, count = count),
+        trusted core.memory.movement_stable<T>(pointer = result, count = count),
+        trusted core.memory.finalization_pending<T>(pointer = result, count = count),
+    )
+    executes(pure, total)
+{
+    return std.memory.offset<T>(first, elements = std.numeric.truncate_to<isize>(index));
+}
