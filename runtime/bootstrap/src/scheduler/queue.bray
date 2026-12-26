@@ -157,7 +157,7 @@ trusted internal func unlink(pos state: &mut State, pos index: usize)
     }
 }
 
-trusted internal func enqueue(pos state: &mut State, pos index: usize, pos cause: u32)
+trusted internal func enqueue(pos state: &mut State, pos index: usize)
 {
     let (lane, cached) =
     {
@@ -176,7 +176,6 @@ trusted internal func enqueue(pos state: &mut State, pos index: usize, pos cause
 
     row.order = order;
     row.phase = Phase.Ready;
-    row.cause = cause;
     row.queue = owner;
     row.previous = tail;
     row.next = 0;
@@ -194,7 +193,7 @@ trusted internal func enqueue(pos state: &mut State, pos index: usize, pos cause
 }
 
 // Makes a task ready again. A running one becomes ready when its turn ends. True means that it is in its queue now.
-trusted internal func make_ready(pos state: &mut State, pos index: usize, pos cause: u32) -> bool
+trusted internal func make_ready(pos state: &mut State, pos index: usize) -> bool
 {
     let row = entry(state, index);
 
@@ -202,16 +201,13 @@ trusted internal func make_ready(pos state: &mut State, pos index: usize, pos ca
     {
         case Phase.Waits
         {
-            enqueue(state, index, cause);
+            enqueue(state, index);
 
             return true;
         }
         case Phase.Runs
         {
-            if row.pending == 0
-            {
-                row.pending = cause;
-            }
+            row.pending = true;
 
             return false;
         }
@@ -220,12 +216,7 @@ trusted internal func make_ready(pos state: &mut State, pos index: usize, pos ca
 }
 
 // Returns 1 if the task entered its queue, 0 if that wasn't necessary, and 2 for a task that isn't registered.
-trusted internal func wake_registration(
-    pos owner: &Reference,
-    pos registration: u64,
-    pos cause: u32,
-    pos follower: Follower
-) -> u32
+trusted internal func wake_registration(pos owner: &Reference, pos registration: u64, pos follower: Follower) -> u32
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
@@ -242,7 +233,7 @@ trusted internal func wake_registration(
             return 2;
         }
 
-        if !make_ready(state, index, cause)
+        if !make_ready(state, index)
         {
             return 0;
         }
@@ -257,13 +248,14 @@ trusted internal func wake_registration(
 
 // Ends the last turn of a task, and makes the one that waits for its outcome ready. The audience has to learn of it
 // once the outcome is visible. False means that the row stays until `withdraw_registration`, because the tasks that
-// this one started need to know who receives its result.
+// this one started need to know who receives its result. With `takes`, the follower also takes its next task.
 trusted internal func finish_registration(
     pos owner: &Reference,
     pos registration: u64,
     pos waiter: u64,
-    pos follower: Follower
-) -> (Audience, bool)
+    pos follower: Follower,
+    pos takes: bool
+) -> (Handover, bool)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
@@ -304,13 +296,14 @@ trusted internal func finish_registration(
     }
 
     let freed = release_running(state, value.limit);
-    let woken = waiting != 0 && make_ready(state, waiting, WAKE_EXPLICIT);
+    let woken = waiting != 0 && make_ready(state, waiting);
+    let following = take_next(state, value.limit, follower, takes);
 
     let audience = if watched || freed || state.selective
     {
         yield Audience.Everyone;
     }
-    else if woken
+    else if woken && following != waiting
     {
         yield ready_audience(entry(state, waiting).lane, follower);
     }
@@ -319,7 +312,13 @@ trusted internal func finish_registration(
         yield Audience.Nobody;
     };
 
-    return (audience, vacated);
+    let handover: Handover =
+    {
+        audience = audience,
+        next = take_row(state, following)
+    };
+
+    return (handover, vacated);
 }
 
 // Ends the row that a finished task left to the tasks that it started.

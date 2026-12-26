@@ -7,10 +7,6 @@ using std.memory;
 using std.sync;
 using internal bray.runtime.bootstrap.host;
 
-internal const WAKE_EXPLICIT: u32 = 1;
-
-internal const WAKE_CANCELLATION: u32 = 2;
-
 // Each owned reference holds one queue-storage count. Borrowed access does not
 // create another count or grant permission to release the enclosing owner.
 @layout(c)
@@ -47,10 +43,19 @@ internal struct Observation
     task: u64;
     registration: u64;
     lane: Lane;
-    cause: u32;
 }
 
-// The thread that `acquire` gave this task runs its next turn. Until that turn ends, the task stays alive.
+// What a thread does after the scheduler has ended the turn that it ran.
+@copy
+internal struct Handover
+{
+    // The threads that have to learn of the end.
+    audience: Audience;
+    // The task that this thread took to run next.
+    next: Observation?;
+}
+
+// The thread that took this task from the scheduler runs its next turn. Until that turn ends, the task stays alive.
 trusted internal predicate turn_acquired(owner: &Observation);
 
 // What the task of a row does.
@@ -90,8 +95,8 @@ internal struct Entry
     mut queue: usize;
     mut previous: usize;
     mut next: usize;
-    mut cause: u32;
-    mut pending: u32;
+    // A wake came while the task ran.
+    mut pending: bool;
     // The value of `readied` when the row became ready.
     mut order: u64;
     mut slot: bool;
@@ -187,8 +192,7 @@ internal func vacant_entry() -> Entry
         queue = 0,
         previous = 0,
         next = 0,
-        cause = 0,
-        pending = 0,
+        pending = false,
         order = 0,
         slot = false,
         watched = false,

@@ -16,76 +16,85 @@ internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32, po
 {
     let value = trusted domain(owner);
 
-    let selected: Observation? =
+    let mut guard = trusted lock(value);
+    let state = guard.get();
+
+    if state.running == value.limit
     {
-        let mut guard = trusted lock(value);
-        let state = guard.get();
+        return none;
+    }
 
-        if state.running == value.limit
+    let index = if let ?registration = within
+    {
+        state.selective = true;
+
+        let root = index_of(state, registration);
+
+        if root == 0
         {
             return none;
         }
 
-        let root = if let ?registration = within
-        {
-            state.selective = true;
-
-            let index = index_of(state, registration);
-
-            if index == 0
-            {
-                return none;
-            }
-
-            yield index;
-        }
-        else
-        {
-            yield 0;
-        };
-
-        let index = if root == 0
-        {
-            yield first_ready(state, thread, lanes);
-        }
-        else
-        {
-            yield first_dependency(state, root, thread, lanes);
-        };
-
-        if index == 0
-        {
-            return none;
-        }
-
-        let queue_index = entry(state, index).queue;
-
-        unlink(state, index);
-
-        if queue(state, queue_index).head != 0 && state.tail != queue_index
-        {
-            unlink_queue(state, queue_index);
-            append_queue(state, queue_index);
-        }
-
-        state.running += 1;
-
-        let row = entry(state, index);
-
-        row.phase = Phase.Runs;
-        row.pending = 0;
-        row.slot = true;
-
-        yield
-        {
-            task = row.task,
-            registration = row.registration,
-            lane = row.lane,
-            cause = row.cause
-        };
+        yield first_dependency(state, root, thread, lanes);
+    }
+    else
+    {
+        yield first_ready(state, thread, lanes);
     };
 
-    return selected;
+    return take_row(state, index);
+}
+
+// Takes the next task for the thread whose turn just ended, if it asks for one.
+trusted internal func take_next(
+    pos state: &mut State,
+    pos limit: usize,
+    pos follower: Follower,
+    pos takes: bool
+) -> usize
+{
+    return if takes && state.running < limit
+    {
+        yield first_ready(state, follower.thread, follower.lanes);
+    }
+    else
+    {
+        yield 0;
+    };
+}
+
+// Starts the turn of a ready task. Zero stands for no task.
+trusted internal func take_row(pos state: &mut State, pos index: usize) -> Observation?
+{
+    if index == 0
+    {
+        return none;
+    }
+
+    let queue_index = entry(state, index).queue;
+
+    unlink(state, index);
+
+    if queue(state, queue_index).head != 0 && state.tail != queue_index
+    {
+        unlink_queue(state, queue_index);
+        append_queue(state, queue_index);
+    }
+
+    state.running += 1;
+
+    let row = entry(state, index);
+
+    row.phase = Phase.Runs;
+    row.pending = false;
+    row.slot = true;
+
+    return
+    {
+        task = row.task,
+        registration = row.registration,
+        lane = row.lane
+    };
 }
 
 trusted internal func first_ready(pos state: &mut State, pos thread: u64, pos lanes: u32) -> usize
@@ -112,19 +121,20 @@ internal func serves(pos lane: Lane, pos thread: u64, pos lanes: u32) -> bool
     return lanes & (1 << lane.placement) != 0 && (lane.placement == 0 || lane.thread == thread);
 }
 
-// Ends the turn of a task that continues where its requirements put it, and returns that lane. A wake that came during
-// the turn, or else `cause`, makes the task ready again. `awaited` is the registration of the task that this one now
-// waits for, or zero. Nothing changes without a lane as the result, because the task then needs a movable lane and the
-// caller hasn't made sure of a worker.
+// Ends the turn of a task that its requirements put on a lane, and returns that lane. The task is ready again if it
+// `continues` or if a wake came during the turn. `awaited` is the registration of the task that it now waits for, or
+// zero. With `takes`, the follower also takes its next task, which is the second result. Nothing changes without a
+// result, because the task then needs a movable lane and the caller hasn't made sure of a worker.
 trusted internal func release_registration(
     pos owner: &Reference,
     pos registration: u64,
     pos requirements: Requirements,
     pos staffed: bool,
-    pos cause: u32,
+    pos continues: bool,
     pos awaited: u64,
-    pos follower: Follower
-) -> Lane?
+    pos follower: Follower,
+    pos takes: bool
+) -> (Lane, Observation?)?
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
@@ -132,7 +142,7 @@ trusted internal func release_registration(
     let value = trusted domain(owner);
     let (chosen, status) = choose_lane(value.capabilities, core.atomic.load<u64, 1>(&value.main), requirements);
 
-    let (audience, lane): (Audience, Lane) =
+    let (handover, lane): (Handover, Lane) =
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
@@ -156,14 +166,7 @@ trusted internal func release_registration(
             return none;
         }
 
-        let pending = if row.pending != 0
-        {
-            yield row.pending;
-        }
-        else
-        {
-            yield cause;
-        };
+        let ready = row.pending || continues;
 
         row.phase = Phase.Waits;
         row.slot = false;
@@ -173,16 +176,18 @@ trusted internal func release_registration(
 
         let freed = release_running(state, value.limit);
 
-        if pending != 0
+        if ready
         {
-            enqueue(state, index, pending);
+            enqueue(state, index);
         }
+
+        let following = take_next(state, value.limit, follower, takes);
 
         let audience = if freed || awaited != 0 && state.selective
         {
             yield Audience.Everyone;
         }
-        else if pending != 0
+        else if ready && following != index
         {
             yield ready_audience(lane, follower);
         }
@@ -191,10 +196,16 @@ trusted internal func release_registration(
             yield Audience.Nobody;
         };
 
-        yield (audience, lane);
+        let handover: Handover =
+        {
+            audience = audience,
+            next = take_row(state, following)
+        };
+
+        yield (handover, lane);
     };
 
-    announce(value, audience);
+    announce(value, handover.audience);
 
-    return lane;
+    return (lane, handover.next);
 }

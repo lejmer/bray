@@ -51,6 +51,8 @@ internal struct Dispatch
     driver: usize;
     // This thread as the one that takes a task next.
     follower: bray.runtime.bootstrap.scheduler.Follower;
+    // The end of the turn also takes the next task for this thread.
+    takes: bool;
     root: usize;
     active: bool;
     // The dispatch started with a worker failure, which only it can clear.
@@ -96,7 +98,8 @@ trusted internal func dispatch_reference(pos owner: &Dispatch) -> &Reference
 trusted internal func acquire_dispatch(
     pos reference: &Reference,
     pos driver: usize,
-    pos follower: bray.runtime.bootstrap.scheduler.Follower
+    pos follower: bray.runtime.bootstrap.scheduler.Follower,
+    pos takes: bool
 ) -> (Dispatch, bray.runtime.bootstrap.worker.Failure)
     requires(trusted retained(owner = reference), trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(
@@ -124,6 +127,7 @@ trusted internal func acquire_dispatch(
                 reference = reference,
                 driver = driver,
                 follower = follower,
+                takes = takes,
                 root = 0,
                 active = false,
                 failed = failure.stage != 0
@@ -146,6 +150,7 @@ trusted internal func acquire_dispatch(
         reference = reference,
         driver = driver,
         follower = follower,
+        takes = takes,
         root = root,
         active = true,
         failed = failure.stage != 0
