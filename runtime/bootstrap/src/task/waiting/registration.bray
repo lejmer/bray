@@ -216,10 +216,7 @@ trusted internal func same_task_wait(pos owner: &WaitRegistration, pos child: &R
 {
     return match owner.resources.target
     {
-        case WaitTarget.Task(reference)
-        {
-            yield reference.runtime == child.runtime && reference.handle == child.handle;
-        }
+        case WaitTarget.Task(reference) { yield same_task(&reference, child); }
         case WaitTarget.Event(_) { yield false; }
     };
 }

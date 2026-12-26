@@ -113,40 +113,31 @@ internal func admit_locked(
     ensures(trusted arena_retained(owner = directory))
     borrows(entries.*, prepared.*, directory.pointer.address.*)
 {
-    while true
+    let kept = entries.reserved;
+
+    match consume grow(entries, prepared, kept)
     {
-        let kept = entries.reserved;
-
-        match consume grow(entries, prepared, kept)
+        case Ok(ready)
         {
-            case Ok(ready)
+            if !ready
             {
-                if !ready
-                {
-                    return Ok(none);
-                }
+                return Ok(none);
             }
-            case Error(request) { return Error(request); }
         }
-
-        let next = entries.free;
-
-        if slot_at(entries, next).record.count == 0 && prepared.record.count == 0
-        {
-            return Error(Growth.Record);
-        }
-
-        let reference = trusted take_cell(entries, &mut prepared.record, directory);
-
-        if reference matches ?_
-        {
-            return Ok(reference);
-        }
+        case Error(request) { return Error(request); }
     }
+
+    let next = entries.free;
+
+    if slot_at(entries, next).record.count == 0 && prepared.record.count == 0
+    {
+        return Error(Growth.Record);
+    }
+
+    return Ok(trusted take_cell(entries, &mut prepared.record, directory));
 }
 
-// Commits the next available cell, or drops it from the arena when its generations are used up. A cell without a record
-// takes the given one.
+// Commits the next available cell. A cell without a record takes the given one.
 trusted internal func take_cell(
     pos entries: &mut Entries,
     pos spare: &mut bray.runtime.bootstrap.ReportRecords,
@@ -156,33 +147,14 @@ trusted internal func take_cell(
     ensures(trusted arena_retained(owner = directory))
     borrows(entries.*, directory.pointer.address.*)
 {
-    let runtime = (trusted arena(directory)).identity;
     let index = entries.free;
     let slot = slot_at(entries, index);
     let next = slot.next;
 
-    if slot.generation == 0x7fffffff
-    {
-        // Exhausted cells are never reused, so an old handle cannot
-        // become current after generation wraparound.
-        entries.free = next;
-
-        entries.available -= 1;
-
-        return none;
-    }
-
-    slot.generation += 1;
-
-    let generation = slot.generation;
-
     slot.next = 0;
-    slot.runtime = runtime;
     core.atomic.store<usize, 4>(&slot.cancellation, 0);
 
-    let storage_owner: ArenaReference? = trusted retain_arena(directory);
-
-    slot.arena_owner = internal std.memory.store_without_cleanup<(ArenaReference?)>(storage_owner);
+    slot.arena = directory.pointer;
 
     let record = std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
         if slot.record.count != 0
@@ -205,9 +177,8 @@ trusted internal func take_cell(
     entries.available -= 1;
 
     let committed = slot_at(entries, index);
-    let handle = std.numeric.truncate_to<u64, u32>(generation) << 32 | std.numeric.truncate_to<u64, usize>(index);
 
-    let commit = trusted lambda(pos slot: &Slot, pos runtime: u64, pos handle: u64) -> Reference
+    let commit = trusted lambda(pos slot: &Slot) -> Reference
         ensures(
             trusted retained(owner = &result),
             trusted owned_reference(owner = &result),
@@ -218,15 +189,13 @@ trusted internal func take_cell(
         return
         {
             acquisition = bray.runtime.bootstrap.task.Marker {},
-            pointer = std.memory.counted_pointer<Slot>(std.memory.address_of<Slot>(slot)),
-            runtime = runtime,
-            handle = handle
+            pointer = std.memory.counted_pointer<Slot>(std.memory.address_of<Slot>(slot))
         };
     };
 
     // Initialization commits both the source claim and this storage pin.
     // Forward their actual canonical reference out of the host acquisition.
-    let reference: Reference? = commit(&committed.*, runtime, handle);
+    let reference: Reference? = commit(&committed.*);
 
     return reference;
 }

@@ -101,8 +101,7 @@ trusted internal func dispatch_task(
     pos selected: &Current,
     pos reference: &bray.runtime.bootstrap.task.Reference,
     pos registration: u64,
-    pos lane: bray.runtime.bootstrap.scheduler.Lane,
-    pos admission: bray.runtime.bootstrap.task.Admission
+    pos lane: bray.runtime.bootstrap.scheduler.Lane
 ) -> (bray.runtime.bootstrap.task.Turn, bool)
     requires(
         trusted view_owned(owner = &selected.acquisition),
@@ -128,14 +127,11 @@ trusted internal func dispatch_task(
 {
     bray.runtime.bootstrap.entry.bridge.register_task_control(task_control);
 
-    let mut failure = admission.failure;
     let value = trusted context(selected);
 
-    let claim = trusted bray.runtime.bootstrap.task.acquire_dispatch(
+    let (claim, mut failure) = trusted bray.runtime.bootstrap.task.acquire_dispatch(
         reference,
-        trusted core.target.expose_address<Context>(std.memory.address_of<Context>(value)),
-        admission.waiting,
-        failure.stage != 0
+        trusted core.target.expose_address<Context>(std.memory.address_of<Context>(value))
     );
 
     if !claim.active
@@ -212,13 +208,7 @@ trusted internal func retire_with_thread(
 
     let registration = core.atomic.load<u64, 0>(&(trusted context(selected)).registration);
 
-    let admission: bray.runtime.bootstrap.task.Admission =
-    {
-        failure = trusted task_failure(reference),
-        waiting = true
-    };
-
-    _ = trusted dispatch_task(selected, reference, registration, trusted selected_lane(selected), admission);
+    _ = trusted dispatch_task(selected, reference, registration, trusted selected_lane(selected));
 
     return trusted bray.runtime.bootstrap.task.retire_reference(reference);
 }
@@ -277,31 +267,4 @@ trusted internal func task_control(pos operation: u32) -> u32
     }
 
     return 0;
-}
-
-// Borrow the actual driver, queue owner and retained task throughout this cell
-// observation. No permission or ownership changes when failure state is read.
-trusted internal func task_failure(
-    pos reference: &bray.runtime.bootstrap.task.Reference
-) -> bray.runtime.bootstrap.worker.Failure
-    requires(trusted bray.runtime.bootstrap.task.retained(owner = reference))
-    ensures(trusted bray.runtime.bootstrap.task.retained(owner = reference))
-    when(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    {
-        ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    }
-    when(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
-    {
-        ensures(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
-    }
-{
-    let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
-    let failure = guard.get().failure;
-
-    return
-    {
-        stage = failure.stage,
-        category = failure.category,
-        native_code = failure.native_code
-    };
 }

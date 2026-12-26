@@ -11,14 +11,12 @@ using internal std.memory;
 using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.heap;
 
-// A slab never moves. Handles are (slot, generation) views. The native owner or
-// an admitted internal reference supplies authority, independently of these bits.
+// A slab never moves, so the address of a slot stands for its task as long as something retains the task.
 internal struct Slot
 {
     index: usize;
-    mut runtime: u64;
-    mut arena_owner: Uninit<(ArenaReference?)>;
-    mut generation: u32;
+    // The arena of a cell in use. The execution that the cell keeps owns it.
+    mut arena: core.memory.SharedPointer<Arena>;
     mut next: usize;
     mut control: Uninit<std.sync.SpinLock<Control>>?;
     cancellation: core.atomic.Atomic<usize>;
@@ -27,24 +25,23 @@ internal struct Slot
     execution_owner: core.memory.Guarded<Uninit<(bray.runtime.bootstrap.execution.Reference?)>>;
     mut terminal_waiters: WaitLink;
     mut registration: WaitRegistration?;
+    // Whether the slot has a registration. A dispatch reads it without a lock, because only the dispatches of a task
+    // register it.
+    waiting: core.atomic.Atomic<u32>;
+    // The scheduler's registration of a started task, or zero. It changes only when the task starts and when its owner
+    // gives it up.
+    scheduled: core.atomic.Atomic<u64>;
     // The record for a failure of the next task in this cell. A cell keeps it until a report takes it.
     mut record: bray.runtime.bootstrap.ReportRecords;
 }
 
-internal func empty_slot(
-    pos index: usize,
-    pos generation: u32,
-    pos next: usize,
-    record: bray.runtime.bootstrap.ReportRecords
-) -> Slot
+internal func empty_slot(pos index: usize, pos next: usize, record: bray.runtime.bootstrap.ReportRecords) -> Slot
     executes(pure, total)
 {
     return
     {
         index = index,
-        runtime = 0,
-        arena_owner = internal std.memory.store_without_cleanup<(ArenaReference?)>(none),
-        generation = generation,
+        arena = std.memory.shared_pointer<Arena>(std.memory.null<Arena>()),
         next = next,
         control = none,
         cancellation = core.atomic.initialize<usize>(0),
@@ -52,6 +49,8 @@ internal func empty_slot(
         execution_owner = internal std.memory.open_slot<(bray.runtime.bootstrap.execution.Reference?)>(none),
         terminal_waiters = no_wait_link(),
         registration = none,
+        waiting = core.atomic.initialize<u32>(0),
+        scheduled = core.atomic.initialize<u64>(0),
         record = record
     };
 }
@@ -263,7 +262,6 @@ trusted internal func add_slab(pos entries: &mut Entries, pos prepared: &mut Pre
                     &mut slots,
                     empty_slot(
                         index,
-                        0,
                         if index == first
                         {
                             yield entries.free;

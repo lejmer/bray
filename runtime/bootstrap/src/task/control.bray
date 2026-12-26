@@ -60,7 +60,8 @@ trusted internal func publish(
 )
     uses(intrinsic)
 {
-    if !(owner.phase matches Phase.Admitted) || root == 0
+    // The registration keeps the cell until it is withdrawn, or until the turn that then still runs has ended.
+    if !(owner.phase matches Phase.Admitted) || root == 0 || !retain(owner)
     {
         trusted core.target.abort();
     }

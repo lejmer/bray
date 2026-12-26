@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task;
 
+using core.atomic;
 using core.memory;
 using core.target;
 using std.memory;
@@ -110,45 +111,32 @@ trusted internal func dispatch_reference(pos owner: &Dispatch) -> &Reference
     return owner.reference;
 }
 
+// Also returns the worker failure that the task has to learn of.
 trusted internal func acquire_dispatch(
     pos reference: &Reference,
-    pos driver: usize,
-    pos waiting: bool,
-    pos worker_failed: bool
-) -> Dispatch
+    pos driver: usize
+) -> (Dispatch, bray.runtime.bootstrap.worker.Failure)
     requires(trusted retained(owner = reference), trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(
         trusted retained(owner = reference),
-        trusted dispatch_acquired(owner = &result.acquisition),
-        !result.active || result.root != 0
+        trusted dispatch_acquired(owner = &result.0.acquisition),
+        !result.0.active || result.0.root != 0
     )
     uses(intrinsic)
 {
-    // A wake without observable cancellation leaves an unready wait in place.
-    // Recovery from a worker failure keeps it only while cleanup shields delivery.
-    let preserve_unready = if !waiting
-    {
-        yield false;
-    }
-    else if worker_failed
-    {
-        yield trusted cancellation_shielded(reference);
-    }
-    else
-    {
-        yield !trusted cancellation_observable(reference);
-    };
+    let available = core.atomic.load<u32, 0>(&(trusted cell(reference)).waiting) == 0 || trusted withdraw_stale_wait(
+        reference
+    );
 
-    let available = !waiting || trusted withdraw_wait(reference, preserve_unready);
-
-    let (root, finished, retires) =
+    let (root, finished, retires, failure) =
     {
         let mut guard = trusted lock_cell(reference);
         let control = guard.get();
+        let failure = control.failure;
 
         if !available || !begin_dispatch(control)
         {
-            return
+            let refused: Dispatch =
             {
                 acquisition = DispatchAcquisition {},
                 reference = reference,
@@ -157,8 +145,10 @@ trusted internal func acquire_dispatch(
                 active = false,
                 finished = false,
                 retires = false,
-                failed = worker_failed
+                failed = failure.stage != 0
             };
+
+            return (refused, failure);
         }
 
         let resolved = control.phase matches Phase.Resolved;
@@ -166,7 +156,8 @@ trusted internal func acquire_dispatch(
         yield (
             control.root,
             resolved || control.phase matches Phase.Terminal(_),
-            resolved && control.retirement matches Retirement.Requested
+            resolved && control.retirement matches Retirement.Requested,
+            failure
         );
     };
 
@@ -175,7 +166,7 @@ trusted internal func acquire_dispatch(
         trusted core.target.abort();
     }
 
-    return
+    let claim: Dispatch =
     {
         acquisition = DispatchAcquisition {},
         reference = reference,
@@ -184,8 +175,36 @@ trusted internal func acquire_dispatch(
         active = true,
         finished = finished,
         retires = retires,
-        failed = worker_failed
+        failed = failure.stage != 0
     };
+
+    return (claim, failure);
+}
+
+// Withdraws the wait of a task that something else made ready. False means that the task has to wait on.
+trusted internal func withdraw_stale_wait(pos reference: &Reference) -> bool
+    requires(trusted retained(owner = reference), trusted bray.runtime.bootstrap.host.product.native_host())
+    ensures(trusted retained(owner = reference))
+{
+    let failed =
+    {
+        let mut guard = trusted lock_cell(reference);
+
+        yield guard.get().failure.stage != 0;
+    };
+
+    // A wake without observable cancellation leaves an unready wait in place.
+    // Recovery from a worker failure keeps it only while cleanup shields delivery.
+    let preserve_unready = if failed
+    {
+        yield trusted cancellation_shielded(reference);
+    }
+    else
+    {
+        yield !trusted cancellation_observable(reference);
+    };
+
+    return trusted withdraw_wait(reference, preserve_unready);
 }
 
 trusted internal func cursor(pos owner: &Dispatch) -> bray.runtime.bootstrap.activation.run.Cursor
