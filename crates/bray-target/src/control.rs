@@ -104,17 +104,12 @@ impl TargetControlSupport {
         required_features(self.architecture).contains(&feature)
     }
 
-    /// Returns whether the named register or register class is available.
-    pub fn supports_register(self, register: &str) -> bool {
-        register_classes(self.architecture).contains(&register) || self.supports_physical_register(register)
-    }
-
     /// Returns whether the name identifies one exact physical register on this architecture.
     pub fn supports_physical_register(self, register: &str) -> bool {
         clobber_registers(self.architecture).contains(&register)
     }
 
-    /// Returns whether the named portable clobber has meaning on this target.
+    /// Returns whether assembly on this target can declare the named clobber.
     pub fn supports_clobber(self, clobber: &str) -> bool {
         match clobber {
             "memory" => true,
@@ -128,7 +123,7 @@ impl TargetControlSupport {
                     | TargetArchitecture::Aarch64
                     | TargetArchitecture::PowerPc64
             ),
-            _ => false,
+            _ => self.supports_physical_register(clobber),
         }
     }
 
@@ -138,7 +133,7 @@ impl TargetControlSupport {
             TargetArchitecture::X86 | TargetArchitecture::X86_64 => match register_class {
                 "reg" => "r",
                 "reg_byte" => "q",
-                "xmm" | "ymm" | "zmm" => "x",
+                "xmm" => "x",
                 _ => return None,
             },
             TargetArchitecture::Arm => match register_class {
@@ -208,18 +203,6 @@ const fn required_features(architecture: TargetArchitecture) -> &'static [&'stat
     }
 }
 
-const fn register_classes(architecture: TargetArchitecture) -> &'static [&'static str] {
-    match architecture {
-        TargetArchitecture::X86 => &["reg", "reg_byte"],
-        TargetArchitecture::X86_64 => &["reg", "reg_byte", "xmm"],
-        TargetArchitecture::Arm => &["reg"],
-        TargetArchitecture::Aarch64 => &["reg", "vreg"],
-        TargetArchitecture::Riscv32 | TargetArchitecture::Riscv64 => &["reg"],
-        TargetArchitecture::PowerPc64 => &["reg"],
-        TargetArchitecture::Wasm32 | TargetArchitecture::Wasm64 => &[],
-    }
-}
-
 const fn clobber_registers(architecture: TargetArchitecture) -> &'static [&'static str] {
     match architecture {
         TargetArchitecture::X86 => &["eax", "ebx", "ecx", "edx", "esi", "edi"],
@@ -264,12 +247,13 @@ mod tests {
         assert!(x86.inline_assembly());
         assert!(x86.intel_assembly_dialect());
         assert!(x86.supports_feature("sse2"));
-        assert!(x86.supports_register("reg"));
-        assert!(x86.supports_register("rax"));
         assert!(!x86.supports_physical_register("reg"));
         assert!(x86.supports_physical_register("rax"));
         assert!(x86.supports_clobber("dirflag"));
+        assert!(x86.supports_clobber("rax"));
+        assert!(!x86.supports_clobber("reg"));
         assert_eq!(x86.register_constraint("reg"), Some("r"));
+        assert_eq!(x86.register_constraint("ymm"), None);
         assert!(x86.supports_clobber_abi("system"));
 
         assert_eq!(
@@ -295,7 +279,6 @@ mod tests {
 
         assert!(!wasm.inline_assembly());
         assert!(!wasm.intel_assembly_dialect());
-        assert!(!wasm.supports_register("reg"));
     }
 
     #[test]
