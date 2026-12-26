@@ -3,7 +3,7 @@ use bray_diagnostics::{DiagnosticInterfaceLimit, DiagnosticInterfaceSection};
 pub(crate) const fn format_english_interface_limit(limit: DiagnosticInterfaceLimit) -> &'static str {
     match limit {
         DiagnosticInterfaceLimit::LoadedInterfaceCount => "selected package-interface count",
-        DiagnosticInterfaceLimit::CompilationSymbolCount => "compilation symbol count",
+        DiagnosticInterfaceLimit::ImportedSymbolCount => "imported symbol count",
         DiagnosticInterfaceLimit::FileSize => "file size",
         DiagnosticInterfaceLimit::ImplementationFileSize => "implementation file size",
         DiagnosticInterfaceLimit::SectionCount => "section count",

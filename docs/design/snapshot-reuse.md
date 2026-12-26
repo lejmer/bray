@@ -59,7 +59,7 @@ never given to a second unit in the same chain.
 
 Numeric symbol and declaration identities are valid as long as the surface of every source and the imported interfaces
 stay the same. A change to a surface starts a new identity namespace. Results whose keys use such numbers do not cross
-that boundary.
+that boundary. Imported symbols have a range of numbers of their own, which depends on the imported interfaces alone.
 
 ## Invalidation
 
@@ -71,9 +71,8 @@ new snapshot and share their storage. A result that reads positions, such as syn
 source text and does not survive an edit of that source.
 
 Imported interfaces are inputs of their own. A decoded interface depends on no source of the product and survives every
-source edit. Imported symbols continue the numbering of the source symbols, so they survive every edit that leaves the
-surfaces unchanged. This matters for a small product, where the imported packages are much larger than the product
-itself.
+source edit. So do the imported symbols and their decoded semantics, because their numbers do not depend on the source
+symbols. This matters for a small product, where the imported packages are much larger than the product itself.
 
 A result that covers the whole product must not become the only way to a narrow answer. A lookup of one declaration's body
 unit depends on the surface. The inventory of all units also depends on bodies, because a lambda can have contract

@@ -10,11 +10,11 @@ pub enum ImportedSymbolSkeletonBuildError {
     DuplicateInterface(ImportedInterfaceId),
     /// Two inputs define the same package identity.
     DuplicatePackage(PackageIdentity),
-    /// Compilation-local symbol identity allocation exceeded its compact representation.
+    /// The interfaces have more symbols than there are IDs for imported symbols.
     SymbolCapacityExceeded {
-        /// Total number of compilation-local symbol identities required.
+        /// The number of symbols in all interfaces.
         actual: u64,
-        /// Greatest number of identities representable by the compact ID domain.
+        /// The number of IDs for imported symbols.
         maximum: u64,
     },
     /// A relationship references an interface-local symbol that does not exist.
