@@ -205,7 +205,7 @@ fn apple_compiler_arguments(
                 value();
             }
             "-dylib" => arguments.push("-dynamiclib".into()),
-            "-dead_strip" | "-S" | "-x" => {
+            "-reproducible" | "-dead_strip" | "-S" | "-x" => {
                 arguments.push(OsString::from(format!("-Wl,{text}")));
             }
             text if text.starts_with("--thinlto-") => {
@@ -282,8 +282,8 @@ fn push_determinism_arguments(arguments: &mut Vec<OsString>, flavor: LldFlavor) 
     match flavor {
         LldFlavor::Elf => arguments.push("--build-id=none".into()),
         LldFlavor::Coff => arguments.push("/brepro".into()),
-        // The linker derives the UUID from the content. macOS doesn't load a library without one.
-        LldFlavor::MachO => {}
+        // The output keeps its UUID, because macOS doesn't load a library without one.
+        LldFlavor::MachO => arguments.push("-reproducible".into()),
     }
 }
 
@@ -1220,6 +1220,7 @@ mod tests {
                 LldFlavor::MachO,
                 shared_library_plan(TargetArchitecture::Aarch64, ObjectFormat::MachO, "staging/library.dylib", None),
                 vec![
+                    OsString::from("-reproducible"),
                     OsString::from("-dylib"),
                     OsString::from("-arch"),
                     OsString::from("arm64"),
@@ -1292,6 +1293,7 @@ mod tests {
         assert_eq!(
             system_arguments_for(&plan, SystemLinkerFamily::AppleCompiler, Some(directory)),
             Ok(vec![
+                OsString::from("-Wl,-reproducible"),
                 OsString::from("-arch"),
                 OsString::from("arm64"),
                 OsString::from("-o"),
@@ -1403,6 +1405,7 @@ mod tests {
                 SystemLinkerFamily::AppleCompiler,
                 executable_plan(TargetArchitecture::Aarch64, ObjectFormat::MachO, "application", "main.o"),
                 vec![
+                    OsString::from("-Wl,-reproducible"),
                     OsString::from("-arch"),
                     OsString::from("arm64"),
                     OsString::from("-o"),
