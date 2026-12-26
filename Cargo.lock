@@ -580,10 +580,6 @@ version = "0.0.0"
 dependencies = [
  "bray-platform-abi-temporal",
  "bray-runtime-abi",
- "cc",
- "serde",
- "serde_json",
- "sha2",
 ]
 
 [[package]]
@@ -599,6 +595,10 @@ version = "0.0.0"
 dependencies = [
  "bray-platform-abi-support",
  "bray-runtime-abi",
+ "cc",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

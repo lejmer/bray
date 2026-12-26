@@ -45,6 +45,35 @@ trusted internal func driver_idle(pos owner: &Current) -> bool
     return context_idle(value);
 }
 
+// Whether no run is active in an attachment of this thread, which is about to exit.
+trusted internal func exiting_attachment_idle(pos identity: u64) -> bool
+    uses(intrinsic)
+{
+    // This needs no lock. A thread that the end of the process has stopped can still hold the one of the host.
+    let bound = current();
+
+    if bound.status == 0
+    {
+        return trusted driver_idle(&bound);
+    }
+
+    match bray.runtime.bootstrap.host.recorded_execution(identity)
+    {
+        case Absent { return true; }
+        // A worker leaves its attachment before its thread returns, so this one still runs a task.
+        case Worker
+        {
+            return false;
+        }
+        case Driver(address)
+        {
+            let selected = context_view(trusted core.target.from_exposed_address<Context>(address = address));
+
+            return trusted driver_idle(&selected);
+        }
+    }
+}
+
 trusted internal func driver_start_status(pos owner: &Current) -> u32
     requires(trusted view_owned(owner = &owner.acquisition), owner.status == 0)
     ensures(trusted view_owned(owner = &owner.acquisition))

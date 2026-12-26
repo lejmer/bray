@@ -8,6 +8,7 @@ use bray_codegen::{
 use bray_symbols::{CallableAbi, TypeId};
 use bray_target::{ObjectFormat, TargetArchitecture};
 
+use super::value::transparent_storage;
 use crate::compilation::CodegenPreparationError;
 
 pub(super) fn applies(abi: CallableAbi, target: &CodegenTarget) -> bool {
@@ -188,7 +189,7 @@ impl Registers {
                 (integers, coercion.pieces().len() - integers)
             }
             CodegenParameterMapping::Direct { ty, .. } => {
-                let mapping = &mappings[ty];
+                let mapping = &mappings[&transparent_storage(*ty, mappings)];
 
                 if matches!(mapping.kind(), CodegenTypeKind::Float(_)) {
                     (0, 1)

@@ -1,8 +1,9 @@
 {
   "provider": {
-    "source_files_sha256": "b44546202109e5153dbfbf8e4f2b3c4f7c842f089a2edf0a9fffa68883d8f270",
+    "source_files_sha256": "26ee59e54af2dd0aa2adc3928dbe0dba9c68826b42ca85c5563bf5b3e30257fc",
     "shared_sources": [
       "include/bray_temporal.h",
+      "include/date/ios.h",
       "src/provider.h"
     ],
     "capability_partitions": [

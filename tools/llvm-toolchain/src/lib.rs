@@ -10,6 +10,7 @@
 mod command;
 mod instrumentation;
 mod process;
+mod retry;
 #[cfg(test)]
 mod test_support;
 mod workspace;

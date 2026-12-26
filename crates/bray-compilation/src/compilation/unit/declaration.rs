@@ -4,9 +4,11 @@ use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_declarations::{DeclarationKind, DeclarationRecord, SyntaxAnchor};
 use bray_source::{SourceId, SourceSnapshot};
 use bray_symbols::{AnySymbolId, PredicateDefinitionSymbolId, SymbolGraph, SymbolKey};
-use bray_syntax::SyntaxKind;
+use bray_syntax::{
+    LambdaExpressionSyntax, SyntaxCast, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit,
+};
 
-use super::syntax_index::{ClauseSource, SemanticSyntaxIndex};
+use super::syntax_index::{ClauseSource, SemanticSyntaxIndex, is_clause};
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
@@ -116,9 +118,34 @@ impl Compilation {
         let cell = source_cell(&self.state.source_bodies, source_id);
 
         self.evaluate_query(CompilationFactKey::SourceBodies(source_id), cell, || {
+            let source = self.source_unit_syntax(source_id).expect("a loaded source has syntax");
+            let mut trusted_lambdas = Vec::new();
+            let mut has_clauses = false;
+
+            walk_source_unit(source.source_unit(), |event| {
+                if let SyntaxWalkEvent::EnterNode(node) = event {
+                    if let Some(lambda) = LambdaExpressionSyntax::cast_from(node)
+                        && lambda.callable_modifiers().trusted_token().is_some()
+                    {
+                        trusted_lambdas.push(SyntaxAnchor::from_node(&node));
+                    }
+
+                    has_clauses |= is_clause(node.kind()) && SyntaxAnchor::from_node(&node).body_region().is_some();
+                }
+
+                SyntaxWalkControl::Continue
+            });
+
+            // Few bodies have clauses, and only those need the index of the whole source.
+            if !has_clauses {
+                return Ok(SourceBodies {
+                    units: Box::default(),
+                    trusted_lambdas: trusted_lambdas.into_boxed_slice(),
+                });
+            }
+
             let symbols = self.symbol_graph()?;
             let declarations = self.product_source_graph()?.declarations().source_declarations(source_id);
-            let source = self.source_unit_syntax(source_id).expect("a loaded source has syntax");
             let chunk = self.declaration_chunk(source_id).expect("a loaded source has declarations");
             let syntax = SemanticSyntaxIndex::new(source.source_unit(), chunk.chunk());
             let mut keys = Vec::new();
@@ -146,7 +173,7 @@ impl Compilation {
 
             Ok(SourceBodies {
                 units: keys.into_boxed_slice(),
-                trusted_lambdas: syntax.into_trusted_lambdas(),
+                trusted_lambdas: trusted_lambdas.into_boxed_slice(),
             })
         })
         .as_ref()

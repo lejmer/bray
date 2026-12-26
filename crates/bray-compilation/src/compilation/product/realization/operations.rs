@@ -1,17 +1,17 @@
 use bray_codegen::{
-    CodegenHelperMapping, CodegenInstance, CodegenOperationMapping, CodegenSymbolKey, CodegenSymbolMapping,
-    CodegenTarget, CodegenUnit,
+    CodegenCallableSignature, CodegenHelperMapping, CodegenInstance, CodegenOperationMapping, CodegenParameterMapping,
+    CodegenResultMapping, CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget, CodegenUnit,
 };
 use bray_ir::{
-    MirAsyncOperation, MirHelperReference, MirOperationId, MirOperationKind, MirSourceAnchor, MirUnit, MirUnitId,
-    MirUnitKey,
+    MirAsyncOperation, MirCall, MirCallArgument, MirCallTarget, MirHelperReference, MirOperation, MirOperationId,
+    MirOperationKind, MirSourceAnchor, MirUnit, MirUnitId, MirUnitKey,
 };
-use bray_symbols::TypeId;
+use bray_symbols::{CallableAbi, TypeData, TypeId};
 
 use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
-use super::support::{dependency_symbol, direct_helper_symbol, operation_result_type};
+use super::support::{dependency_symbol, direct_helper_symbol, is_void_result, operation_result_type};
 use super::types::CodegenTypeRealization;
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::CancellationToken;
@@ -54,7 +54,19 @@ impl Compilation {
                     _ => None,
                 };
 
-                if references.is_empty() && outgoing.is_none() && reported.is_none() && source.is_none() {
+                let call_signature = match data.kind() {
+                    MirOperationKind::Call(call) => {
+                        self.variadic_call_signature(instance.mir(), data, call, realization, cancellation)?
+                    }
+                    _ => None,
+                };
+
+                if references.is_empty()
+                    && outgoing.is_none()
+                    && reported.is_none()
+                    && source.is_none()
+                    && call_signature.is_none()
+                {
                     continue;
                 }
 
@@ -104,12 +116,93 @@ impl Compilation {
                     CodegenOperationMapping::new(instance.key().clone(), operation, helpers)
                         .with_outgoing_requirements(outgoing)
                         .with_cleanup_report_format(report_format)
-                        .with_source(source),
+                        .with_source(source)
+                        .with_call_signature(call_signature),
                 );
             }
         }
 
         Ok(mappings)
+    }
+
+    /// Returns the types that a call passes and returns when it gives a variadic function more than the fixed arguments.
+    fn variadic_call_signature(
+        &self,
+        mir: &MirUnit,
+        operation: &MirOperation,
+        call: &MirCall,
+        realization: &ConcreteCodegenInstance,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<CodegenCallableSignature>, CodegenPreparationError> {
+        let abi = call.target().abi();
+
+        if abi == CallableAbi::Bray {
+            return Ok(None);
+        }
+
+        let concrete = |ty| self.concrete_codegen_type(ty, realization.substitution(), Some(realization), cancellation);
+
+        let has_more_arguments = match call.target() {
+            MirCallTarget::Indirect { callee, .. } => {
+                let callee = concrete(mir.operand_type(callee).expect("a checked callee has a type"))?;
+
+                let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(callee) else {
+                    panic!("a checked callee has a callable type, got {callee:?}");
+                };
+
+                call.arguments().len() > callable.parameters().len()
+            }
+            _ => call
+                .arguments()
+                .iter()
+                .any(|argument| matches!(argument, MirCallArgument::Explicit { parameter: None, .. })),
+        };
+
+        if !has_more_arguments {
+            return Ok(None);
+        }
+
+        let mut arguments = call.arguments().iter().collect::<Vec<_>>();
+
+        arguments.sort_by_key(|argument| match argument {
+            MirCallArgument::Receiver { .. } => None,
+            MirCallArgument::Explicit { ordinal, .. } => Some(*ordinal),
+        });
+
+        let parameters = arguments
+            .into_iter()
+            .map(|argument| {
+                let ty = mir.operand_type(argument.value()).expect("a checked call argument has a type");
+
+                Ok(CodegenParameterMapping::direct(concrete(ty)?, None, []))
+            })
+            .collect::<Result<Vec<_>, CodegenPreparationError>>()?;
+
+        let result = match operation_result_type(mir, operation).map(concrete).transpose()? {
+            Some(ty) if !is_void_result(self, ty)? => CodegenResultMapping::direct(ty, None, []),
+            _ => CodegenResultMapping::Void,
+        };
+
+        Ok(Some(CodegenCallableSignature::new(parameters, result, abi, true)))
+    }
+
+    pub(super) fn classify_variadic_calls(
+        &self,
+        operations: Vec<CodegenOperationMapping>,
+        realization: &mut CodegenTypeRealization<'_>,
+    ) -> Result<Vec<CodegenOperationMapping>, CodegenPreparationError> {
+        operations
+            .into_iter()
+            .map(|operation| {
+                let Some(signature) = operation.call_signature().cloned() else {
+                    return Ok(operation);
+                };
+
+                let signature = self.classify_codegen_signature(signature, realization)?;
+
+                Ok(operation.with_call_signature(Some(signature)))
+            })
+            .collect()
     }
 
     pub(super) fn classify_codegen_symbols(

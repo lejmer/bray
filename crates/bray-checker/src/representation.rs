@@ -2,8 +2,9 @@ use std::collections::BTreeSet;
 
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, NamedTypeSymbolId,
-    SemanticValueStore, StructSymbolId, SymbolProvider, TypeData, TypeId, UnionSymbolId,
+    DeclaredLayoutMode, DeclaredStorageShape, GenericArgument, GenericOwnerId, GenericParameterSymbolId,
+    GenericSubstitutionData, NamedTypeSymbolId, SemanticValueStore, StructSymbolId, SymbolProvider, TypeData, TypeId,
+    UnionSymbolId,
 };
 use num_bigint::BigInt;
 
@@ -180,6 +181,42 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     type_representation_for_context(request.context(), ty)
+}
+
+/// The type that a value has in storage and in a foreign ABI once its transparent wrappers are removed.
+pub(crate) fn transparent_storage<C>(context: &C, mut ty: TypeId) -> Result<TypeId, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    while type_representation_for_context(context, ty).is_none()
+        && let TypeData::Named { definition, substitution } = *context.semantic_values().type_data(ty)
+    {
+        let representation = context.declared_type_representation(definition)?;
+        let representation = representation.value();
+
+        // The declaration reports a wrapper that contains itself or that has another number of fields.
+        if representation.layout() != DeclaredLayoutMode::Transparent || !representation.has_finite_size() {
+            break;
+        }
+
+        let DeclaredStorageShape::Structure(members) = representation.storage() else {
+            break;
+        };
+
+        let [member] = members.as_ref() else {
+            break;
+        };
+
+        let field = crate::constant::checked_substituted_type(context, member.ty(), substitution)?;
+
+        let Some(field) = field.into_parts().0 else {
+            break;
+        };
+
+        ty = field;
+    }
+
+    Ok(ty)
 }
 
 /// The integers that a representation contains on a target with pointers of `pointer_bits`.

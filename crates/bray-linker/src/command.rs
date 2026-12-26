@@ -217,7 +217,14 @@ fn apple_compiler_arguments(
                 arguments.push(OsString::from(format!("-Wl,{text}")));
                 arguments.push(prefixed("-Wl,", value));
             }
-            "-o" | "-L" | "-F" | "-framework" | "-arch" | "-macos_version_min" => {
+            "-platform_version" => {
+                let _platform = value();
+                let minimum = value();
+                let _sdk = value();
+
+                arguments.push(prefixed("-mmacos-version-min=", minimum));
+            }
+            "-o" | "-L" | "-F" | "-framework" | "-arch" => {
                 let value = value();
 
                 arguments.push(argument);
@@ -320,8 +327,8 @@ fn push_target_arguments(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor:
             if let Some(version) =
                 NativeTarget::for_identity(plan.target().identity()).and_then(NativeTarget::minimum_system_version)
             {
-                arguments.push("-macos_version_min".into());
-                arguments.push(version.into());
+                // The versions are the oldest supported system and the SDK. Bray needs nothing newer than the first.
+                arguments.extend(["-platform_version", "macos", version, version].map(OsString::from));
             }
         }
     }
@@ -1483,13 +1490,17 @@ mod tests {
             assert!(!first.is_empty(), "{}", native.as_str());
 
             if let Some(version) = native.minimum_system_version() {
-                assert!(first.windows(2).any(|arguments| {
-                    arguments
-                        == [
-                            OsString::from("-macos_version_min"),
-                            OsString::from(version),
-                        ]
-                }));
+                let platform = ["-platform_version", "macos", version, version].map(OsString::from);
+
+                assert!(first.windows(4).any(|arguments| arguments == platform));
+
+                let compiler = system_arguments_for(&plan, SystemLinkerFamily::AppleCompiler, None)
+                    .expect("Unicode test arguments");
+
+                let minimum = OsString::from(format!("-mmacos-version-min={version}"));
+
+                assert!(compiler.contains(&minimum));
+                assert!(!platform.iter().any(|argument| compiler.contains(argument)));
             }
         }
     }

@@ -65,9 +65,16 @@ Pull request CI runs the tests of every workspace package, clippy over every wor
 the runtime artifact smoke test, the standard library test suites and the native execution readiness checks on
 `ubuntu-24.04` and `windows-2025`. Of the compiler tests it runs the fast and native tiers. The smoke test
 also checks the [release hello world size](runtime-artifacts.md#verify-packaging-and-native-linking). The [performance
-corpus](performance.md#run-in-ci) runs only in the nightly and manual workflow. No CI job runs on macOS or ARM. CI checks
-the Bray source of the standard library and the runtime for those targets, but not the source of their tests, and it
-never runs a program there. Name them as not executed when a change affects them. Rust code under a macOS-only `cfg` is not linted either.
+corpus](performance.md#run-in-ci) runs only in the nightly and manual workflow.
+
+The nightly run also covers `ubuntu-24.04-arm` and `windows-11-arm` with the same jobs. To check another image, or to
+check one before the merge, start the `Compiler tests` workflow for the branch and select the `image`. A pull request
+that affects ARM and didn't run there names ARM as not executed.
+
+No scheduled CI job runs on macOS, because GitHub often has no free Mac and then cancels the job. Start the workflow
+with the image `macos-15` instead when a change affects macOS. The performance corpus doesn't run there. Without such a
+run, CI checks the Bray source of the standard library and the runtime for macOS, but not the source of their tests, it
+runs no program there, and it lints no Rust code under a macOS-only `cfg`. Then name macOS as not executed.
 
 The `Compiler tests` workflow runs the same jobs on each runner image through the reusable `Native host checks`
 workflow:
@@ -180,7 +187,7 @@ profile](xtask.md#compiler-tools-follow-the-task-profile).
 
 Compiled third-party dependencies and prepared LLVM toolchains are cached, including after test failures. Only runs on
 `develop`, which are the nightly and manual runs, save caches. Pull requests only restore them, so pull request entries
-cannot evict the shared entries from the repository's cache budget. Workspace crates are not cached because a fresh
+cannot evict the shared entries from the repository's cache budget. For the same reason, the ARM images save no caches. Workspace crates are not cached because a fresh
 checkout makes Cargo rebuild them anyway. Prepared LLVM toolchains are validated when restored. See [LLVM
 provisioning](llvm.md) for the cache identity and reuse contract. Report upload requires a successful runner build and
 still runs when tests fail.

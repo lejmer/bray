@@ -87,8 +87,16 @@ pub(crate) fn defined_external_symbols(
     archive: &Path,
     object_format: ObjectFormat,
 ) -> Result<Vec<DefinedExternalSymbol>, InspectionError> {
-    let output = Command::new(bray_llvm_toolchain::tool_path(root, "llvm-nm"))
-        .args(["--defined-only", "--extern-only"])
+    let mut inspection = Command::new(bray_llvm_toolchain::tool_path(root, "llvm-nm"));
+
+    inspection.args(["--defined-only", "--extern-only"]);
+
+    if object_format == ObjectFormat::MachO {
+        // The default format prints weak Mach-O definitions like all others.
+        inspection.arg("--format=darwin");
+    }
+
+    let output = inspection
         .arg(archive)
         .output()
         .map_err(|source| InspectionError::Invocation { tool: "llvm-nm", source })?;
@@ -174,20 +182,15 @@ fn parse_external_symbols(symbols: &str, object_format: ObjectFormat) -> Vec<Def
 
             fields.next()?;
 
-            let kind = fields.next()?;
             let name = fields.next_back()?;
 
-            let name = if object_format == ObjectFormat::MachO {
-                name.strip_prefix('_').unwrap_or(name)
+            let (name, weak) = if object_format == ObjectFormat::MachO {
+                (name.strip_prefix('_').unwrap_or(name), fields.any(|field| field == "weak"))
             } else {
-                name
+                (name, matches!(fields.next()?, "V" | "W" | "v" | "w"))
             };
 
-            Some(DefinedExternalSymbol {
-                name: name.to_owned(),
-                weak: matches!(kind, "V" | "W" | "v" | "w"),
-                coff_comdat: false,
-            })
+            Some(DefinedExternalSymbol { name: name.to_owned(), weak, coff_comdat: false })
         })
         .collect()
 }
@@ -333,7 +336,10 @@ mod tests {
     fn normalizes_macho_symbols_without_losing_bindings_or_duplicates() {
         assert_eq!(
             parse_external_symbols(
-                "archive with spaces/first.o:\n0000 T _bray_role\nsecond.o:\n0000 W _bray_role\n",
+                concat!(
+                    "archive with spaces/first.o:\n0000 (__TEXT,__text) external _bray_role\n",
+                    "second.o:\n0000 (__TEXT,__text) weak external _bray_role\n",
+                ),
                 ObjectFormat::MachO
             ),
             [

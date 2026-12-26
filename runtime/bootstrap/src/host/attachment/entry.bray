@@ -6,6 +6,7 @@ using core.target;
 using core.atomic;
 using std.memory;
 using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.thread.destruction;
 using internal std.platform;
 using internal std.thread;
 

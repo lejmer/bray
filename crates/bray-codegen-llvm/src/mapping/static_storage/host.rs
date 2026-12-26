@@ -90,9 +90,10 @@ pub(super) fn declare_static_host_entry<'context>(
         types.target().machine().object_format(),
     )?;
 
-    let duration = match mapping.instance().duration() {
-        bray_symbols::StaticStorageDuration::Product => 0,
-        bray_symbols::StaticStorageDuration::ExactThread => 1,
+    // Thread-local storage has another address in each thread, so a constant can't name it.
+    let (duration, storage) = match mapping.instance().duration() {
+        bray_symbols::StaticStorageDuration::Product => (0, storage),
+        bray_symbols::StaticStorageDuration::ExactThread => (1, pointer.const_null()),
     };
 
     let initializer = entry_type.const_named_struct(&[

@@ -116,9 +116,8 @@ pub fn scan_object_unit_summary(bytes: &[u8]) -> Result<NativeUnitSummary, objec
                 SectionFlags::Elf { sh_flags } => {
                     sh_flags & u64::from(object::elf::SHF_GROUP) != 0 && !comdats.contains_key(&section.index())
                 }
-                SectionFlags::MachO { flags } => {
-                    flags & (object::macho::S_ATTR_NO_DEAD_STRIP | object::macho::S_ATTR_LIVE_SUPPORT) != 0
-                }
+                // A live-support section, such as the unwind table, only follows the code that it describes.
+                SectionFlags::MachO { flags } => flags & object::macho::S_ATTR_NO_DEAD_STRIP != 0,
                 SectionFlags::None => false,
                 _ => true,
             }
@@ -729,6 +728,30 @@ mod tests {
             assert_eq!(definitions.len(), 1);
             assert!(roots.is_empty());
         }
+    }
+
+    #[test]
+    fn macho_unwind_tables_keep_exact_selection_unlike_retained_sections() {
+        let summary = |attribute| {
+            let mut object = Object::new(BinaryFormat::MachO, Architecture::Aarch64, Endianness::Little);
+            let section = object.add_section(b"__TEXT".to_vec(), b"__eh_frame".to_vec(), SectionKind::ReadOnlyData);
+
+            object.append_section_data(section, &[0; 8], 8);
+            object.section_mut(section).flags = object::SectionFlags::MachO { flags: attribute };
+
+            scan_object_unit_summary(&object.write().expect("fixture contents must be written"))
+                .expect("fixture object unit must have a native summary")
+        };
+
+        assert!(matches!(
+            summary(object::macho::S_ATTR_LIVE_SUPPORT),
+            NativeUnitSummary::Exact { roots, .. } if roots.is_empty()
+        ));
+
+        assert!(matches!(
+            summary(object::macho::S_ATTR_NO_DEAD_STRIP),
+            NativeUnitSummary::Opaque { .. }
+        ));
     }
 
     fn archive(member: &[u8]) -> Vec<u8> {

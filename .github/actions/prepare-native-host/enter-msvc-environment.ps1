@@ -1,18 +1,24 @@
-# Gives the later steps of the job the variables that the x64 developer command prompt of Visual Studio sets.
+# Gives the later steps of the job the variables that the developer command prompt of Visual Studio sets for this host.
 $ErrorActionPreference = 'Stop'
 
 $locator = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-$component = 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+
+$component, $script = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') {
+    'Microsoft.VisualStudio.Component.VC.Tools.ARM64', 'vcvarsarm64.bat'
+} else {
+    'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', 'vcvars64.bat'
+}
+
 $installation = & $locator -latest -products * -requires $component -property installationPath
 
 if (-not $installation) {
-    throw 'Visual Studio has no x64 C++ tools'
+    throw 'Visual Studio has no C++ tools for this host'
 }
 
-$variables = cmd /d /c "`"$installation\VC\Auxiliary\Build\vcvars64.bat`" >nul && set"
+$variables = cmd /d /c "`"$installation\VC\Auxiliary\Build\$script`" >nul && set"
 
 if ($LASTEXITCODE -ne 0) {
-    throw "vcvars64.bat failed with exit code $LASTEXITCODE"
+    throw "$script failed with exit code $LASTEXITCODE"
 }
 
 foreach ($variable in $variables) {

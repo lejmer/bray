@@ -18,6 +18,19 @@ on:
   schedule:
     - cron: '23 1 * * *'
   workflow_dispatch:
+    inputs:
+      image:
+        description: The runner image. Without one, the run covers the images of the nightly run.
+        required: false
+        default: ''
+        type: choice
+        options:
+          - ''
+          - ubuntu-24.04
+          - windows-2025
+          - macos-15
+          - ubuntu-24.04-arm
+          - windows-11-arm
 
 permissions:
   contents: read
@@ -25,7 +38,7 @@ permissions:
 # A draft's run skips every job. It has its own group, so that a push right before the pull request becomes ready can't
 # cancel the run that checks it.
 concurrency:
-  group: compiler-tests-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || github.event.pull_request.draft && 'draft' || 'fast' }}
+  group: compiler-tests-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || github.event.pull_request.draft && 'draft' || 'fast' }}-${{ inputs.image }}
   cancel-in-progress: true
 
 jobs:
@@ -36,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
     uses: ./.github/workflows/native-host.yml
     with:
       os: ${{ matrix.os }}
@@ -51,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -66,7 +79,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/develop' }}
+          save-if: ${{ github.ref == 'refs/heads/develop' && runner.arch == 'X64' }}
       # The job has no LLVM installation, so it installs only the clang-format of the same version.
       - name: Install the pinned clang-format
         shell: bash
@@ -83,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -96,7 +109,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/develop' }}
+          save-if: ${{ github.ref == 'refs/heads/develop' && runner.arch == 'X64' }}
       - name: Run the task runner and tool tests
         run: cargo test --profile ci -p xtask -p prose-style -p rust-style -p bray-llvm-toolchain -p bray-worktree-cache
 
@@ -107,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -120,7 +133,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/develop' }}
+          save-if: ${{ github.ref == 'refs/heads/develop' && runner.arch == 'X64' }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22

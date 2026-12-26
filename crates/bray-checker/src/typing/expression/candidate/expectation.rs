@@ -215,13 +215,9 @@ where
         }
     };
 
-    let Some(indices) = crate::typing::selection::viable_candidate_indices(request, types, &input, candidates) else {
-        return Ok(None);
-    };
+    let indices = crate::typing::selection::viable_candidate_indices(request, types, &input, candidates)?;
 
-    let viable = indices.into_iter().map(|index| &candidates[index]).collect();
-
-    Ok(Some(viable))
+    Ok(indices.map(|indices| indices.into_iter().map(|index| &candidates[index]).collect()))
 }
 
 fn common_candidate_type(candidates: &[&CallableCandidate]) -> Option<TypeId> {

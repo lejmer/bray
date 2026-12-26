@@ -81,7 +81,7 @@ where
                 matches!(target, TypeData::Nullable(contained) if *contained == source)
             }
             ConversionTarget::BuiltInScalar => scalar_conversion_is_valid(request.context(), source, target),
-            ConversionTarget::CVariadicPromotion => c_variadic_promotion_target(request, source) == Some(target),
+            ConversionTarget::CVariadicPromotion => c_variadic_promotion_target(request, source)? == Some(target),
             ConversionTarget::Composite(children) => {
                 let is_valid = composite_conversion_shape_is_valid(request, source, target, children);
 
@@ -126,11 +126,17 @@ where
     })
 }
 
-pub(crate) fn c_variadic_promotion_target<C>(request: CheckerUnitView<'_, C>, source: TypeId) -> Option<TypeId>
+/// Returns the type that the default argument promotions of C give to `source`, or `None` when they keep it.
+pub(crate) fn c_variadic_promotion_target<C>(
+    request: CheckerUnitView<'_, C>,
+    source: TypeId,
+) -> CheckerQueryResult<Option<TypeId>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let target = match crate::representation::type_representation(request, source) {
+    let storage = crate::representation::transparent_storage(request.context(), source)?;
+
+    let target = match crate::representation::type_representation(request, storage) {
         Some(
             RepresentationRole::ScalarBool
             | RepresentationRole::ScalarI8
@@ -139,10 +145,10 @@ where
             | RepresentationRole::ScalarU16,
         ) => RepresentationRole::ScalarI32,
         Some(RepresentationRole::ScalarR32) => RepresentationRole::ScalarR64,
-        _ => return None,
+        _ => return Ok(None),
     };
 
-    Some(crate::representation::representation_type(request, target))
+    Ok(Some(crate::representation::representation_type(request, target)))
 }
 
 fn composite_conversion_shape_is_valid<C>(
@@ -299,7 +305,9 @@ mod tests {
 
             let target = crate::representation::representation_type(request, target);
 
-            assert_eq!(c_variadic_promotion_target(request, source), Some(target));
+            let promoted = c_variadic_promotion_target(request, source).expect("fixture promotion query must succeed");
+
+            assert_eq!(promoted, Some(target));
         }
 
         for role in [
@@ -309,7 +317,9 @@ mod tests {
         ] {
             let ty = crate::representation::representation_type(request, role);
 
-            assert_eq!(c_variadic_promotion_target(request, ty), None);
+            let promoted = c_variadic_promotion_target(request, ty).expect("fixture promotion query must succeed");
+
+            assert_eq!(promoted, None);
         }
     }
 
