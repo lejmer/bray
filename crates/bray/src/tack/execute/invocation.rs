@@ -385,6 +385,7 @@ fn execute_invocation_with_progress(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::ffi::{OsStr, OsString};
     use std::io::{Cursor, Read, Write};
     use std::path::{Path, PathBuf};
@@ -801,7 +802,7 @@ mod tests {
     }
 
     #[test]
-    fn a_product_is_checked_for_every_cpu_that_its_targets_name() {
+    fn a_product_is_built_apart_for_every_cpu_that_its_targets_name() {
         let workspace = ProjectWorkspace::basic();
         let executor = RecordingExecutor::default();
 
@@ -826,7 +827,7 @@ mod tests {
                 "bray".into(),
                 "--workspace".into(),
                 workspace.path().as_os_str().to_os_string(),
-                "check".into(),
+                "build".into(),
             ],
             &executor,
             Cursor::new(Vec::new()),
@@ -836,16 +837,23 @@ mod tests {
 
         let requests = executor.requests();
 
-        assert_eq!(requests.len(), 2);
+        let builds = requests
+            .iter()
+            .map(|request| {
+                (
+                    argument_value(&request.arguments, "--cpu"),
+                    argument_value(&request.arguments, "--managed-output-directory"),
+                )
+            })
+            .collect::<BTreeSet<_>>();
 
-        for cpu in ["x86-64", "x86-64-v3"] {
-            assert!(
-                requests
-                    .iter()
-                    .any(|request| has_argument_pair(&request.arguments, "--cpu", cpu)),
-                "{cpu}: {requests:#?}"
-            );
-        }
+        let expected = [
+            ("x86-64", "native/debug/example.application"),
+            ("x86-64-v3", "modern/debug/example.application"),
+        ]
+        .map(|(cpu, directory)| (Some(OsStr::new(cpu)), Some(OsStr::new(directory))));
+
+        assert_eq!(builds, expected.into());
     }
 
     #[test]

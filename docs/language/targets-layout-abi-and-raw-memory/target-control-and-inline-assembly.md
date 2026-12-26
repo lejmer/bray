@@ -68,8 +68,9 @@ task and does not observe cancellation.
 The selected target profile determines its instruction set, guaranteed instruction features, register classes, physical
 registers, supported clobber ABIs, and inline-assembly availability. WebAssembly profiles reject inline assembly.
 
-A target profile has one CPU. The program runs on that CPU and on every CPU that has all of its features. A product that
-selects no CPU gets the oldest one of its target. These are the CPUs:
+A target profile has one CPU. One CPU is newer than another CPU of the same target when it has all features of the other
+one and at least one more. The program runs on the CPU of its profile and on every newer one. A product that selects no
+CPU gets the oldest one of its target. These are the CPUs:
 
 | CPU         | Targets               | Added features                                                                 |
 |-------------|-----------------------|--------------------------------------------------------------------------------|
