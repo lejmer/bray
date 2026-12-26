@@ -1,7 +1,7 @@
 name: Prepare a native host
 description: >
-  Install the pinned Rust toolchain, provide the prepared LLVM toolchain, enter the MSVC developer environment on
-  Windows and optionally install the task runner, compiler tools and native bundles from the build job.
+  Install the pinned Rust toolchain, provide the prepared LLVM toolchain, select the macOS SDK or enter the MSVC
+  developer environment and optionally install the task runner, compiler tools and native bundles from the build job.
 inputs:
   os:
     description: The runner image, which keys the prepared LLVM toolchain cache.
@@ -29,6 +29,11 @@ runs:
       with:
         cache-on-failure: true
         save-if: ${{ github.ref == 'refs/heads/develop' }}
+    # The compiler driver of the pinned LLVM doesn't search for Apple's SDK by itself.
+    - name: Select the macOS SDK
+      if: ${{ runner.os == 'macOS' }}
+      shell: bash
+      run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
     - name: Restore the prepared LLVM toolchain
       id: llvm
       uses: actions/cache/restore@v6

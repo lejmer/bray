@@ -40,6 +40,15 @@ search `PATH` for another LLVM installation.
 The supported Rust host triples are listed in `toolchains/llvm.json`. Adding another host requires an official LLVM
 development archive, its exact release metadata, and CI coverage for provisioning and backend compilation on that host.
 
+## Select the macOS SDK
+
+The compiler driver of the pinned LLVM does not search for Apple's SDK. On macOS, name the SDK of the selected Xcode
+before provisioning LLVM or running Bray:
+
+```text
+export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+```
+
 ## Validate or inspect the selected host
 
 ```text
