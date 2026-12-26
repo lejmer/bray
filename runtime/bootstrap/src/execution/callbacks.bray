@@ -3,119 +3,98 @@ trusted internal module bray.runtime.bootstrap.execution;
 
 using core.atomic;
 using core.memory;
-using core.target;
-using std.memory;
-using std.memory.function;
 using internal bray.runtime.bootstrap;
-using internal bray.runtime.bootstrap.activation.callback;
 using internal bray.runtime.bootstrap.task;
 using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.host;
 
-// Runs the producer that the invocation names, as the current one of its context.
-trusted internal func run_producer(pos owner: &mut bray.runtime.bootstrap.activation.callback.Invocation)
-    requires(
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition),
-        trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &owner.acquisition)
-    )
-    ensures(trusted bray.runtime.bootstrap.activation.callback.returned(owner = &owner.acquisition))
+// Makes the frame the one whose callback runs on this thread, and returns what `leave_frame` restores. Outside of an
+// execution there is nothing to record.
+trusted internal func enter_frame(
+    pos selected: &Current,
+    pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
+    resumable: bool
+) -> (usize, usize)
+    requires(trusted view_owned(owner = &selected.acquisition))
+    ensures(trusted view_owned(owner = &selected.acquisition))
 {
-    let (selected, previous, callback) = trusted enter_producer(&owner.*);
-
     if selected.status != 0
     {
-        // A synchronous producer outside a runtime retains no task metadata.
-        trusted bray.runtime.bootstrap.activation.callback.execute_producer(owner);
+        return (0, 0);
+    }
 
+    let frame = &(trusted context(selected)).frame;
+    let previous = core.atomic.load<usize, 0>(frame);
+
+    core.atomic.store<usize, 0>(frame, execution.address);
+
+    let task = trusted current_task(selected);
+
+    let producer: usize = if task matches ?_
+    {
+        yield trusted bray.runtime.bootstrap.task.enter_callback(trusted take_task_view(&task), execution, resumable);
+    }
+    else
+    {
+        yield 0;
+    };
+
+    return (previous, producer);
+}
+
+trusted internal func leave_frame(pos selected: &Current, pos previous: (usize, usize))
+    requires(trusted view_owned(owner = &selected.acquisition))
+    ensures(trusted view_owned(owner = &selected.acquisition))
+{
+    if selected.status != 0
+    {
         return;
     }
 
-    trusted bray.runtime.bootstrap.activation.callback.execute_producer(owner);
-
-    trusted leave_producer(&selected, previous, callback);
-}
-
-trusted internal func enter_producer(
-    pos owner: &bray.runtime.bootstrap.activation.callback.Invocation
-) -> (Current, usize, usize)
-    requires(
-        trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition),
-        trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &owner.acquisition)
-    )
-    ensures(
-        trusted view_owned(owner = &result.0.acquisition),
-        trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition),
-        trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &owner.acquisition)
-    )
-    borrows()
-    uses(intrinsic)
-{
-    let execution = trusted bray.runtime.bootstrap.activation.callback.execution(owner);
-    let resumable = bray.runtime.bootstrap.activation.callback.resumable(owner.operation);
-    let selected = trusted producer_context(owner);
-
-    if selected.status != 0
-    {
-        return (selected, 0, 0);
-    }
-
-    let value = trusted context(&selected);
-
-    let address = trusted core.target.expose_address<bray.runtime.bootstrap.activation.callback.Invocation>(
-        std.memory.address_of<bray.runtime.bootstrap.activation.callback.Invocation>(owner)
-    );
-
-    let previous = core.atomic.load<usize, 0>(&value.invocation);
-
-    core.atomic.store<usize, 0>(&value.invocation, address);
-
-    let task = trusted current_task(&selected);
-
-    if task matches ?_
-    {
-        let reference = trusted take_task_view(&task);
-
-        let callback = trusted bray.runtime.bootstrap.task.enter_callback(reference, execution, resumable);
-
-        return (selected, previous, callback);
-    }
-
-    return (selected, previous, 0);
-}
-
-trusted internal func leave_producer(pos selected: &Current, pos previous: usize, pos callback: usize)
-    requires(trusted view_owned(owner = &selected.acquisition), selected.status == 0)
-    ensures(trusted view_owned(owner = &selected.acquisition))
-{
     let task = trusted current_task(selected);
 
     if task matches ?_
     {
-        trusted bray.runtime.bootstrap.task.leave_callback(trusted take_task_view(&task), callback);
+        trusted bray.runtime.bootstrap.task.leave_callback(trusted take_task_view(&task), previous.1);
     }
 
-    core.atomic.store<usize, 0>(&(trusted context(selected)).invocation, previous);
+    core.atomic.store<usize, 0>(&(trusted context(selected)).frame, previous.0);
 }
 
-// Returns the admission status and the thread that it was decided for.
-trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activation.callback.Invocation) -> (u32, u64)
-    requires(
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition),
-        trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &owner.acquisition)
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition),
-        trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &owner.acquisition)
-    )
+trusted internal func running_thread(pos selected: &Current) -> u64
+    requires(trusted view_owned(owner = &selected.acquisition))
+    ensures(trusted view_owned(owner = &selected.acquisition))
 {
-    let snapshot = trusted bray.runtime.bootstrap.activation.callback.execution(owner);
-    let selected = trusted producer_context(owner);
+    return if selected.status == 0
+    {
+        yield (trusted context(selected)).thread;
+    }
+    else
+    {
+        yield bray.runtime.bootstrap.host.current_native_thread_identity();
+    };
+}
+
+// Returns whether this thread can run what the execution describes.
+trusted internal func can_run(
+    pos selected: &Current,
+    pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
+    thread: u64
+) -> bool
+    requires(trusted view_owned(owner = &selected.acquisition))
+    ensures(trusted view_owned(owner = &selected.acquisition))
+    writes()
+{
+    let required: bray.runtime.bootstrap.scheduler.Requirements =
+    {
+        affinity = execution.requirements.affinity,
+        lanes = execution.requirements.lanes,
+        origin = execution.origin
+    };
 
     let lane = if selected.status == 0
     {
-        yield trusted selected_lane(&selected);
+        yield trusted selected_lane(selected);
     }
     else
     {
@@ -126,30 +105,5 @@ trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activa
         };
     };
 
-    let thread = if selected.status == 0
-    {
-        yield (trusted context(&selected)).thread;
-    }
-    else
-    {
-        yield bray.runtime.bootstrap.host.current_native_thread_identity();
-    };
-
-    let required: bray.runtime.bootstrap.scheduler.Requirements =
-    {
-        affinity = snapshot.requirements.affinity,
-        lanes = snapshot.requirements.lanes,
-        origin = snapshot.origin
-    };
-
-    let status: u32 = if bray.runtime.bootstrap.scheduler.compatible(lane, required, thread)
-    {
-        yield 0;
-    }
-    else
-    {
-        yield 6;
-    };
-
-    return (status, thread);
+    return bray.runtime.bootstrap.scheduler.compatible(lane, required, thread);
 }

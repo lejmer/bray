@@ -37,13 +37,8 @@ trusted internal func release_frame(pos address: usize)
 
     trusted permit(address, &mut selected);
 
-    let (unused, outcome) = trusted bray.runtime.bootstrap.activation.execution.destroy(&mut selected);
-
-    // The dispatch that finished the task took its outcome.
-    if outcome.kind != 0
-    {
-        trusted core.target.abort();
-    }
-
-    _ = trusted bray.runtime.bootstrap.consume_record_values(unused, 0);
+    _ = trusted bray.runtime.bootstrap.consume_record_values(
+        trusted bray.runtime.bootstrap.activation.execution.destroy(&mut selected),
+        0
+    );
 }

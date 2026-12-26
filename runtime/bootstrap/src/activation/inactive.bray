@@ -120,14 +120,20 @@ trusted internal func resolve(
         yield trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
             &mut cursor,
             0,
-            3,
+            bray.runtime.bootstrap.activation.callback.RESOLVE,
             bray.runtime.bootstrap.activation.callback.SYNCHRONOUS_DISPOSAL,
             &mut progress
         );
     }
     else
     {
-        yield trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(&mut cursor, 0, 2, 0, &mut progress);
+        yield trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
+            &mut cursor,
+            0,
+            bray.runtime.bootstrap.activation.callback.BROADCAST,
+            0,
+            &mut progress
+        );
     };
 
     if status != bray.runtime.bootstrap.STATUS_SUCCESS || progress.kind < 1 || progress.kind > 3
@@ -151,10 +157,10 @@ trusted internal func resolve(
 
     trusted bray.runtime.bootstrap.activation.execution.commit(&mut cursor);
 
-    let (remaining, consumed) = trusted bray.runtime.bootstrap.activation.execution.destroy(&mut cursor);
+    let remaining = trusted bray.runtime.bootstrap.activation.execution.destroy(&mut cursor);
 
     // A report owns its record separately from the records that the frame did not use.
-    if consumed.kind != 0 || trusted bray.runtime.bootstrap.consume_record_values(remaining, 0) != 0
+    if trusted bray.runtime.bootstrap.consume_record_values(remaining, 0) != 0
     {
         trusted core.target.abort();
     }

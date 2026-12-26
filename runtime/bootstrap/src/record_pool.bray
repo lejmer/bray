@@ -275,8 +275,28 @@ trusted internal func admit_records(pos count: usize) -> ReportRecords?
     }
 }
 
-// Recycles records from the front of a chain up to the first one that holds a report, and returns that report with the
-// rest of the chain. Admissions secure records for failures, so most of them are still unused here.
+// Recycles records from the front of a chain up to the first one that holds a report, and returns the rest. Admissions
+// secure records for failures, so most of them are still unused here.
+internal func recycle_unused(pos pool: &mut ReportPool, pos mut chain: ReportRecords) -> ReportRecords
+{
+    while chain.count != 0 && !holds_report(&record(pool, chain.head).value)
+    {
+        let handle = detach_record(pool, &mut chain);
+
+        recycle_record(pool, handle);
+    }
+
+    return chain;
+}
+
+internal func recycle_record(pos pool: &mut ReportPool, pos handle: usize)
+{
+    record(pool, handle).next = pool.free;
+    pool.free = handle;
+    pool.available += 1;
+}
+
+// Recycles records like `recycle_unused`, and takes the report of the first one that holds one.
 trusted internal func take_report_value(pos mut chain: ReportRecords) -> (ReportRecords, StoredReportPrimary?)
     borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.pool.STORAGE)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
@@ -288,23 +308,22 @@ trusted internal func take_report_value(pos mut chain: ReportRecords) -> (Report
 
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let pool: &mut ReportPool = guard.get();
-    let mut found: StoredReportPrimary? = none;
 
-    while chain.count != 0 && found matches none
+    chain = recycle_unused(pool, chain);
+
+    if chain.count == 0
     {
-        let handle: usize = detach_record(pool, &mut chain);
-        let free: usize = pool.free;
-        let entry: &mut ReportRecord = record(pool, handle);
-
-        if holds_report(&entry.value)
-        {
-            found = std.memory.replace<StoredReportPrimary>(&mut entry.value, trusted stored_primary(empty_primary()));
-        }
-
-        entry.next = free;
-        pool.free = handle;
-        pool.available += 1;
+        return (chain, none);
     }
+
+    let handle = detach_record(pool, &mut chain);
+
+    let found = std.memory.replace<StoredReportPrimary>(
+        &mut record(pool, handle).value,
+        trusted stored_primary(empty_primary())
+    );
+
+    recycle_record(pool, handle);
 
     return (chain, found);
 }

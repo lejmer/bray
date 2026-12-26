@@ -26,9 +26,9 @@ trusted internal predicate completion_destination(
     address: usize,
 );
 
-// Runs a producer action that leaves its frame in place, and writes what it returns to `outcome`. Another status than
-// success means that the action can't run on this thread, and nothing has changed. A producer shields its own cleanup,
-// which reaches the run that the producer belongs to.
+// Runs a callback that leaves its frame in place. Another status than success means that the callback can't run on this
+// thread, and nothing has changed. A producer shields its own cleanup, which reaches the run that the producer belongs
+// to.
 trusted internal func invoke_retaining(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
     pos driver: usize,
@@ -40,8 +40,13 @@ trusted internal func invoke_retaining(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
-        operation < 4 || operation == 4 && trusted completion_destination(pointer = cursor.pointer, address = argument),
-        operation != 3 || argument < bray.runtime.bootstrap.activation.callback.EXIT_COUNT,
+        operation < bray.runtime.bootstrap.activation.callback.MOVE || operation ==
+            bray.runtime.bootstrap.activation.callback.MOVE && trusted completion_destination(
+            pointer = cursor.pointer,
+            address = argument
+        ),
+        operation != bray.runtime.bootstrap.activation.callback.RESOLVE || argument <
+            bray.runtime.bootstrap.activation.callback.EXIT_COUNT,
     )
     ensures(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
@@ -49,15 +54,18 @@ trusted internal func invoke_retaining(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &outcome.report),
     )
-    uses(intrinsic)
 {
-    let header = trusted read(cursor);
+    let selected = bray.runtime.bootstrap.execution.driver_context(driver);
+    let thread = trusted bray.runtime.bootstrap.execution.running_thread(&selected);
 
-    if operation == 4 && (header.phase != bray.runtime.bootstrap.activation.TERMINAL || header.kind != 1 ||
-        header.child != 0)
-    {
-        trusted core.target.abort();
-    }
+    // The frame stays while its dispatcher looks up the context of the thread.
+    let keep = trusted lambda(pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor)
+        ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
+        executes(pure, total) {};
+
+    keep(cursor);
+
+    let header = trusted read(cursor);
 
     let execution = trusted bray.runtime.bootstrap.activation.requirements.required(
         cursor,
@@ -66,140 +74,97 @@ trusted internal func invoke_retaining(
         argument
     );
 
-    let mut records = bray.runtime.bootstrap.empty_records();
-
-    outcome.kind = 4;
-
-    let mut invocation = trusted bray.runtime.bootstrap.activation.callback.prepare_invocation(
-        cursor,
-        &execution,
-        operation,
-        argument,
-        outcome,
-        &mut records,
-        driver
-    );
-
-    let (status, thread) = trusted bray.runtime.bootstrap.activation.callback.admit(&cursor.*, &invocation);
-
-    if status != bray.runtime.bootstrap.STATUS_SUCCESS
+    if !trusted bray.runtime.bootstrap.execution.can_run(&selected, &execution, thread = thread)
     {
-        return status;
+        return bray.runtime.bootstrap.STATUS_NOT_READY;
     }
 
-    // The callback finds what preparation left.
-    let outgoing = trusted take_outgoing(cursor, thread);
+    // A frame that may move can wait next in a state that stays on its thread, such
+    // as cleanup. That state belongs to the thread that runs the frame now, not to
+    // the one that started it.
+    let resident = trusted access(cursor);
 
-    trusted bray.runtime.bootstrap.activation.callback.supply_records(&cursor.*, &invocation, outgoing);
+    let descriptor = resident.descriptor;
 
-    // Select the retaining contract before entry. The complete header is
-    // resident during reentry, and a fresh read preserves callback changes.
-    let call = trusted lambda(
+    resident.origin = thread;
+
+    let previous = trusted bray.runtime.bootstrap.execution.enter_frame(
+        &selected,
+        &execution,
+        resumable = bray.runtime.bootstrap.activation.callback.resumable(operation, argument)
+    );
+
+    // Nothing borrows the header during the call, because the callback can change it. The frame and the code of its
+    // callbacks stay.
+    let run = trusted lambda(
         pos cursor: &bray.runtime.bootstrap.activation.run.Cursor,
-        pos invocation: &mut bray.runtime.bootstrap.activation.callback.Invocation,
+        pos selected: &bray.runtime.bootstrap.execution.Current,
+        pos descriptor: DataPointer<bray.runtime.bootstrap.activation.Descriptor>,
+        pos frame: usize,
+        pos operation: u32,
+        pos argument: usize,
+        pos outcome: &mut bray.runtime.bootstrap.activation.Progress
     )
         requires(
-            trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
             trusted bray.runtime.bootstrap.entry.native_entry(),
-            trusted bray.runtime.bootstrap.pool.protocol_access(),
-            trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
-            trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &invocation.acquisition),
+            operation <= bray.runtime.bootstrap.activation.callback.MOVE,
+            operation != bray.runtime.bootstrap.activation.callback.RESOLVE || argument <
+                bray.runtime.bootstrap.activation.callback.EXIT_COUNT
         )
         ensures(
             trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
-            trusted bray.runtime.bootstrap.activation.callback.returned(owner = &invocation.acquisition),
+            trusted bray.runtime.bootstrap.entry.native_entry(),
+            trusted bray.runtime.bootstrap.pool.protocol_access(),
+            trusted bray.runtime.bootstrap.execution.view_owned(owner = &selected.acquisition),
+            trusted bray.runtime.bootstrap.native_report_callbacks(report = &outcome.report)
         )
     {
-        trusted bray.runtime.bootstrap.execution.run_producer(invocation);
+        let permit = trusted lambda(pos descriptor: DataPointer<bray.runtime.bootstrap.activation.Descriptor>)
+            ensures(trusted bray.runtime.bootstrap.activation.callback.ready(descriptor = descriptor))
+            executes(pure, total) {};
+
+        permit(descriptor);
+
+        trusted bray.runtime.bootstrap.activation.callback.call(descriptor, frame, operation, argument, outcome);
     };
 
-    trusted call(&cursor.*, &mut invocation);
+    trusted run(&cursor.*, &selected, descriptor, execution.address, operation, argument, outcome);
 
-    // The returned call filled the caller's outcome.
-    let accept = trusted lambda(pos outcome: &mut bray.runtime.bootstrap.activation.Progress)
-        ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &outcome.report))
-        executes(pure, total) {};
-
-    accept(outcome);
-
-    let updated = trusted access(cursor);
-
-    if operation == 4
-    {
-        if outcome.kind == 1
-        {
-            updated.phase = bray.runtime.bootstrap.activation.COMMITTED;
-        }
-        else if outcome.kind != 3
-        {
-            trusted core.target.abort();
-        }
-    }
-
-    updated.outgoing = records;
+    trusted bray.runtime.bootstrap.execution.leave_frame(&selected, previous);
 
     return bray.runtime.bootstrap.STATUS_SUCCESS;
 }
 
-// Ends a committed frame and releases its storage, which nothing accesses afterward. Returns its unused report records
-// and the outcome that it still had.
+// Ends a committed frame whose outcome was taken and releases its storage, which nothing accesses afterward. Returns
+// the records of the frame that still hold a report.
 trusted internal func destroy(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor
-) -> (bray.runtime.bootstrap.ReportRecords, bray.runtime.bootstrap.activation.Progress)
+) -> bray.runtime.bootstrap.ReportRecords
     requires(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted retiring(pointer = cursor.pointer)
     )
-    ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.1.report))
     uses(intrinsic)
 {
     let layout = (trusted describe(cursor)).storage;
-    let outcome = trusted take_terminal(cursor);
+    let header = trusted access(cursor);
 
-    let records =
+    if header.phase != bray.runtime.bootstrap.activation.COMMITTED || header.child != 0 || header.progress.kind != 0 ||
+        header.incoming.kind != 0
     {
-        let header = trusted access(cursor);
+        trusted core.target.abort();
+    }
 
-        if header.phase != bray.runtime.bootstrap.activation.COMMITTED || header.child != 0
-        {
-            trusted core.target.abort();
-        }
-
-        yield std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
-            &mut header.outgoing,
-            bray.runtime.bootstrap.empty_records()
-        );
-    };
-
+    let records = header.outgoing;
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
+    let pool = guard.get();
 
     trusted bray.runtime.bootstrap.storage.release_block(
-        guard.get(),
+        pool,
         &layout,
         trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer)
     );
 
-    return (records, outcome);
-}
-
-// Runs after the invocation passed readiness. Its record slot remains owned while the frame's records transfer into it.
-trusted internal func take_outgoing(
-    pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-    pos thread: u64
-) -> bray.runtime.bootstrap.ReportRecords
-    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
-    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
-{
-    let resident = trusted access(cursor);
-
-    // A frame that may move can wait next in a state that stays on its thread, such
-    // as cleanup. That state belongs to the thread that runs the frame now, not to
-    // the one that started it.
-    resident.origin = thread;
-
-    return std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
-        &mut resident.outgoing,
-        bray.runtime.bootstrap.empty_records()
-    );
+    return bray.runtime.bootstrap.recycle_unused(pool, records);
 }
