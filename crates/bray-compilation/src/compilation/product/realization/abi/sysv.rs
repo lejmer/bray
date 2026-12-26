@@ -84,6 +84,7 @@ fn classify(
 
             classify_fields(fields, offset, mappings, classes)
         }
+        CodegenTypeKind::Nullable { element, .. } => classify(*element, offset, mappings, classes),
         CodegenTypeKind::Array { element, length } => {
             let stride = mappings[element].layout().expect("array element layout").size();
 

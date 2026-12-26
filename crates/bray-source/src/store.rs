@@ -68,6 +68,16 @@ impl SourceStore {
         Ok(self.insert_loaded_snapshot(snapshot))
     }
 
+    /// Replaces each snapshot that `previous` also holds, so that both stores share it and what was derived from its text.
+    pub fn share_snapshots(&mut self, previous: &Self) {
+        for (snapshot, previous) in self.snapshots.iter_mut().zip(&previous.snapshots) {
+            if snapshot == previous {
+                // The stores share the Arc-backed snapshot.
+                snapshot.clone_from(previous);
+            }
+        }
+    }
+
     /// Returns the source snapshot for `source_id`.
     pub fn get(&self, source_id: SourceId) -> Option<&SourceSnapshot> {
         self.snapshots.get(source_id.to_index()?)
@@ -177,6 +187,36 @@ mod tests {
         );
 
         assert_eq!(store.len(), 2);
+    }
+
+    #[test]
+    fn stores_share_only_the_snapshots_that_are_the_same() {
+        let [previous, mut updated] = ["before", "after"].map(|text| {
+            let mut store = SourceStore::new();
+
+            for (identity, text) in [(20, "same"), (21, text)] {
+                insert(
+                    &mut store,
+                    SourceIdentity::new(identity),
+                    SourceOrigin::stdin(),
+                    SourceVersion::new(0),
+                    text,
+                );
+            }
+
+            store
+        });
+
+        updated.share_snapshots(&previous);
+
+        let is_shared = [0, 1].map(|id| {
+            let [previous, updated] = [&previous, &updated].map(|store| store.text(SourceId::new(id)).map(str::as_ptr));
+
+            previous == updated
+        });
+
+        assert_eq!(is_shared, [true, false]);
+        assert_eq!(updated.text(SourceId::new(1)), Some("after"));
     }
 
     #[test]

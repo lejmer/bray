@@ -255,7 +255,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             CodegenTypeKind::SignedInteger(_)
             | CodegenTypeKind::UnsignedInteger(_)
             | CodegenTypeKind::Pointer { .. } => self.types.map(value_type),
-            CodegenTypeKind::Aggregate(_) | CodegenTypeKind::Array { .. } | CodegenTypeKind::Union { .. } => {
+            CodegenTypeKind::Aggregate(_)
+            | CodegenTypeKind::Nullable { .. }
+            | CodegenTypeKind::Array { .. }
+            | CodegenTypeKind::Union { .. } => {
                 let bits = mapping
                     .layout()
                     .and_then(|layout| layout.size().checked_mul(8))

@@ -4,7 +4,8 @@ use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn async_ownership_composition_checks_real_source_transitions() {
-    let source = include_str!("../../../../../../xtask/fixtures/native-execution/async-ownership-composition.bray");
+    let source =
+        include_str!("../../../../../../xtask/fixtures/runtime-products/execution/async-ownership-composition.bray");
 
     let compilation =
         crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), source);
@@ -30,7 +31,8 @@ fn async_ownership_composition_checks_real_source_transitions() {
 
 #[test]
 fn async_ownership_composition_rejects_fabricated_and_moved_owners() {
-    let source = include_str!("../../../../../../xtask/fixtures/native-execution/async-ownership-composition.bray");
+    let source =
+        include_str!("../../../../../../xtask/fixtures/runtime-products/execution/async-ownership-composition.bray");
 
     let cases = [
         (

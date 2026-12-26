@@ -26,9 +26,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                             "checked MIR value translation violated an established compiler contract: {unexpected:?}"
                         ),
                     },
-                    MirImmediateValue::Unit
-                    | MirImmediateValue::NullableAbsent
-                    | MirImmediateValue::EmptyPanicReport => Ok(ty.const_zero()),
+                    MirImmediateValue::NullableAbsent => return self.construct_nullable_absent(semantic),
+                    MirImmediateValue::Unit | MirImmediateValue::EmptyPanicReport => Ok(ty.const_zero()),
                 }?;
 
                 self.initialize_value(value, semantic, "immediate.value")
@@ -140,6 +139,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     self.retain_copied_value(field_value, field.ty())?;
                 }
             }
+            CodegenTypeKind::Nullable { element, .. } => {
+                // The zeroed bytes of an absent value have nothing to retain.
+                let element_value = self.nullable_value(value, ty)?;
+
+                self.retain_copied_value(element_value, element)?;
+            }
             CodegenTypeKind::Array { element, length } => {
                 for index in 0..length {
                     let element_value = self.array_element_value(value, ty, index)?;
@@ -173,7 +178,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ty: bray_symbols::TypeId,
         variants: &[bray_codegen::CodegenUnionVariantLayout],
     ) -> Result<(), CodegenFailure> {
-        let storage = self.union_storage(value, ty)?;
+        let storage = self.value_storage(value, ty)?;
         let tag = self.stored_union_tag(storage, ty)?;
         let done = self.types.context().append_basic_block(self.function, "copy.union.retained");
 
@@ -276,9 +281,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.initialize_value(value, ty, "constant.complex")
             }
             ConstantValueKind::String(text) => self.string_constant(mapping.semantic_type(), ty, text),
-            ConstantValueKind::Unit | ConstantValueKind::NullableAbsent | ConstantValueKind::NullPointer => {
-                self.zeroed_value(ty, "constant.empty")
-            }
+            ConstantValueKind::Unit | ConstantValueKind::NullPointer => self.zeroed_value(ty, "constant.empty"),
+            ConstantValueKind::NullableAbsent => self.construct_nullable_absent(ty),
             ConstantValueKind::NullablePresent(child) => {
                 let child = self.constant(*child)?;
 
@@ -393,59 +397,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.place_value(global.as_pointer_value(), ty, "constant.aggregate")
     }
 
-    pub(super) fn construct_nullable_present(
-        &mut self,
-        ty: bray_symbols::TypeId,
-        child: BasicValueEnum<'context>,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let mapped = self.types.map(ty)?;
-
-        if child.get_type() == mapped {
-            return Ok(child);
-        }
-
-        let fields = self.aggregate_fields(ty);
-
-        let payload = fields.len().checked_sub(1).expect("nullable has its payload field");
-
-        if self.types.map(fields[payload].ty())? == mapped {
-            return Ok(child);
-        }
-
-        let mut value = self.unwritten_value(ty, "nullable.value")?;
-
-        let storage = self
-            .types
-            .is_address_value(ty)?
-            .then(|| super::support::pointer_value(value).expect("nullable value retains its storage"));
-
-        if fields.len() > 1 {
-            let BasicTypeEnum::IntType(tag_type) = self.types.map(fields[0].ty())? else {
-                panic!("nullable tag has its integer representation");
-            };
-
-            let tag = tag_type.const_int(1, false).into();
-
-            if let Some(storage) = storage {
-                let destination = self.representation_offset_pointer(storage, fields[0].offset_bytes())?;
-
-                self.store_value(destination, tag, fields[0].ty())?;
-            } else {
-                value = insert_value(&self.builder, value, tag, self.aggregate_value_element(&fields, 0)?)?;
-            }
-        }
-
-        if let Some(storage) = storage {
-            let destination = self.representation_offset_pointer(storage, fields[payload].offset_bytes())?;
-
-            self.store_value(destination, child, fields[payload].ty())?;
-
-            Ok(value)
-        } else {
-            insert_value(&self.builder, value, child, self.aggregate_value_element(&fields, payload)?)
-        }
-    }
-
     pub(super) fn string_constant(
         &mut self,
         semantic_type: bray_symbols::TypeId,
@@ -488,6 +439,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | CodegenTypeKind::UnsignedInteger(_)
             | CodegenTypeKind::Float(_)
             | CodegenTypeKind::Aggregate(_)
+            | CodegenTypeKind::Nullable { .. }
             | CodegenTypeKind::Opaque
             | CodegenTypeKind::Array { .. }
             | CodegenTypeKind::UnsizedSlice { .. }
@@ -991,19 +943,6 @@ mod tests {
             let destination_storage = builder
                 .push_storage(source.clone(), MirStorageKind::Local, ty)
                 .unwrap_or_else(|error| panic!("copy destination storage must build: {error:?}"));
-
-            builder
-                .push_operation(
-                    current,
-                    source.clone(),
-                    MirOperationKind::Store {
-                        kind: MirStoreKind::Initialize,
-                        destination: MirPlace::new(source_storage, [], ty),
-                        value: MirOperand::Immediate { value: MirImmediateValue::NullableAbsent, ty },
-                    },
-                    None,
-                )
-                .unwrap_or_else(|error| panic!("copy source must initialize: {error:?}"));
 
             builder
                 .push_operation(

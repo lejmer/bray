@@ -16,7 +16,7 @@ use std::sync::Arc;
 fn demanded_runtime_roles_cannot_disappear_from_product_validation() {
     let (_, compilation) = codegen_compilation(source_request_with_runtime(
         &[include_str!(
-            "../../../../../../../../xtask/fixtures/native-execution/sync-panic.bray"
+            "../../../../../../../../xtask/fixtures/runtime-products/synchronous/sync-panic.bray"
         )],
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
     ));

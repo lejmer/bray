@@ -358,7 +358,7 @@ fn audit_host_behavior(native: NativeAuditTarget<'_>) -> Result<(), String> {
         ),
         (
             "synchronous Result.Error cleanup",
-            "xtask/fixtures/native-execution/sync-result-cleanup.bray",
+            "xtask/fixtures/runtime-products/synchronous/sync-result-cleanup.bray",
             1,
             Some("entry returned an error\nentry error finalizer\nentry error destructor"),
             false,

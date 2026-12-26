@@ -71,22 +71,11 @@ impl Lowerer<'_> {
             }
         };
 
-        let (mut projections, source_type) = match place.projections().last() {
-            Some(projection)
-                if matches!(projection.kind(), bray_ir::MirProjectionKind::NullableValue)
-                    && projection.source_type() == check.input_type() =>
-            {
-                (
-                    place.projections()[..place.projections().len() - 1].to_vec(),
-                    projection.source_type(),
-                )
-            }
-            _ => (place.projections().to_vec(), place.ty()),
-        };
+        let mut projections = place.projections().to_vec();
 
         // A borrow of an optional value or a union tests the referent's discriminant. Testing
         // the non-null borrow itself would turn an absent payload into a match.
-        let source_type = self.append_projection_dereferences(source_type, &mut projections);
+        let source_type = self.append_projection_dereferences(place.ty(), &mut projections);
         let source = MirPlace::new(place.storage(), projections, source_type).with_access(place.access());
 
         Ok(MirOperand::Copy(source))
@@ -274,20 +263,7 @@ impl Lowerer<'_> {
                 panic!("lowering contract violation: UnsupportedPattern {value:?}", value = pattern)
             });
 
-        let projects_after_test = matches!(
-            (check.test(), check.projection()),
-            (
-                Some(PatternPredicate::NullableAbsent | PatternPredicate::NullablePresent),
-                Some(PatternProjection::NullableValue)
-            )
-        );
-
-        let subject = if projects_after_test {
-            subject
-        } else {
-            self.project_pattern_subject(pattern, subject, current, PatternOperation::Observe)?
-        };
-
+        let subject = self.project_pattern_subject(pattern, subject, current, PatternOperation::Observe)?;
         let subject = self.pattern_test_subject(pattern, subject)?;
 
         let children_entry = match (check.test(), pattern_node.children().is_empty()) {
@@ -310,12 +286,6 @@ impl Lowerer<'_> {
                 },
             );
         }
-
-        let subject = if projects_after_test && !pattern_node.children().is_empty() {
-            self.project_pattern_subject(pattern, subject, children_entry, PatternOperation::Observe)?
-        } else {
-            subject
-        };
 
         let mut candidate = children_entry;
 

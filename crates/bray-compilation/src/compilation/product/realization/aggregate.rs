@@ -2,11 +2,13 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 
 use bray_codegen::{
-    CodegenCallableSignature, CodegenFieldLayout, CodegenTypeKind, CodegenTypeMapping, CodegenUnionVariantLayout,
-    TargetAddressSpaceKind,
+    CodegenCallableSignature, CodegenFieldLayout, CodegenTarget, CodegenTypeKind, CodegenTypeMapping,
+    CodegenUnionVariantLayout, CodegenUnusedPatterns, TargetAddressSpaceKind,
 };
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
-use bray_symbols::{BorrowKind, GenericSubstitutionId, NamedTypeSymbolId, StructSymbolId, TypeData, TypeId};
+use bray_symbols::{
+    BorrowKind, GenericSubstitutionId, IntegerConstant, NamedTypeSymbolId, StructSymbolId, TypeData, TypeId,
+};
 use bray_target::{TargetAtomicRepresentation, TargetLayoutContract, TargetValueLayout};
 
 use super::super::super::CodegenPreparationError;
@@ -130,6 +132,10 @@ impl Compilation {
             })
             .collect::<Result<Vec<_>, CodegenPreparationError>>()?;
 
+        let unused = tag
+            .filter(|_| packing.is_none())
+            .and_then(|tag| unused_tags(&realization.mappings[&tag], &variants));
+
         let mut alignment = tag_alignment.max(payload_alignment);
 
         if let Some(requested) = representation.value().alignment().and_then(NonZeroU64::new) {
@@ -150,7 +156,8 @@ impl Compilation {
                 Some(tag) => CodegenTypeKind::union(tag, variants),
                 None => CodegenTypeKind::untagged_union(variants),
             },
-        ))
+        )
+        .with_unused_patterns(unused))
     }
 
     pub(super) fn codegen_indirection_type(
@@ -164,6 +171,10 @@ impl Compilation {
 
         let pointee_data = values.type_data(pointee);
 
+        // Every borrow and every box has an address.
+        let address = pointer_mapping(ty, pointee, realization.target, TargetAddressSpaceKind::Default)
+            .with_unused_patterns(Some(CodegenUnusedPatterns::NULL));
+
         let fields = match pointee_data {
             TypeData::Named { definition, .. }
                 if super::super::super::foreign::compiler_known_representation(self, *definition)
@@ -171,12 +182,7 @@ impl Compilation {
             {
                 self.codegen_type(pointee, realization)?;
 
-                return Ok(pointer_mapping(
-                    ty,
-                    pointee,
-                    realization.target,
-                    TargetAddressSpaceKind::Default,
-                ));
+                return Ok(address);
             }
             TypeData::Slice(element) => {
                 self.codegen_type(pointee, realization)?;
@@ -197,23 +203,24 @@ impl Compilation {
                 vec![pointer, pointer]
             }
             _ => {
-                return Ok(pointer_mapping(
-                    ty,
-                    pointee,
-                    realization.target,
-                    TargetAddressSpaceKind::Default,
-                ));
+                return Ok(address);
             }
         };
 
-        self.codegen_aggregate_type(
+        let mapping = self.codegen_aggregate_type(
             ty,
             fields.into_iter().map(|field| (None, field)),
             TargetLayoutContract::Default,
             None,
             None,
             realization,
-        )
+        )?;
+
+        Ok(if matches!(pointee_data, TypeData::Slice(_)) {
+            with_unused_lengths(mapping, realization.target)
+        } else {
+            mapping
+        })
     }
 
     pub(super) fn codegen_generator_type(
@@ -260,6 +267,25 @@ impl Compilation {
         element: TypeId,
         realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<CodegenTypeMapping, CodegenPreparationError> {
+        self.codegen_type(element, realization)?;
+
+        let mapping = &realization.mappings[&element];
+
+        if let Some(patterns) = mapping.unused_patterns() {
+            let (absent, rest) = patterns.split_first();
+
+            let layout = mapping
+                .layout()
+                .unwrap_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {element:?}"));
+
+            return Ok(CodegenTypeMapping::new(
+                ty,
+                TargetValueLayout::new(layout.size(), layout.alignment(), TargetLayoutContract::Default),
+                CodegenTypeKind::Nullable { element, absent },
+            )
+            .with_unused_patterns(rest));
+        }
+
         let present = self.compiler_known_type(RepresentationRole::ScalarBool)?;
 
         self.codegen_aggregate_type(
@@ -290,7 +316,10 @@ impl Compilation {
             None,
             realization,
         )
-        .map(|mapping| mapping.with_behavior(Some(bray_codegen::CodegenTypeBehavior::String)))
+        .map(|mapping| {
+            with_unused_lengths(mapping, realization.target)
+                .with_behavior(Some(bray_codegen::CodegenTypeBehavior::String))
+        })
     }
 
     pub(in crate::compilation) fn compiler_known_type(
@@ -332,15 +361,16 @@ impl Compilation {
         let mut offset = 0_u64;
         let mut alignment = NonZeroU64::MIN;
         let mut layouts = Vec::new();
+        let mut unused = None::<CodegenUnusedPatterns>;
         let packing = packing.and_then(NonZeroU64::new);
 
         for (reference, field) in fields {
             self.codegen_type(field, realization)?;
 
-            let field_layout = realization
-                .mappings
-                .get(&field)
-                .and_then(CodegenTypeMapping::layout)
+            let field_mapping = &realization.mappings[&field];
+
+            let field_layout = field_mapping
+                .layout()
                 .unwrap_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {:?}", field));
 
             let field_alignment = packed_alignment(field_layout.alignment(), packing);
@@ -351,11 +381,17 @@ impl Compilation {
 
             let layout = CodegenFieldLayout::new(reference, field, offset);
 
-            layouts.push(if field_alignment < field_layout.alignment() {
-                layout.packed()
+            if field_alignment < field_layout.alignment() {
+                layouts.push(layout.packed());
             } else {
-                layout
-            });
+                layouts.push(layout);
+
+                if let Some(patterns) = field_mapping.unused_patterns()
+                    && unused.is_none_or(|unused| unused.count() < patterns.count())
+                {
+                    unused = Some(patterns.inside(offset));
+                }
+            }
 
             offset = offset
                 .checked_add(field_layout.size())
@@ -374,7 +410,8 @@ impl Compilation {
             ty,
             TargetValueLayout::new(size, alignment, contract),
             CodegenTypeKind::aggregate(layouts),
-        ))
+        )
+        .with_unused_patterns(unused))
     }
 
     pub(super) fn codegen_flexible_aggregate_type(
@@ -534,4 +571,36 @@ fn realization_query_error(error: CodegenPreparationError) -> FactQueryError {
         // can meet arrives as a query failure.
         error => panic!("type realization failed outside its type, layout, and query contract: {error:?}"),
     }
+}
+
+/// Returns a mapping of a data address and a length, or of a string, with the lengths that nothing in memory can have.
+///
+/// The address of an empty slice can be null.
+fn with_unused_lengths(mapping: CodegenTypeMapping, target: &CodegenTarget) -> CodegenTypeMapping {
+    let CodegenTypeKind::Aggregate(fields) = mapping.kind() else {
+        panic!("a slice consists of its address and its length: {mapping:?}");
+    };
+
+    let length = fields.last().expect("a slice has a length");
+    let width = target.machine().pointer_width_bits();
+
+    let lengths = CodegenUnusedPatterns::above(target.profile().machine().size_limit(), width)
+        .map(|lengths| lengths.inside(length.offset_bytes()));
+
+    mapping.with_unused_patterns(lengths)
+}
+
+/// Returns the values of a union's tag that name no variant.
+fn unused_tags(tag: &CodegenTypeMapping, variants: &[CodegenUnionVariantLayout]) -> Option<CodegenUnusedPatterns> {
+    let (CodegenTypeKind::UnsignedInteger(width) | CodegenTypeKind::SignedInteger(width)) = tag.kind() else {
+        return None;
+    };
+
+    // The bits of a negative tag are above those of every other value.
+    let last = variants
+        .iter()
+        .map(|variant| variant.tag().and_then(IntegerConstant::to_u64))
+        .try_fold(0, |last, tag| Some(last.max(tag?)))?;
+
+    CodegenUnusedPatterns::above(last, *width)
 }
