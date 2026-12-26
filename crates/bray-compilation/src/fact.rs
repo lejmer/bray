@@ -52,7 +52,7 @@ pub(crate) use records::{FactNumber, SourceEdit};
 pub(crate) use runtime::FactEvaluationTestObserver;
 pub(crate) use runtime::{
     CancellationStateKind, CapacityResource, FactRuntimeFailure, FactTaskPhase, LocalStateFailure, SchedulerCounter,
-    SchedulerLocalOperation, SynchronizationComponent, TaskLocalOperation, TaskOperation,
+    SchedulerLocalOperation, SynchronizationComponent, TaskLocalOperation,
 };
 pub(crate) use runtime::{EvaluationCommit, FactRuntime};
 pub(crate) use stack::continue_on_new_stack;

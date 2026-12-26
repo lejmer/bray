@@ -108,15 +108,6 @@ pub(crate) enum FactTaskPhase {
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) enum TaskOperation {
-    Finish,
-    RecordFact,
-    RecordFixedInput,
-    RecordFrozenFact,
-    RecordInput,
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum TaskLocalOperation {
     Capture,
     Current,

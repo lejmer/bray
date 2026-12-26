@@ -392,7 +392,7 @@ impl FactRuntime {
 
         let mut failure = None;
 
-        for requester in &requesters {
+        for requester in requesters.iter() {
             // The registry and guard retain independent edge keys while the wait is active.
             let waiting = state.waiting.entry(requester.identity()).or_default();
             let count = waiting.entry(guard.edge.clone()).or_default();
@@ -441,7 +441,7 @@ impl FactRuntime {
 
     fn prepare_evaluation(&self, context: &FactTaskContext) -> Result<EvaluationCommit<'_>, FactQueryError> {
         let key = context.key();
-        let dependencies = context.finish()?;
+        let dependencies = context.finish();
 
         let mut input_dependencies = dependencies.inputs;
 
