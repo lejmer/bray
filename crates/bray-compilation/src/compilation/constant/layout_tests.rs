@@ -7,7 +7,7 @@ use crate::test_support::{assert_boolean_constants, production_standard_library_
 fn constant_layout_queries_use_physical_layout_on_every_native_target() {
     for target in bray_target::NativeTarget::ALL {
         let compilation = production_host_compilation_for_target(
-            include_str!("../../../../../xtask/fixtures/native-execution/sync-layout.bray"),
+            include_str!("../../../../../xtask/fixtures/runtime-products/synchronous/sync-layout.bray"),
             SelectedTarget::for_native(target),
         );
 

@@ -10,6 +10,7 @@ mod native_link;
 mod numeric;
 mod observation_smoke;
 mod package_tests;
+mod product_fixture;
 mod provenance;
 mod reuse;
 mod schedule;
