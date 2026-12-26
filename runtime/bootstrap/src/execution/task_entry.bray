@@ -115,7 +115,7 @@ trusted internal func task_wake(pos handle: u64) -> u32
     let owner = trusted bray.runtime.bootstrap.task.retain_wake_claim(&handle);
 
     // A task that hasn't started or has already ended needs no wake.
-    _ = trusted wake_reference(&owner, bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
+    _ = trusted wake_reference(&owner);
 
     trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
@@ -148,7 +148,7 @@ trusted internal func cancellation_action(pos handle: &u64) -> u32
     // The wake result reports whether the task was queued, not a request failure.
     if requested & 2 != 0
     {
-        _ = trusted wake_reference(&owner, bray.runtime.bootstrap.scheduler.WAKE_CANCELLATION);
+        _ = trusted wake_reference(&owner);
     }
 
     return 0;

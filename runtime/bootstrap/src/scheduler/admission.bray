@@ -181,7 +181,7 @@ trusted internal func register(
         row.awaited = 0;
         row.waiter = 0;
         row.lane = lane;
-        row.pending = 0;
+        row.pending = false;
         row.slot = false;
         row.watched = false;
         row.driver = driver;
@@ -195,7 +195,7 @@ trusted internal func register(
             state.movable += 1;
         }
 
-        enqueue(state, index, WAKE_EXPLICIT);
+        enqueue(state, index);
     }
 
     announce(value, ready_audience(lane, follower));

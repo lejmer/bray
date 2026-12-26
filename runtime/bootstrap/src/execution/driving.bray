@@ -44,7 +44,7 @@ trusted internal func main_drive() -> u32
         case none { return 6; }
     };
 
-    trusted dispatch_ready(&selected, owner, ready);
+    _ = trusted dispatch_ready(&selected, owner, ready, takes = false);
 
     return 0;
 }
@@ -66,12 +66,14 @@ trusted internal func acquire_ready(
     );
 }
 
-// Runs the task that the caller acquired from the scheduler, and gives its slot back.
+// Runs the task that the caller acquired from the scheduler, and gives its slot back. With `takes`, returns the task
+// that this thread took to run next.
 trusted internal func dispatch_ready(
     pos selected: &Current,
     pos owner: &Reference,
-    pos ready: bray.runtime.bootstrap.scheduler.Observation
-)
+    pos ready: bray.runtime.bootstrap.scheduler.Observation,
+    takes: bool
+) -> bray.runtime.bootstrap.scheduler.Observation?
     requires(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
@@ -91,16 +93,16 @@ trusted internal func dispatch_ready(
 
     let dispatched = trusted bray.runtime.bootstrap.task.borrow_ready(&ready);
     let reference = &dispatched;
-    let (turn, failed) = trusted dispatch_task(selected, reference, ready.registration, ready.lane);
+    let (turn, failed) = trusted dispatch_task(selected, reference, ready.registration, ready.lane, takes);
 
     let (pause, execution) = match turn
     {
-        case bray.runtime.bootstrap.task.Turn.Finished(audience)
+        case bray.runtime.bootstrap.task.Turn.Finished(handover)
         {
             // Another thread can already have ended the task, so nothing may look at it anymore.
-            trusted bray.runtime.bootstrap.scheduler.notify(trusted scheduler_reference(owner), audience);
+            trusted bray.runtime.bootstrap.scheduler.notify(trusted scheduler_reference(owner), handover.audience);
 
-            return;
+            return handover.next;
         }
         case bray.runtime.bootstrap.task.Turn.Paused(pause, execution) { yield (pause, execution); }
     };
@@ -118,24 +120,16 @@ trusted internal func dispatch_ready(
         }
     }
 
-    let cause = if pause matches bray.runtime.bootstrap.task.Pause.Yielded
-    {
-        yield bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT;
-    }
-    else
-    {
-        yield 0;
-    };
-
-    trusted release_continuing(
+    return trusted release_continuing(
         selected,
         owner,
         reference,
         ready.registration,
         &execution,
-        cause,
+        pause matches bray.runtime.bootstrap.task.Pause.Yielded,
         // The worker that ran a movable task takes it again.
-        failed || ready.lane.placement == 0
+        failed || ready.lane.placement == 0,
+        takes
     );
 }
 
@@ -147,9 +141,10 @@ trusted internal func release_continuing(
     pos reference: &bray.runtime.bootstrap.task.Reference,
     pos registration: u64,
     pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
-    pos cause: u32,
-    pos mut staffed: bool
-)
+    pos continues: bool,
+    pos mut staffed: bool,
+    pos takes: bool
+) -> bray.runtime.bootstrap.scheduler.Observation?
     requires(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
@@ -180,14 +175,15 @@ trusted internal func release_continuing(
 
     loop
     {
-        if let ?lane = trusted bray.runtime.bootstrap.scheduler.release_registration(
+        if let ?(lane, next) = trusted bray.runtime.bootstrap.scheduler.release_registration(
             trusted scheduler_reference(owner),
             registration,
             requirements,
             staffed,
-            cause,
+            continues,
             awaited,
-            trusted follower(selected)
+            trusted follower(selected),
+            takes
         )
         {
             // Only the main thread's own wait drives the main lane of a shared execution.
@@ -202,7 +198,7 @@ trusted internal func release_continuing(
                 _ = trusted demand_worker(owner, bray.runtime.bootstrap.worker.REPLACE);
             }
 
-            return;
+            return next;
         }
 
         let denied = trusted demand_worker(owner, bray.runtime.bootstrap.worker.DEMAND);
@@ -212,7 +208,7 @@ trusted internal func release_continuing(
             trusted record_task_failure(reference, denied);
             trusted retain_ready_driver(trusted context(selected), owner, registration);
 
-            _ = trusted wake_reference(reference, bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
+            _ = trusted wake_reference(reference);
         }
 
         became_movable = true;
@@ -239,7 +235,7 @@ trusted internal func wait_ready(pos selected: &Current, pos owner: &Reference, 
 
     if let ?ready = trusted acquire_ready(selected, owner, lanes, within)
     {
-        trusted dispatch_ready(selected, owner, ready);
+        _ = trusted dispatch_ready(selected, owner, ready, takes = false);
 
         return;
     }

@@ -104,5 +104,5 @@ trusted internal func fail_observed_task(pos reference: &bray.runtime.bootstrap.
         }
     }
 
-    _ = trusted wake_reference(reference, bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
+    _ = trusted wake_reference(reference);
 }

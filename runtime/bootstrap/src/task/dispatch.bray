@@ -39,7 +39,7 @@ trusted internal func frame_snapshot(
 trusted internal func complete_dispatch(
     pos owner: &Dispatch,
     pos failure: &mut bray.runtime.bootstrap.worker.Failure
-) -> bray.runtime.bootstrap.scheduler.Audience
+) -> bray.runtime.bootstrap.scheduler.Handover
     requires(
         owner.active,
         owner.root != 0,
@@ -100,7 +100,7 @@ trusted internal func publish_outcome(
     pos owner: &Dispatch,
     pos control: &mut Control,
     pos outcome: Phase
-) -> bray.runtime.bootstrap.scheduler.Audience
+) -> bray.runtime.bootstrap.scheduler.Handover
     requires(
         owner.active,
         trusted dispatch_acquired(owner = &owner.acquisition),
@@ -110,7 +110,7 @@ trusted internal func publish_outcome(
 {
     complete(control, outcome);
 
-    return trusted finish_registration(trusted dispatch_reference(owner), control, owner.follower);
+    return trusted finish_registration(trusted dispatch_reference(owner), control, owner.follower, owner.takes);
 }
 
 // The task ends with the failure of its worker. A panic that it already had keeps the failure as a suppressed report.
@@ -173,8 +173,8 @@ internal union Pause
 @copy
 internal union Turn
 {
-    // The task has an outcome now, which also ended its turn. The audience still has to learn of it.
-    Finished(pos audience: bray.runtime.bootstrap.scheduler.Audience);
+    // The task has an outcome now, which also ended its turn.
+    Finished(pos handover: bray.runtime.bootstrap.scheduler.Handover);
     // The execution says what the task needs in order to run next.
     Paused(pos pause: Pause, pos execution: bray.runtime.bootstrap.activation.requirements.Execution);
 }
