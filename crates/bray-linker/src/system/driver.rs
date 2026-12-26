@@ -824,9 +824,8 @@ mod tests {
         let invocation = host.only_invocation();
 
         assert!(invocation.response_files().is_empty());
-        assert_eq!(invocation.arguments()[0], OsStr::new("-no_uuid"));
-        assert_eq!(invocation.arguments()[1], OsStr::new("-arch"));
-        assert_eq!(invocation.arguments()[2], OsStr::new("arm64"));
+        assert_eq!(invocation.arguments()[0], OsStr::new("-arch"));
+        assert_eq!(invocation.arguments()[1], OsStr::new("arm64"));
     }
 
     #[test]

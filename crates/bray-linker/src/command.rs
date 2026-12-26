@@ -205,7 +205,7 @@ fn apple_compiler_arguments(
                 value();
             }
             "-dylib" => arguments.push("-dynamiclib".into()),
-            "-no_uuid" | "-dead_strip" | "-S" | "-x" => {
+            "-dead_strip" | "-S" | "-x" => {
                 arguments.push(OsString::from(format!("-Wl,{text}")));
             }
             text if text.starts_with("--thinlto-") => {
@@ -224,7 +224,7 @@ fn apple_compiler_arguments(
 
                 arguments.push(prefixed("-mmacos-version-min=", minimum));
             }
-            "-o" | "-L" | "-F" | "-framework" | "-arch" => {
+            "-o" | "-L" | "-F" | "-framework" | "-arch" | "-install_name" => {
                 let value = value();
 
                 arguments.push(argument);
@@ -282,7 +282,8 @@ fn push_determinism_arguments(arguments: &mut Vec<OsString>, flavor: LldFlavor) 
     match flavor {
         LldFlavor::Elf => arguments.push("--build-id=none".into()),
         LldFlavor::Coff => arguments.push("/brepro".into()),
-        LldFlavor::MachO => arguments.push("-no_uuid".into()),
+        // The linker derives the UUID from the content. macOS doesn't load a library without one.
+        LldFlavor::MachO => {}
     }
 }
 
@@ -372,6 +373,18 @@ fn push_output_arguments(
         flavor,
         linker_visible_path(primary.destination().path(), current_directory),
     );
+
+    if flavor == LldFlavor::MachO && plan.product_kind() == LinkedProductKind::SharedLibrary {
+        let name = primary
+            .destination()
+            .path()
+            .file_name()
+            .expect("a link destination must name a file");
+
+        // Without a name the library records its output path, which differs between equal builds.
+        arguments.push("-install_name".into());
+        arguments.push(prefixed("@rpath/", name));
+    }
 
     for output in plan.outputs() {
         if output.destination().id() == primary.destination().id() {
@@ -1205,14 +1218,15 @@ mod tests {
             ),
             (
                 LldFlavor::MachO,
-                shared_library_plan(TargetArchitecture::Aarch64, ObjectFormat::MachO, "library.dylib", None),
+                shared_library_plan(TargetArchitecture::Aarch64, ObjectFormat::MachO, "staging/library.dylib", None),
                 vec![
-                    OsString::from("-no_uuid"),
                     OsString::from("-dylib"),
                     OsString::from("-arch"),
                     OsString::from("arm64"),
                     OsString::from("-o"),
-                    OsString::from("library.dylib"),
+                    OsString::from("staging/library.dylib"),
+                    OsString::from("-install_name"),
+                    OsString::from("@rpath/library.dylib"),
                     OsString::from("-S"),
                     OsString::from("-x"),
                     OsString::from("crt/start.o"),
@@ -1278,7 +1292,6 @@ mod tests {
         assert_eq!(
             system_arguments_for(&plan, SystemLinkerFamily::AppleCompiler, Some(directory)),
             Ok(vec![
-                OsString::from("-Wl,-no_uuid"),
                 OsString::from("-arch"),
                 OsString::from("arm64"),
                 OsString::from("-o"),
@@ -1390,7 +1403,6 @@ mod tests {
                 SystemLinkerFamily::AppleCompiler,
                 executable_plan(TargetArchitecture::Aarch64, ObjectFormat::MachO, "application", "main.o"),
                 vec![
-                    OsString::from("-Wl,-no_uuid"),
                     OsString::from("-arch"),
                     OsString::from("arm64"),
                     OsString::from("-o"),

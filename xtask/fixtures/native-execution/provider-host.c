@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "provider-host.h"
@@ -78,7 +79,12 @@ void* provider_host_open(const char* path)
 
     return library;
 #else
-    return dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    void* library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+
+    if (library == NULL)
+        fprintf(stderr, "%s\n", dlerror());
+
+    return library;
 #endif
 }
 
