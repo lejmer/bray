@@ -204,5 +204,6 @@ fn hash_specialization(realization: &ConcreteCodegenInstance, hasher: &mut Stabl
     realization.key().witnesses().hash(hasher);
     realization.key().contextual_self_witness().hash(hasher);
     realization.key().runs_entry_checks().hash(hasher);
+    realization.key().completes_directly().hash(hasher);
     realization.key().target().hash(hasher);
 }

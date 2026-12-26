@@ -213,7 +213,13 @@ impl Compilation {
             result_type
         };
 
-        let result = if callable.execution() == CallableExecution::Asynchronous {
+        let execution = if instance.key().completes_directly() {
+            CallableExecution::Synchronous
+        } else {
+            callable.execution()
+        };
+
+        let result = if execution == CallableExecution::Asynchronous {
             let future = self
                 .available_compiler_known_symbols()
                 .unary_representation_type(values, RepresentationRole::Future, result_type)
@@ -237,11 +243,7 @@ impl Compilation {
 
         let signature = CodegenCallableSignature::new(parameters, result, callable.abi(), callable.is_variadic());
 
-        Ok(invocation_signature(
-            signature,
-            template.value().invocation(),
-            callable.execution(),
-        ))
+        Ok(invocation_signature(signature, template.value().invocation(), execution))
     }
 
     fn destructor_input_types(

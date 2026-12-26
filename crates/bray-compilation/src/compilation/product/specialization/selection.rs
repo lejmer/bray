@@ -239,6 +239,24 @@ impl Compilation {
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenCallee, CodegenPreparationError> {
+        let callee = self.concrete_codegen_selected_callee(owner, demand, default_provider, target, cancellation)?;
+
+        Ok(match callee {
+            ConcreteCodegenCallee::Instance(callee) if demand.completes_directly() => {
+                ConcreteCodegenCallee::Instance(callee.with_direct_completion(true))
+            }
+            callee => callee,
+        })
+    }
+
+    fn concrete_codegen_selected_callee(
+        &self,
+        owner: &ConcreteCodegenInstance,
+        demand: &DemandedCallableInstance,
+        default_provider: Option<bray_symbols::DefaultValueProvider>,
+        target: &CodegenTarget,
+        cancellation: &CancellationToken,
+    ) -> Result<ConcreteCodegenCallee, CodegenPreparationError> {
         if demand.trait_dispatch().is_some() {
             return self.concrete_codegen_generic_callee(owner, demand, default_provider, target, cancellation);
         }
