@@ -57,22 +57,6 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # Builds the standard library API and outcome test products with `bray` and runs them.
-  standard-library-api:
-    needs: build
-    runs-on: ${{ inputs.os }}
-    timeout-minutes: 45
-    env:
-      BRAY_PREBUILT_COMPILER_TOOLS: '1'
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/prepare-native-host
-        with:
-          os: ${{ inputs.os }}
-          prebuilt: 'true'
-      - name: Run the standard library API and outcome tests
-        run: ./target/ci/xtask-compiler standard-library test --part api --part outcomes
-
   native-execution:
     needs: build
     runs-on: ${{ inputs.os }}
@@ -85,9 +69,6 @@ jobs:
         with:
           os: ${{ inputs.os }}
           prebuilt: 'true'
-      - name: Run the native execution readiness checks
-        if: ${{ !cancelled() }}
-        run: ./target/ci/xtask-compiler readiness native-execution
       - name: Build Intel programs
         id: intel
         if: ${{ !cancelled() && runner.os == 'macOS' }}

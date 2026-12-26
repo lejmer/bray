@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds Intel programs on an ARM Mac.
 set -x
+rustup target add x86_64-apple-darwin || exit 1
 T=x86_64-apple-darwin; O=build/intel; mkdir -p $O/std $O/bin
 rm -rf $O/std
 ./target/ci/xtask-compiler standard-library build --output $O/std --target $T || exit 1
