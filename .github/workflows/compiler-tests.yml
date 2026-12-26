@@ -49,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || '["ubuntu-24.04", "windows-2025"]') }}
+        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
     uses: ./.github/workflows/native-host.yml
     with:
       os: ${{ matrix.os }}
@@ -64,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || '["ubuntu-24.04", "windows-2025"]') }}
+        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -79,7 +79,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/develop' }}
+          save-if: ${{ github.ref == 'refs/heads/develop' && runner.arch == 'X64' }}
       # The job has no LLVM installation, so it installs only the clang-format of the same version.
       - name: Install the pinned clang-format
         shell: bash
@@ -96,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || '["ubuntu-24.04", "windows-2025"]') }}
+        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -109,7 +109,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/develop' }}
+          save-if: ${{ github.ref == 'refs/heads/develop' && runner.arch == 'X64' }}
       - name: Run the task runner and tool tests
         run: cargo test --profile ci -p xtask -p prose-style -p rust-style -p bray-llvm-toolchain -p bray-worktree-cache
 
@@ -120,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || '["ubuntu-24.04", "windows-2025"]') }}
+        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -133,7 +133,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/develop' }}
+          save-if: ${{ github.ref == 'refs/heads/develop' && runner.arch == 'X64' }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22

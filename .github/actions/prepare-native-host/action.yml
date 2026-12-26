@@ -22,13 +22,14 @@ runs:
       run: rustup toolchain install
     # Restored before the LLVM step, which builds the toolchain tool with Cargo. Only the default
     # branch saves caches. Pull requests read them, so their own entries cannot evict the shared
-    # ones from the repository's cache budget.
+    # ones from the repository's cache budget. For the same reason, ARM images save none, because
+    # pull requests don't run on them.
     - name: Restore compiled Rust dependencies
       if: ${{ inputs.rust-cache == 'true' }}
       uses: Swatinem/rust-cache@v2
       with:
         cache-on-failure: true
-        save-if: ${{ github.ref == 'refs/heads/develop' }}
+        save-if: ${{ github.ref == 'refs/heads/develop' && runner.arch == 'X64' }}
     # The compiler driver of the pinned LLVM doesn't search for Apple's SDK by itself.
     - name: Select the macOS SDK
       if: ${{ runner.os == 'macOS' }}
@@ -50,7 +51,7 @@ runs:
       shell: bash
       run: echo "CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$PWD/target/toolchains/llvm/active/bin/clang" >> "$GITHUB_ENV"
     - name: Save the prepared LLVM toolchain
-      if: ${{ steps.llvm.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop' }}
+      if: ${{ steps.llvm.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop' && runner.arch == 'X64' }}
       uses: actions/cache/save@v6
       with:
         path: target/toolchains/llvm/active
