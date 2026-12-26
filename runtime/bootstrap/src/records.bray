@@ -115,6 +115,13 @@ trusted internal func stored_primary(pos primary: ReportPrimary) -> StoredReport
     };
 }
 
+// A value without a primary can still own the reference to a provider.
+internal func holds_report(pos primary: &StoredReportPrimary) -> bool
+    executes(pure, total)
+{
+    return primary.primary_present != 0 || !bray.runtime.bootstrap.provider.is_resident(&primary.provider);
+}
+
 trusted internal func empty_primary() -> ReportPrimary
     ensures(trusted native_primary_callbacks(primary = &result))
     executes(pure, total)
@@ -188,23 +195,6 @@ trusted internal func serialized_primary(pos primary: &StoredReportPrimary) -> R
             primary.provider.callbacks.address
         ),
     };
-}
-
-trusted internal func append_record(pos pool: &mut ReportPool, pos chain: &mut ReportRecords, pos handle: usize)
-{
-    if chain.count == 0
-    {
-        chain.head = handle;
-    }
-    else
-    {
-        let last: &mut ReportRecord = record(pool, chain.tail);
-
-        last.next = handle;
-    }
-
-    chain.tail = handle;
-    chain.count += 1;
 }
 
 trusted internal func detach_record(pos pool: &mut ReportPool, pos chain: &mut ReportRecords) -> usize

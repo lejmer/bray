@@ -179,30 +179,35 @@ trusted internal func record(pos pool: &mut ReportPool, pos handle: usize) -> &m
     trusted core.target.abort();
 }
 
-trusted internal func activate_record(pos pool: &mut ReportPool) -> usize
-    uses(intrinsic)
+// Takes the first `count` free records. They stay linked and become one chain.
+trusted internal func activate_records(pos pool: &mut ReportPool, pos count: usize) -> ReportRecords
 {
-    let head: usize = pool.free;
-
-    if head == 0
+    if count == 0
     {
-        trusted core.target.abort();
+        return empty_records();
     }
 
-    let next: usize =
+    let head = pool.free;
+    let mut tail = head;
+
+    for _ in 1..count
     {
-        let entry: &mut ReportRecord = record(pool, head);
-        let next: usize = entry.next;
+        tail = record(pool, tail).next;
+    }
 
-        entry.next = 0;
+    let last = record(pool, tail);
+    let free = last.next;
 
-        yield next;
+    last.next = 0;
+    pool.free = free;
+    pool.available -= count;
+
+    return
+    {
+        head = head,
+        tail = tail,
+        count = count
     };
-
-    pool.free = next;
-    pool.available -= 1;
-
-    return head;
 }
 
 // Activates one record that an earlier admission already secured. Another thread can still
@@ -219,12 +224,7 @@ trusted internal func activate_secured_record() -> ReportRecords
 
             if pool.free != 0
             {
-                let handle = activate_record(pool);
-                let mut records = empty_records();
-
-                append_record(pool, &mut records, handle);
-
-                return records;
+                return activate_records(pool, 1);
             }
         }
 
@@ -263,18 +263,7 @@ trusted internal func admit_records(pos count: usize) -> ReportRecords?
                         return none;
                     }
 
-                    let mut output = empty_records();
-                    let mut remaining = count;
-
-                    while remaining != 0
-                    {
-                        let handle = activate_record(pool);
-
-                        append_record(pool, &mut output, handle);
-                        remaining -= 1;
-                    }
-
-                    return output;
+                    return activate_records(pool, count);
                 }
             };
         };
@@ -286,31 +275,36 @@ trusted internal func admit_records(pos count: usize) -> ReportRecords?
     }
 }
 
-trusted internal func pop_record_value(pos mut value: ReportRecords) -> (ReportRecords, StoredReportPrimary)
+// Recycles records from the front of a chain up to the first one that holds a report, and returns that report with the
+// rest of the chain. Admissions secure records for failures, so most of them are still unused here.
+trusted internal func take_report_value(pos mut chain: ReportRecords) -> (ReportRecords, StoredReportPrimary?)
     borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.pool.STORAGE)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
+    if chain.count == 0
+    {
+        return (chain, none);
+    }
+
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let pool: &mut ReportPool = guard.get();
-    let handle: usize = detach_record(pool, &mut value);
-    let head: usize = pool.free;
+    let mut found: StoredReportPrimary? = none;
 
-    let payload: StoredReportPrimary =
+    while chain.count != 0 && found matches none
     {
+        let handle: usize = detach_record(pool, &mut chain);
+        let free: usize = pool.free;
         let entry: &mut ReportRecord = record(pool, handle);
 
-        let payload = std.memory.replace<StoredReportPrimary>(
-            &mut entry.value,
-            trusted stored_primary(empty_primary())
-        );
+        if holds_report(&entry.value)
+        {
+            found = std.memory.replace<StoredReportPrimary>(&mut entry.value, trusted stored_primary(empty_primary()));
+        }
 
-        entry.next = head;
+        entry.next = free;
+        pool.free = handle;
+        pool.available += 1;
+    }
 
-        yield payload;
-    };
-
-    pool.free = handle;
-    pool.available += 1;
-
-    return (value, payload);
+    return (chain, found);
 }
