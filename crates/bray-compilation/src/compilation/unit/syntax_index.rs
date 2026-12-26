@@ -1,10 +1,10 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use bray_base::ContentHashBuilder;
 use bray_declarations::{DeclarationChunk, DeclarationKind, DiscoveredDeclaration, DiscoveredModulePart, SyntaxAnchor};
 use bray_syntax::{
-    LambdaExpressionSyntax, SourceSyntaxNode, SourceUnitSyntax, SyntaxCast, SyntaxKind, SyntaxNodeView,
-    SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit,
+    SourceSyntaxNode, SourceUnitSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent,
+    walk_source_unit,
 };
 
 /// Where the surface or the whole syntax of one source unit holds the expressions, bodies and clauses that become
@@ -12,11 +12,7 @@ use bray_syntax::{
 ///
 /// The index covers every declaration of the source, including the ones that the selected product leaves out.
 pub(super) struct SemanticSyntaxIndex {
-    entries: BTreeMap<SyntaxAnchor, SemanticSyntaxEntry>,
-    /// The clauses with conditions inside each declaration and each default value, in source order.
-    clauses: BTreeMap<SyntaxAnchor, Vec<ClauseSource>>,
-    /// The trusted lambdas in source order.
-    trusted_lambdas: Vec<SyntaxAnchor>,
+    entries: HashMap<SyntaxAnchor, SemanticSyntaxEntry, ContentHashBuilder>,
 }
 
 /// A `requires(...)` or `ensures(...)` clause, or a `when(...)` group for its guard.
@@ -44,9 +40,7 @@ struct ParentNode<'syntax> {
 
 impl SemanticSyntaxIndex {
     pub(super) fn new(syntax: &SourceUnitSyntax, declarations: &DeclarationChunk) -> Self {
-        let mut entries: BTreeMap<SyntaxAnchor, SemanticSyntaxEntry> = BTreeMap::new();
-
-        let mut clauses = BTreeMap::<SyntaxAnchor, Vec<ClauseSource>>::new();
+        let mut entries = HashMap::<SyntaxAnchor, SemanticSyntaxEntry, ContentHashBuilder>::default();
 
         let mut pending = declarations
             .module_parts()
@@ -57,20 +51,16 @@ impl SemanticSyntaxIndex {
         while let Some(declaration) = pending.pop() {
             pending.extend(DiscoveredDeclaration::children(declaration));
 
-            entries.entry(declaration.syntax_anchor()).or_default();
-
             // The type of a parameter belongs to the callable around it.
-            if !matches!(
+            let is_parameter = matches!(
                 declaration.kind(),
                 DeclarationKind::CallableParameter | DeclarationKind::PredicateParameter
-            ) {
-                clauses.entry(declaration.syntax_anchor()).or_default();
-            }
+            );
 
-            if let Some(default) = declaration.surface().runtime_default()
-                && default != declaration.syntax_anchor()
-            {
-                clauses.entry(default).or_default();
+            entries.entry(declaration.syntax_anchor()).or_default().owns_clauses |= !is_parameter;
+
+            if let Some(default) = declaration.surface().runtime_default() {
+                entries.entry(default).or_default().owns_clauses |= default != declaration.syntax_anchor();
             }
 
             for anchor in declaration
@@ -78,10 +68,8 @@ impl SemanticSyntaxIndex {
                 .directives()
                 .iter()
                 .chain(declaration.surface().constraints())
-                .copied()
-                .chain(declaration.surface().runtime_default())
             {
-                entries.entry(anchor).or_default();
+                entries.entry(*anchor).or_default();
             }
         }
 
@@ -99,7 +87,6 @@ impl SemanticSyntaxIndex {
             })
             .collect::<HashMap<_, _, ContentHashBuilder>>();
 
-        let mut trusted_lambdas = Vec::new();
         let mut active = Vec::new();
         let mut parents = Vec::<ParentNode<'_>>::new();
         let mut depth = 0_usize;
@@ -125,10 +112,7 @@ impl SemanticSyntaxIndex {
 
             let mut entry = anchors.get(&(node.full_range(), node.kind(), node.is_recovered())).copied();
 
-            if matches!(
-                node.kind(),
-                SyntaxKind::RequiresClause | SyntaxKind::EnsuresClause | SyntaxKind::WhenClause
-            ) {
+            if is_clause(node.kind()) {
                 // A clause stands directly below what it belongs to, or in the groups there.
                 let owner = parents
                     .iter()
@@ -139,14 +123,15 @@ impl SemanticSyntaxIndex {
                     .iter()
                     .rev()
                     .filter_map(|parent| parent.entry)
-                    .find(|parent| clauses.contains_key(parent));
+                    .find(|parent| entries[parent].owns_clauses);
 
                 if let Some(declaration) = declaration {
                     let anchor = SyntaxAnchor::from_node(&node);
 
-                    clauses
+                    entries
                         .get_mut(&declaration)
                         .expect("the declaration has an entry")
+                        .clauses
                         .push(ClauseSource {
                             anchor,
                             callable: owner.filter(|owner| *owner != declaration),
@@ -155,12 +140,6 @@ impl SemanticSyntaxIndex {
                     entries.entry(anchor).or_default();
                     entry = Some(anchor);
                 }
-            }
-
-            if let Some(lambda) = LambdaExpressionSyntax::cast_from(node)
-                && lambda.callable_modifiers().trusted_token().is_some()
-            {
-                trusted_lambdas.push(SyntaxAnchor::from_node(&node));
             }
 
             if node.kind() == SyntaxKind::CallableBodyBlockExpression
@@ -195,15 +174,11 @@ impl SemanticSyntaxIndex {
             SyntaxWalkControl::Continue
         });
 
-        Self { entries, clauses, trusted_lambdas }
-    }
-
-    pub(super) fn into_trusted_lambdas(self) -> Box<[SyntaxAnchor]> {
-        self.trusted_lambdas.into_boxed_slice()
+        Self { entries }
     }
 
     pub(super) fn clauses(&self, declaration: SyntaxAnchor) -> &[ClauseSource] {
-        self.clauses.get(&declaration).map_or(&[], Vec::as_slice)
+        self.entries.get(&declaration).map_or(&[], |entry| &entry.clauses)
     }
 
     pub(super) fn has_callable_body(&self, anchor: SyntaxAnchor) -> bool {
@@ -215,8 +190,20 @@ impl SemanticSyntaxIndex {
     }
 }
 
+/// Returns whether a node of this kind is a [`ClauseSource`].
+pub(super) const fn is_clause(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::RequiresClause | SyntaxKind::EnsuresClause | SyntaxKind::WhenClause
+    )
+}
+
 #[derive(Default)]
 struct SemanticSyntaxEntry {
+    /// Whether the clauses inside belong to this node. It is a declaration or a default value.
+    owns_clauses: bool,
+    /// The clauses with conditions that belong to this node, in source order.
+    clauses: Vec<ClauseSource>,
     surface_expression: Option<SyntaxAnchor>,
     surface_expression_depth: Option<usize>,
     has_callable_body: bool,
