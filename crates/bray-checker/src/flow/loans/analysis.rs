@@ -686,6 +686,10 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
                 self.call(state, id, kind, call, true).into()
             }
             kind @ MirOperationKind::Memory(memory) => self.memory(state, id, kind, memory).into(),
+            // The computation is over, so only what its outcome holds stays borrowed.
+            kind @ MirOperationKind::Async(MirAsyncOperation::ResolveTask { .. }) => {
+                Held::anywhere(self.combined(state, kind).flat().inside).into()
+            }
             operation => self.combined(state, operation),
         };
 
