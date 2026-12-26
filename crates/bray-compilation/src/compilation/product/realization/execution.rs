@@ -8,7 +8,7 @@ use bray_ir::{
 use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::TypeCondition;
 
-use super::super::specialization::ConcreteCodegenInstance;
+use super::super::specialization::{ConcreteCodegenCallee, ConcreteCodegenInstance};
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::CancellationToken;
@@ -30,7 +30,9 @@ impl Compilation {
         let helpers = instances
             .iter()
             .copied()
-            .filter(|(_, owner)| owner.generated_lifecycle_reference().is_some())
+            .filter(|(instance, owner)| {
+                owner.generated_lifecycle_reference().is_some() || instance.key().completes_directly()
+            })
             .map(|(instance, owner)| (instance.key(), (instance, owner)))
             .collect::<BTreeMap<_, _>>();
 
@@ -100,26 +102,20 @@ impl Compilation {
 
             // Lowering already selected every local invocation. Structural helper edges
             // below retain child work, so do not select the lifecycle action again here.
-            let invocations = instance.mir().operations().iter().filter_map(|operation| {
+            for operation in instance.mir().operations() {
                 let call = match operation.kind() {
-                    MirOperationKind::Call(call)
-                    | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
+                    MirOperationKind::Call(call) => call,
+                    // The frame that an ordinary body creates has requirements of its own.
+                    MirOperationKind::Async(MirAsyncOperation::CreateFrame {
                         initializer: bray_ir::MirFrameInitializer::Callable(call),
                         ..
-                    }) => call,
-                    _ => return None,
+                    }) if !instance.key().completes_directly() => call,
+                    _ => continue,
                 };
 
-                match call.target() {
-                    bray_ir::MirCallTarget::Direct(reference) => Some(reference.instance()),
-                    _ => None,
-                }
-            });
+                let selected = self.call_lanes(call, &mut calls, cancellation)?;
 
-            for callable in invocations {
-                let selected = self.lifecycle_invocation_lanes(callable, &mut calls, cancellation)?;
-
-                requirements = ExecutionLaneRequirement::set(requirements.iter().chain(selected.iter()).copied());
+                requirements = ExecutionLaneRequirement::set(requirements.iter().copied().chain(selected));
             }
 
             local.push(requirements);
@@ -195,6 +191,24 @@ impl Compilation {
 
             let mut dependencies = Vec::new();
 
+            if let MirOperationKind::Call(call) = operation.kind()
+                && call.completes_directly()
+            {
+                let demand = bray_codegen::demanded_callable_instance_for_call(
+                    bray_codegen::CodegenCallSite::Operation(id),
+                    call,
+                )
+                .expect("a directly completing call selects its function");
+
+                let ConcreteCodegenCallee::Instance(callee) =
+                    self.concrete_codegen_callee(owner, &demand, None, target, cancellation)?
+                else {
+                    panic!("a directly completing call enters a function: {demand:?}");
+                };
+
+                dependencies.push(callee.key().clone());
+            }
+
             for reference in operation.kind().helper_references() {
                 if MirGeneratedLifecycleRole::from_reference(&reference).is_none() {
                     continue;
@@ -256,24 +270,9 @@ impl Compilation {
                 }
 
                 if let MirOperationKind::Call(call) = operation.kind() {
-                    if let Some(behavior) = call.phase_behaviors() {
-                        lanes = ExecutionLaneRequirement::set(lanes.iter().copied().chain(
-                            bray_lowering::lower_execution_requirements(
-                                self.available_compiler_known_symbols(),
-                                bray_checker::invocation_execution_requirements(
-                                    self.semantic_value_store()?,
-                                    self.available_compiler_known_symbols(),
-                                    behavior,
-                                ),
-                            ),
-                        ));
-                    } else if let bray_ir::MirCallTarget::Direct(reference) = call.target() {
-                        // Structural expansion preserves the selected call, rather than
-                        // a source invocation's phase summary. Resolve its contract once.
-                        let selected = self.lifecycle_invocation_lanes(reference.instance(), calls, cancellation)?;
+                    let selected = self.call_lanes(call, calls, cancellation)?;
 
-                        lanes = ExecutionLaneRequirement::set(lanes.iter().chain(selected.iter()).copied());
-                    }
+                    lanes = ExecutionLaneRequirement::set(lanes.iter().copied().chain(selected));
                 }
             }
 
@@ -331,6 +330,34 @@ impl Compilation {
             .collect();
 
         Ok(states)
+    }
+
+    /// Returns the lanes that the contract of a called function requires.
+    fn call_lanes(
+        &self,
+        call: &bray_ir::MirCall,
+        calls: &mut BTreeMap<bray_symbols::CallableInstanceData, Vec<ExecutionLaneRequirement>>,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<ExecutionLaneRequirement>, CodegenPreparationError> {
+        if let Some(behavior) = call.phase_behaviors() {
+            let known = self.available_compiler_known_symbols();
+
+            return Ok(bray_lowering::lower_execution_requirements(
+                known,
+                bray_checker::invocation_execution_requirements(self.semantic_value_store()?, known, behavior),
+            ));
+        }
+
+        match call.target() {
+            // The body that completes directly contributes what it needs through its own instance.
+            bray_ir::MirCallTarget::Direct(_) if call.completes_directly() => Ok(Vec::new()),
+            // Structural expansion preserves the selected call, rather than
+            // a source invocation's phase summary. Resolve its contract once.
+            bray_ir::MirCallTarget::Direct(reference) => Ok(self
+                .lifecycle_invocation_lanes(reference.instance(), calls, cancellation)?
+                .to_vec()),
+            _ => Ok(Vec::new()),
+        }
     }
 
     fn lifecycle_invocation_lanes<'cache>(

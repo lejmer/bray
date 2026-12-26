@@ -1,0 +1,288 @@
+module awaits_without_waiting;
+
+using core.atomic;
+using std.task;
+using std.testing;
+
+// Async functions that never wait. A caller runs them as ordinary functions, so their effects, panics and cleanup must
+// keep the order that they have in a frame of their own.
+static STEPS: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static STARTED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+// Appends one digit to the order of what happened.
+func record(pos step: usize)
+{
+    core.atomic.store<usize, 2>(&STEPS, core.atomic.load<usize, 1>(&STEPS) * 10 + step);
+}
+
+func recorded(pos expected: usize)
+{
+    assert(core.atomic.load<usize, 1>(&STEPS) == expected, "the steps ran in another order");
+    core.atomic.store<usize, 2>(&STEPS, 0);
+}
+
+struct Mark
+{
+    step: usize;
+
+    destruct()
+    {
+        record(self.step);
+    }
+}
+
+struct Large
+{
+    mut items: [usize; 32];
+}
+
+trait Source
+{
+    async func read(pos offset: usize) -> usize;
+}
+
+struct Counter
+{
+    base: usize;
+}
+
+impl CounterSource = Counter(Source)
+{
+    async func read(pos offset: usize) -> usize
+    {
+        return self.base + offset;
+    }
+}
+
+async func add(pos left: usize, pos right: usize) -> usize
+{
+    return left + right;
+}
+
+async func add_twice(pos value: usize) -> usize
+{
+    let local = Mark
+    {
+        step = 1
+    };
+
+    let first = await add(value, 1);
+
+    record(2);
+
+    return await add(first, 1);
+}
+
+async func forward<T>(pos value: T) -> T
+{
+    return value;
+}
+
+async func read_from<T>(pos source: &T) -> usize
+    with(T: Source)
+{
+    return (await source.read(2)) + (await source.read(3));
+}
+
+async func fill(pos amount: usize) -> Large
+{
+    return Large
+    {
+        items = [amount; 32]
+    };
+}
+
+async func change(pos value: &mut Large)
+{
+    value.items[7] += 1;
+}
+
+async func consume_mark(pos mark: Mark)
+{
+    record(3);
+}
+
+async func fail(pos mark: Mark, pos flag: bool) -> usize
+{
+    let local = Mark
+    {
+        step = 5
+    };
+
+    if flag
+    {
+        panic("a function that never waits fails");
+    }
+
+    return 1;
+}
+
+// The panic ends a task that hasn't ended, inside a function that never waits itself.
+async func fail_with_task(pos task: Task<unit>)
+{
+    panic("a function that owns a task fails");
+}
+
+async func fail_in_caller(pos flag: bool) -> usize
+{
+    let local = Mark
+    {
+        step = 7
+    };
+
+    return (await fail(
+        Mark
+        {
+            step = 6
+        },
+        flag
+    )) + 1;
+}
+
+// A function that awaits itself keeps its depth off the stack of the thread.
+async func sum_to(pos count: usize) -> usize
+{
+    if count == 0
+    {
+        return 0;
+    }
+
+    return count + await sum_to(count - 1);
+}
+
+async func pass_through(pos wait: bool, pos value: usize) -> usize
+{
+    if wait
+    {
+        await std.task.yield_now();
+    }
+
+    return await add(value, 1);
+}
+
+async func spin()
+{
+    let mark = Mark
+    {
+        step = 9
+    };
+
+    core.atomic.store<u32, 2>(&STARTED, 1);
+
+    // Only the wait delivers cancellation.
+    let mut rounds: usize = 0;
+
+    loop
+    {
+        rounds = await add(rounds, 1);
+
+        if rounds % 16 == 0
+        {
+            await std.task.yield_now();
+        }
+    }
+}
+
+async func main()
+{
+    assert((await add_twice(1)) == 3);
+    recorded(21);
+
+    assert((await forward<usize>(4)) == 4);
+
+    {
+        let mark = await forward<Mark>(
+            Mark
+            {
+                step = 4
+            }
+        );
+
+        record(8);
+    }
+
+    recorded(84);
+
+    let counter = Counter
+    {
+        base = 10
+    };
+
+    assert((await read_from<Counter>(&counter)) == 25);
+
+    let mut large = await fill(3);
+
+    await change(&mut large);
+    assert(large.items[7] == 4 && large.items[31] == 3);
+
+    await consume_mark(
+        Mark
+        {
+            step = 2
+        }
+    );
+
+    recorded(32);
+
+    assert((await fail_in_caller(false)) == 2);
+    recorded(567);
+
+    let failed: Result<usize, PanicReport> = catch
+    {
+        yield await fail_in_caller(true);
+    };
+
+    let caught: bool = match consume failed
+    {
+        case Ok(_) { yield false; }
+        case Error(_) { yield true; }
+    };
+
+    assert(caught, "the panic did not reach the catch boundary");
+    recorded(567);
+
+    let running: Task<unit> = spin().start();
+
+    while core.atomic.load<u32, 1>(&STARTED) == 0
+    {
+        await std.task.yield_now();
+    }
+
+    let abandoned: Result<unit, PanicReport> = catch
+    {
+        yield await fail_with_task(running);
+    };
+
+    let caught_with_task: bool = match consume abandoned
+    {
+        case Ok(_) { yield false; }
+        case Error(_) { yield true; }
+    };
+
+    assert(caught_with_task, "the panic did not reach the catch boundary");
+    recorded(9);
+
+    core.atomic.store<u32, 2>(&STARTED, 0);
+
+    assert((await sum_to(1000)) == 500500);
+    assert((await pass_through(false, 1)) == 2);
+    assert((await pass_through(true, 1)) == 2);
+
+    // A future that outlives the statement that creates it still runs where it is awaited.
+    let later = add(5, 6);
+
+    record(1);
+    assert((await later) == 11);
+    recorded(1);
+
+    let spinning: Task<unit> = spin().start();
+
+    while core.atomic.load<u32, 1>(&STARTED) == 0
+    {
+        await std.task.yield_now();
+    }
+
+    std.testing.assert_cancelled<unit>(await spinning.cancel());
+    recorded(9);
+}

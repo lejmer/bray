@@ -539,6 +539,7 @@ fn native_bindings(
                 || !instance.witnesses().is_empty()
                 || instance.contextual_self_witness().is_some()
                 || instance.runs_entry_checks()
+                || instance.completes_directly()
             {
                 continue;
             }

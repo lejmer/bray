@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_base::shared_slice;
@@ -173,6 +173,50 @@ impl MirFrameDescriptor {
         for state in Arc::make_mut(&mut self.states) {
             state.entry = mappings.block(state.entry);
             state.retention.remap_local_ids(mappings);
+        }
+    }
+
+    /// Returns a descriptor without some states that nothing enters anymore, and the new identities of the others.
+    pub(crate) fn without_states(
+        &self,
+        removed: &BTreeSet<MirFrameStateId>,
+    ) -> (Self, BTreeMap<MirFrameStateId, MirFrameStateId>) {
+        let mut renumbered = BTreeMap::new();
+
+        let states = self
+            .states
+            .iter()
+            .filter(|state| !removed.contains(&state.state))
+            .enumerate()
+            .map(|(ordinal, state)| {
+                let ordinal = crate::id::compact_slot(ordinal).expect("fewer states than before fit their identities");
+                let id = MirFrameStateId::new(ordinal);
+
+                renumbered.insert(state.state, id);
+
+                MirFrameState { state: id, ..state.clone() }
+            })
+            .collect();
+
+        let kept = |state: MirFrameStateId| *renumbered.get(&state).expect("a frame keeps its cleanup entries");
+
+        let descriptor = Self {
+            completion_state: self.completion_state.map(kept),
+            synchronous_disposal: self.synchronous_disposal.map(kept),
+            states,
+            ..self.clone()
+        };
+
+        (descriptor, renumbered)
+    }
+
+    /// Returns a descriptor of a frame that only starts.
+    pub(crate) fn with_only_first_state(&self) -> Self {
+        Self {
+            completion_state: None,
+            synchronous_disposal: None,
+            states: Arc::from([self.states[0].clone()]),
+            ..self.clone()
         }
     }
 

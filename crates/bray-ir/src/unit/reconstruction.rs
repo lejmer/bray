@@ -100,7 +100,22 @@ pub fn reconstruct_with_edits(
     omitted_operations: &BTreeSet<MirOperationId>,
     value_aliases: &BTreeMap<MirValueId, MirValueId>,
 ) -> Result<(MirUnit, MirReconstructionMappings), MirCapacityError> {
+    require_valid(unit);
+
     reconstruct(unit, terminators, omitted_operations, value_aliases, &BTreeMap::new())
+}
+
+/// Rebuilds a unit whose descriptor no longer lists every state that the unit names. Only blocks that nothing enters
+/// anymore can name such a state.
+pub(super) fn reconstruct_without_entries(
+    _capability: MirConstructionCapability,
+    unit: &MirUnit,
+    terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
+    omitted_operations: &BTreeSet<MirOperationId>,
+) -> Result<MirUnit, MirCapacityError> {
+    let (unit, _) = reconstruct(unit, terminators, omitted_operations, &BTreeMap::new(), &BTreeMap::new())?;
+
+    Ok(unit)
 }
 
 /// Rebuilds a unit without some moves and with one storage for all slots that `joined` maps to it.
@@ -112,9 +127,17 @@ pub(super) fn reconstruct_with_slots(
     omitted_operations: &BTreeSet<MirOperationId>,
     joined: &BTreeMap<MirStorageId, MirStorageId>,
 ) -> Result<MirUnit, MirCapacityError> {
+    require_valid(unit);
+
     let (unit, _) = reconstruct(unit, &BTreeMap::new(), omitted_operations, &BTreeMap::new(), joined)?;
 
     Ok(unit)
+}
+
+fn require_valid(unit: &MirUnit) {
+    if let Err(error) = unit.validate() {
+        panic!("MIR reconstruction requires a valid unit for {:?}: {error}", unit.key());
+    }
 }
 
 fn reconstruct(
@@ -124,10 +147,6 @@ fn reconstruct(
     value_aliases: &BTreeMap<MirValueId, MirValueId>,
     joined: &BTreeMap<MirStorageId, MirStorageId>,
 ) -> Result<(MirUnit, MirReconstructionMappings), MirCapacityError> {
-    if let Err(error) = unit.validate() {
-        panic!("MIR reconstruction requires a valid unit for {:?}: {error}", unit.key());
-    }
-
     let blocks = retained_blocks(unit, terminators, omitted_operations);
     let mut storages = retained_storages(unit, &blocks, omitted_operations, terminators);
 
