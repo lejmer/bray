@@ -5,6 +5,7 @@ using core.memory;
 using core.atomic;
 using core.target;
 using std.memory;
+using internal std.memory;
 using internal bray.runtime.bootstrap;
 
 trusted internal func binding_storage(pos owner: &Current) -> &(Binding?)
@@ -14,7 +15,7 @@ trusted internal func binding_storage(pos owner: &Current) -> &(Binding?)
     uses(raw_memory, unchecked_alias)
 {
     let value = trusted context(owner);
-    let pointer = std.memory.uninit_pointer<(Binding?)>(&value.binding);
+    let pointer = internal std.memory.open_slot_pointer<(Binding?)>(&value.binding);
 
     let permit = trusted lambda(pos owner: &Current, pos pointer: DataPointer<(Binding?)>)
         requires(trusted view_owned(owner = &owner.acquisition), owner.status == 0)
@@ -45,7 +46,7 @@ trusted internal func install_binding(pos owner: &Current, pos binding: Binding)
     uses(raw_memory, unchecked_init, intrinsic)
 {
     let value = trusted context(owner);
-    let pointer = std.memory.uninit_pointer<(Binding?)>(&value.binding);
+    let pointer = internal std.memory.open_slot_pointer<(Binding?)>(&value.binding);
 
     if trusted binding_storage(owner) matches ?_
     {
@@ -89,7 +90,7 @@ trusted internal func take_retiring_binding(pos owner: &bray.runtime.bootstrap.h
         trusted core.target.abort();
     }
 
-    let pointer = std.memory.uninit_pointer<(Binding?)>(&value.binding);
+    let pointer = internal std.memory.open_slot_pointer<(Binding?)>(&value.binding);
 
     let transfer = trusted lambda(
         pos owner: &bray.runtime.bootstrap.host.ExecutionOwner,

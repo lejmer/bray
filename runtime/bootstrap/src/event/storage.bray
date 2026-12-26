@@ -40,7 +40,7 @@ trusted internal func initialize_domain(pos memory: core.memory.OwnedPointer<Dom
         pointer,
         {
             references = core.atomic.initialize<usize>(1),
-            state = internal std.memory.store_without_cleanup<State>(
+            state = internal std.memory.open_slot<State>(
                 {
                     closed = false,
                     head = bray.runtime.bootstrap.task.no_wait_link(),

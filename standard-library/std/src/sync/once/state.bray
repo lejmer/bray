@@ -2,7 +2,7 @@ trusted module std.sync.once;
 
 using core.atomic;
 using core.memory;
-using std.memory;
+using internal std.memory;
 
 const EMPTY: u32 = 0;
 
@@ -30,9 +30,8 @@ struct State<T>
 /// Returns the address of the value. The phase says whether it holds one.
 trusted internal func value_address<T>(pos state: &State<T>) -> DataPointer<T>
     executes(pure, total)
-    uses(layout_reinterpret)
 {
-    return trusted std.memory.reinterpret<T, Uninit<T>>(core.memory.guarded_address<Uninit<T>>(&state.value));
+    return internal std.memory.open_slot_pointer<T>(&state.value);
 }
 
 const func marker<T>(pos attempt: &(Attempt<T>?)) -> &Marker

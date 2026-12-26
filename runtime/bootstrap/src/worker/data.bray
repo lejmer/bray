@@ -110,7 +110,7 @@ internal struct Scope
 {
     marker: ScopeMarker;
     worker: Descriptor;
-    mut execution: Uninit<(bray.runtime.bootstrap.host.ExecutionOwner?)>;
+    execution: core.memory.Guarded<Uninit<(bray.runtime.bootstrap.host.ExecutionOwner?)>>;
     attachment: u64;
     native_thread: u64;
 }

@@ -92,7 +92,10 @@ trusted internal func take_driver_attachment(pos owner: &Current) -> bray.runtim
     uses(raw_memory, unchecked_init)
 {
     let value = trusted context(owner);
-    let pointer = std.memory.uninit_pointer<(bray.runtime.bootstrap.host.attachment.Owner?)>(&value.attachment);
+
+    let pointer = internal std.memory.open_slot_pointer<(bray.runtime.bootstrap.host.attachment.Owner?)>(
+        &value.attachment
+    );
 
     let permit = trusted lambda(
         pos owner: &Current,

@@ -22,7 +22,7 @@ internal struct Reference
 internal struct Domain
 {
     references: core.atomic.Atomic<usize>;
-    state: Uninit<State>;
+    state: core.memory.Guarded<Uninit<State>>;
 }
 
 // A signal closes the event for good and wakes every waiter.

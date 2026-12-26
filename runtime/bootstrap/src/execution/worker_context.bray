@@ -30,9 +30,9 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
 
     return
     {
-        binding = internal std.memory.store_without_cleanup<(Binding?)>(installed),
-        attachment = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.attachment.Owner?)>(none),
-        previous = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
+        binding = internal std.memory.open_slot<(Binding?)>(installed),
+        attachment = internal std.memory.open_slot<(bray.runtime.bootstrap.host.attachment.Owner?)>(none),
+        previous = internal std.memory.open_slot<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
         phase = core.atomic.initialize<u32>(1),
         views = core.atomic.initialize<usize>(0),
         thread = value.attachment,

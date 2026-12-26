@@ -4,6 +4,7 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.memory;
 using core.target;
 using std.memory;
+using internal std.memory;
 using internal bray.runtime.bootstrap.execution;
 
 trusted internal func attach_execution(
@@ -24,7 +25,10 @@ trusted internal func attach_execution(
     uses(raw_memory, unchecked_init, intrinsic)
 {
     let slot = trusted cell(reference);
-    let pointer = std.memory.uninit_pointer<(bray.runtime.bootstrap.execution.Reference?)>(&slot.execution_owner);
+
+    let pointer = internal std.memory.open_slot_pointer<(bray.runtime.bootstrap.execution.Reference?)>(
+        &slot.execution_owner
+    );
 
     let permit = trusted lambda(
         pos owner: &Reference,
@@ -79,7 +83,10 @@ trusted internal func execution_reference(pos reference: &Reference) -> &bray.ru
     uses(raw_memory, unchecked_alias, intrinsic)
 {
     let slot = trusted cell(reference);
-    let pointer = std.memory.uninit_pointer<(bray.runtime.bootstrap.execution.Reference?)>(&slot.execution_owner);
+
+    let pointer = internal std.memory.open_slot_pointer<(bray.runtime.bootstrap.execution.Reference?)>(
+        &slot.execution_owner
+    );
 
     let permit = trusted lambda(
         pos owner: &Reference,
