@@ -137,7 +137,7 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
 // Whether the storage of a thread is ready on this thread, which its first access prepares.
 trusted internal func prepare_storage(pos entry: Static) -> bool
     requires(trusted native_host(), entry.duration == 1)
-    uses(foreign_call)
+    uses(foreign_call, layout_reinterpret)
 {
     // The storage of every thread comes with an access function.
     let authorize = trusted lambda(pos address: FunctionPointer<Access>)

@@ -88,22 +88,21 @@ fn activation_dispatch_requires_exact_native_ownership() {
             trusted func production_probe_{case}(
                 pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
                 pos other: &bray.runtime.bootstrap.activation.run.Cursor,
-                pos callback: bray.runtime.bootstrap.activation.callback.Invoke,
-                pos ready: bray.runtime.bootstrap.activation.callback.Ready,
-            ) -> bray.runtime.bootstrap.activation.Progress
+            )
                 requires(
                     trusted bray.runtime.bootstrap.entry.native_entry(),
                     trusted bray.runtime.bootstrap.pool.protocol_access(),
                 )
                 {requirements}
             {{
-                let (progress, _, _, _) = bray.runtime.bootstrap.activation.execution.invoke(cursor, callback, ready, 0, 0);
-                return progress;
+                let mut outcome = bray.runtime.bootstrap.activation.empty_progress();
+
+                _ = bray.runtime.bootstrap.activation.execution.invoke_retaining(cursor, 0, 0, 0, &mut outcome);
             }}
         "#
         );
 
-        (caller, (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "let (progress, _, _, _) = bray.runtime.bootstrap.activation.execution.invoke", "selected")
+        (caller, (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "_ = bray.runtime.bootstrap.activation.execution.invoke_retaining", "selected")
     });
 
     super::fixtures::assert_production_contracts(cases);
@@ -119,7 +118,7 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
     let other_authorized = "trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &other.acquisition)";
 
     let other_outputs = "trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &other.acquisition)";
-    let invoke = "_ = bray.runtime.bootstrap.activation.callback.invoke(callback, owner);";
+    let invoke = "_ = bray.runtime.bootstrap.activation.callback.invoke(owner);";
 
     use bray_diagnostics::DiagnosticKind;
 
@@ -158,11 +157,10 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
                     operation = owner.operation,
                     progress = owner.progress,
                     records = owner.records,
-                    admission = owner.admission,
-                    thread = owner.thread
+                    driver = owner.driver
                 };
 
-                _ = trusted bray.runtime.bootstrap.activation.callback.invoke(callback, reconstructed);
+                _ = trusted bray.runtime.bootstrap.activation.callback.invoke(reconstructed);
             "#,
             Some(separation),
             "acquisition = owner.acquisition",
@@ -189,7 +187,6 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
             using internal bray.runtime.bootstrap.activation;
             using internal bray.runtime.bootstrap.entry;
             trusted func production_probe_{case}(
-                pos callback: bray.runtime.bootstrap.activation.callback.Invoke,
                 pos owner: bray.runtime.bootstrap.activation.callback.Invocation,
                 pos other: bray.runtime.bootstrap.activation.callback.Invocation,
             )
@@ -210,7 +207,6 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
         using internal bray.runtime.bootstrap.activation;
         using internal bray.runtime.bootstrap.entry;
         trusted func production_probe_{double_invocation}(
-            pos callback: bray.runtime.bootstrap.activation.callback.Invoke,
             pos owner: bray.runtime.bootstrap.activation.callback.Invocation,
         )
             requires(
@@ -219,8 +215,8 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
                 trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &owner.acquisition),
             )
         {{
-            _ = trusted bray.runtime.bootstrap.activation.callback.invoke(callback, owner);
-            _ = trusted bray.runtime.bootstrap.activation.callback.invoke(callback, owner);
+            _ = trusted bray.runtime.bootstrap.activation.callback.invoke(owner);
+            _ = trusted bray.runtime.bootstrap.activation.callback.invoke(owner);
         }}
     "#
     );

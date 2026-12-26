@@ -30,10 +30,7 @@ trusted internal func abandon(pos cursor: &mut Cursor) -> usize
     return bray.runtime.bootstrap.activation.abandon(header);
 }
 
-trusted internal func broadcast(
-    pos cursor: &mut Cursor,
-    pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
-) -> bray.runtime.bootstrap.activation.Step
+trusted internal func broadcast(pos cursor: &mut Cursor, pos driver: usize) -> bray.runtime.bootstrap.activation.Step
     requires(
         trusted selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -45,7 +42,7 @@ trusted internal func broadcast(
 
     if bray.runtime.bootstrap.activation.execution.broadcast_pending(&header)
     {
-        let (_, _, _, status) = trusted advance(cursor, callbacks, 2, 0);
+        let (_, _, _, status) = trusted advance(cursor, driver, 2, 0);
 
         if status != 0
         {

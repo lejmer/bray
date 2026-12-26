@@ -325,6 +325,7 @@ trusted internal func step_dispatch(
         owner.root != 0,
         trusted dispatch_acquired(owner = &owner.acquisition),
         trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
@@ -334,18 +335,14 @@ trusted internal func step_dispatch(
     let reference = trusted dispatch_reference(owner);
     let failed = worker_failed && !trusted cancellation_shielded(reference);
 
-    let mut frame_cursor = trusted cursor(owner);
-
-    let services = trusted dispatch_services(owner);
-
     if failed
     {
-        frame_cursor = trusted cancel_wait_service(services, frame_cursor);
+        _ = trusted withdraw_wait(reference, false);
     }
 
     return trusted bray.runtime.bootstrap.activation.run.step(
-        frame_cursor,
-        trusted dispatch_callbacks(owner),
+        trusted cursor(owner),
+        owner.driver,
         cancellation,
         abandoning = failed
     );

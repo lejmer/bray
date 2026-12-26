@@ -9,7 +9,7 @@ using std.memory;
 // so composition performed by that producer is part of the committed transition.
 trusted internal func advance(
     pos cursor: &mut Cursor,
-    pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
+    pos driver: usize,
     pos operation: u32,
     pos argument: usize,
 ) -> (u32, u32, usize, u32)
@@ -30,7 +30,7 @@ trusted internal func advance(
 
     let status = trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
         cursor,
-        callbacks,
+        driver,
         operation,
         argument,
         &mut progress

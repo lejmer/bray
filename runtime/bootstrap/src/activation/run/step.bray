@@ -16,7 +16,7 @@ internal const DEFERRED: u32 = 3;
 
 trusted internal func step(
     pos mut cursor: Cursor,
-    pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
+    pos driver: usize,
     pos cancellation: bool,
     abandoning: bool = false,
 ) -> bray.runtime.bootstrap.activation.Step
@@ -42,7 +42,7 @@ trusted internal func step(
 
     if root_state.broadcast_next != 0
     {
-        return trusted broadcast(&mut cursor, callbacks);
+        return trusted broadcast(&mut cursor, driver);
     }
 
     let abandon_input = if abandoning && header.phase == bray.runtime.bootstrap.activation.RUNNING
@@ -110,7 +110,7 @@ trusted internal func step(
 
         if header.kind == 1 && header.disposition == 0
         {
-            let status = trusted transfer(&mut cursor, callbacks);
+            let status = trusted transfer(&mut cursor, driver);
 
             return if status == 0
             {
@@ -133,7 +133,7 @@ trusted internal func step(
     {
         if header.parent != 0
         {
-            let (remaining, status) = trusted retire(cursor, callbacks);
+            let (remaining, status) = trusted retire(cursor, driver);
 
             _ = trusted bray.runtime.bootstrap.consume_record_values(remaining, 0);
 
@@ -160,7 +160,7 @@ trusted internal func step(
     // checked cancellation entry consumes that value before abandoning the body.
     let (operation, argument) = entry(&header, cancellation || abandon_input);
 
-    let (kind, state, payload, status) = trusted advance(&mut cursor, callbacks, operation, argument);
+    let (kind, state, payload, status) = trusted advance(&mut cursor, driver, operation, argument);
 
     if status != 0
     {

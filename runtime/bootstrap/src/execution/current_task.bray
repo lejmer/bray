@@ -130,12 +130,9 @@ trusted internal func dispatch_task(
 
     let mut failure = admission.failure;
     let value = trusted context(selected);
-    let execution_owner = trusted bray.runtime.bootstrap.task.execution_reference(reference);
-    let services = trusted dispatch_services(execution_owner);
 
     let claim = trusted bray.runtime.bootstrap.task.acquire_dispatch(
         reference,
-        services,
         trusted core.target.expose_address<Context>(std.memory.address_of<Context>(value)),
         admission.waiting,
         failure.stage != 0
@@ -178,7 +175,7 @@ trusted internal func dispatch_task(
 
     match turn.end
     {
-        case Finished { trusted bray.runtime.bootstrap.task.notify_waiters(reference, services); }
+        case Finished { trusted bray.runtime.bootstrap.task.notify_waiters(reference); }
         case Suspended | Yielded | Waiting(_) | Retired | Idle {}
     }
 

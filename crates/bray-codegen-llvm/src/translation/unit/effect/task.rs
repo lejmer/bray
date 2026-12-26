@@ -66,33 +66,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         runtime: bray_ir::MirRuntimeReference,
         outcome: PointerValue<'context>,
     ) -> Result<(), CodegenFailure> {
-        let callback = crate::native::declare_runtime_function(
-            self.module,
-            self.types.context(),
-            self.request.target(),
-            bray_runtime_interface::RuntimeAbiRole::ActivationCallback,
-        )?
-        .as_global_value()
-        .as_pointer_value();
-
-        let ready = crate::native::declare_runtime_function(
-            self.module,
-            self.types.context(),
-            self.request.target(),
-            bray_runtime_interface::RuntimeAbiRole::ActivationActionReadiness,
-        )?
-        .as_global_value()
-        .as_pointer_value();
-
-        self.invoke_native_runtime(
-            runtime,
-            &[
-                storage.into(),
-                callback.into(),
-                ready.into(),
-                outcome.into(),
-            ],
-        )?;
+        self.invoke_native_runtime(runtime, &[storage.into(), outcome.into()])?;
 
         Ok(())
     }
