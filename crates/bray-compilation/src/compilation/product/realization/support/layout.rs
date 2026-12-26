@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU64};
 
-use bray_codegen::{CodegenTarget, CodegenTypeKind, CodegenTypeMapping, TargetAddressSpaceKind};
+use bray_codegen::{
+    CodegenCallableSignature, CodegenTarget, CodegenTypeKind, CodegenTypeMapping, CodegenUnusedPatterns,
+    TargetAddressSpaceKind,
+};
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{DeclaredLayoutMode, TypeData, TypeId};
 use bray_target::{TargetAtomicRepresentation, TargetLayoutContract, TargetScalarKind, TargetValueLayout};
@@ -55,6 +58,7 @@ pub(in crate::compilation::product::realization) fn atomic_storage_is_padding_fr
                     .checked_mul(*length)
                     .is_some_and(|size| size == layout.size())
         }
+        CodegenTypeKind::Nullable { element, .. } => atomic_storage_is_padding_free(*element, mappings),
         CodegenTypeKind::Opaque
         | CodegenTypeKind::Union { .. }
         | CodegenTypeKind::UnsizedSlice { .. }
@@ -193,6 +197,12 @@ pub(in crate::compilation::product::realization) fn scalar_mapping(
         }
     };
 
+    let unused = match scalar {
+        TargetScalarKind::Bool => Some(CodegenUnusedPatterns::NEITHER_BOOLEAN),
+        TargetScalarKind::Char => CodegenUnusedPatterns::above(u64::from(u32::from(char::MAX)), nonzero_width(32)),
+        _ => None,
+    };
+
     Ok(CodegenTypeMapping::new(
         ty,
         TargetValueLayout::new(
@@ -201,7 +211,8 @@ pub(in crate::compilation::product::realization) fn scalar_mapping(
             TargetLayoutContract::Default,
         ),
         kind,
-    ))
+    )
+    .with_unused_patterns(unused))
 }
 
 pub(in crate::compilation::product::realization) fn pointer_mapping(
@@ -215,6 +226,16 @@ pub(in crate::compilation::product::realization) fn pointer_mapping(
         pointer_layout(target),
         CodegenTypeKind::Pointer { target: pointee, address_space },
     )
+}
+
+/// Maps a callable, which always has an address.
+pub(in crate::compilation::product::realization) fn callable_mapping(
+    ty: TypeId,
+    signature: CodegenCallableSignature,
+    target: &CodegenTarget,
+) -> CodegenTypeMapping {
+    CodegenTypeMapping::new(ty, pointer_layout(target), CodegenTypeKind::Callable(signature.into()))
+        .with_unused_patterns(Some(CodegenUnusedPatterns::NULL))
 }
 
 pub(in crate::compilation::product::realization) fn pointer_layout(target: &CodegenTarget) -> TargetValueLayout {

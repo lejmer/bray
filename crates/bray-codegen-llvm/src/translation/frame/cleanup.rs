@@ -269,7 +269,7 @@ fn translate_optional_completion_move<'context>(
         .instance_ty(instance.key(), result_type)
         .expect("a frame retains the representation of its result type");
 
-    let (payload_type, offset) = super::support::present_completion_value(mapping, result_type);
+    let (payload_type, offset) = super::support::present_completion_value(mapping);
 
     let present = context.append_basic_block(function, "frame.completion.present");
     let optional = context.append_basic_block(function, "frame.completion.optional");

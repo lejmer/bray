@@ -126,7 +126,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 return self.part_place(source, field);
             }
-            MirProjectionKind::NullableValue => return self.nullable_value_place(source, source_type, &kind),
+            MirProjectionKind::NullableValue => return self.nullable_value_place(source, source_type),
             MirProjectionKind::OwnedStorage => pointer,
             MirProjectionKind::OwnedTarget => {
                 panic!("owned target {projection:?} is named only by an addressed place, never by a translated place")
@@ -141,7 +141,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(source.part(projected))
     }
 
-    fn part_place(
+    pub(super) fn part_place(
         &self,
         source: PlacePointer<'context>,
         field: &CodegenFieldLayout,
@@ -427,34 +427,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.representation_offset_pointer(pointer, offset)
     }
 
-    fn nullable_value_place(
-        &mut self,
-        source: PlacePointer<'context>,
-        source_type: bray_symbols::TypeId,
-        kind: &CodegenTypeKind,
-    ) -> Result<PlacePointer<'context>, CodegenFailure> {
-        match kind {
-            CodegenTypeKind::Pointer { .. } => {
-                let ty = self.types.map(source_type)?;
-
-                let target = pointer_value(self.load(source, ty, "nullable.value")?)
-                    .expect("pointer-represented nullable values must load a pointer payload");
-
-                Ok(PlacePointer::aligned(target))
-            }
-            CodegenTypeKind::Aggregate(fields) => {
-                let payload = fields
-                    .last()
-                    .expect("checked MIR place translation requires an established mapping or value");
-
-                self.part_place(source, payload)
-            }
-            unexpected => {
-                panic!("checked MIR place translation violated an established compiler contract: {unexpected:?}")
-            }
-        }
-    }
-
     pub(super) fn dynamic_offset_pointer(
         &self,
         pointer: PointerValue<'context>,
@@ -561,32 +533,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .flatten()
     }
 
-    pub(super) fn project_value(
-        &mut self,
-        subject: BasicValueEnum<'context>,
-        subject_type: bray_symbols::TypeId,
-        result_type: bray_symbols::TypeId,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        if self.types.map(subject_type)? == self.types.map(result_type)? {
-            return Ok(subject);
-        }
-
-        let mapping = self
-            .type_mapping(subject_type)
-            .expect("checked MIR place translation requires an established mapping or value");
-
-        let CodegenTypeKind::Aggregate(fields) = mapping.kind() else {
-            panic!("checked MIR place translation violated an established compiler contract");
-        };
-
-        let payload = fields
-            .len()
-            .checked_sub(1)
-            .expect("checked MIR place translation requires an established mapping or value");
-
-        self.aggregate_field_value(subject, subject_type, payload)
-    }
-
     pub(super) fn operation_result_type(&self, operation: &MirOperation) -> bray_symbols::TypeId {
         operation
             .result()
@@ -617,6 +563,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | CodegenTypeKind::Float(_)
             | CodegenTypeKind::Pointer { .. }
             | CodegenTypeKind::Aggregate(_)
+            | CodegenTypeKind::Nullable { .. }
             | CodegenTypeKind::Opaque
             | CodegenTypeKind::Array { .. }
             | CodegenTypeKind::UnsizedSlice { .. }

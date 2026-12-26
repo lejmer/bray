@@ -143,12 +143,12 @@ const SYNCHRONOUS_FIXTURES: &[(&str, &str, i32, &str, &str)] = &[
         0,
         "",
         concat!(
-            "cleanup failed: error -1 of type i32 from sync_cleanup_reports.Number.finalize at cleanup-reports:27\n",
-            "cleanup failed: error \"line one\\nsays \\\"no\\\" \\\\ ümlaut\" of type string from sync_cleanup_reports.Text.finalize at cleanup-reports:35\n",
-            "cleanup failed: error Busy of type sync_cleanup_reports.Fault from sync_cleanup_reports.Choice.finalize at cleanup-reports:45\n",
-            "cleanup failed: error Missing(path = \"a/b\") of type sync_cleanup_reports.Fault from sync_cleanup_reports.Choice.finalize at cleanup-reports:45\n",
-            "cleanup failed: error Refused(code = 7, retry = true) of type sync_cleanup_reports.Fault from sync_cleanup_reports.Choice.finalize at cleanup-reports:45\n",
-            "cleanup failed: error { code = -9223372036854775807, limit = 18446744073709551615, ready = true, mark = 'é', newline = '\\n', text = \"\", note = 5, missing = none, pair = (255, -32768), values = [1, 2, 3], ratio = <r64> } of type sync_cleanup_reports.Details from sync_cleanup_reports.Everything.finalize at cleanup-reports:63\n",
+            "cleanup failed: error -1 of type i32 from sync_cleanup_reports.Number.finalize at cleanup-reports:30\n",
+            "cleanup failed: error \"line one\\nsays \\\"no\\\" \\\\ ümlaut\" of type string from sync_cleanup_reports.Text.finalize at cleanup-reports:38\n",
+            "cleanup failed: error Busy of type sync_cleanup_reports.Fault from sync_cleanup_reports.Choice.finalize at cleanup-reports:48\n",
+            "cleanup failed: error Missing(path = \"a/b\") of type sync_cleanup_reports.Fault from sync_cleanup_reports.Choice.finalize at cleanup-reports:48\n",
+            "cleanup failed: error Refused(code = 7, retry = true) of type sync_cleanup_reports.Fault from sync_cleanup_reports.Choice.finalize at cleanup-reports:48\n",
+            "cleanup failed: error { code = -9223372036854775807, limit = 18446744073709551615, ready = true, mark = 'é', newline = '\\n', text = \"\", note = 5, missing = none, kept = \"kept\", asked = false, letter = none, pair = (255, -32768), values = [1, 2, 3], ratio = <r64> } of type sync_cleanup_reports.Details from sync_cleanup_reports.Everything.finalize at cleanup-reports:66\n",
         ),
     ),
     // The parts of a value end after its finalizer, also when that fails.

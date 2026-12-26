@@ -16,4 +16,4 @@ pub(crate) use symbol::{
     apply_instance_optimization_attributes, apply_signature_call_attributes, call_convention, callable_address,
     declare_symbols, invoke_with_outcome, project_fallbacks,
 };
-pub(crate) use ty::{LlvmTypeMappings, explicit_padding};
+pub(crate) use ty::{LlvmTypeMappings, explicit_padding, pattern_scalar_type};

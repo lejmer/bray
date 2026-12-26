@@ -3,7 +3,7 @@ use inkwell::module::Module;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::BasicValueEnum;
 
-use super::LlvmTypeMappings;
+use super::{LlvmTypeMappings, pattern_scalar_type};
 
 /// Builds the physical initializer of static storage.
 pub(super) fn static_initializer<'context>(
@@ -124,9 +124,33 @@ fn physical_constant<'context>(
 
             Ok(target.as_pointer_value().into())
         }
-        bray_symbols::ConstantValueKind::Unit
-        | bray_symbols::ConstantValueKind::NullableAbsent
-        | bray_symbols::ConstantValueKind::NullPointer => Ok(ty.const_zero()),
+        bray_symbols::ConstantValueKind::Unit | bray_symbols::ConstantValueKind::NullPointer => Ok(ty.const_zero()),
+        bray_symbols::ConstantValueKind::NullableAbsent => {
+            let mapping = type_mapping(owner, representation, mappings);
+
+            let CodegenTypeKind::Nullable { absent, .. } = mapping.kind() else {
+                return Ok(ty.const_zero());
+            };
+
+            let BasicTypeEnum::IntType(scalar) = pattern_scalar_type(types.context(), *absent) else {
+                // An absent pointer is null.
+                return Ok(ty.const_zero());
+            };
+
+            let state = scalar.const_int(absent.value(), false);
+
+            if ty == scalar.into() {
+                return Ok(state.into());
+            }
+
+            let size = u64::from(scalar.get_bit_width().div_ceil(8));
+
+            physical_aggregate(
+                types,
+                layout_size(owner, representation, mappings),
+                [(absent.offset_bytes(), size, state.into())],
+            )
+        }
         bray_symbols::ConstantValueKind::NullablePresent(child) => {
             let child = mappings
                 .constant(*child)
@@ -135,7 +159,7 @@ fn physical_constant<'context>(
             let child_value =
                 physical_constant(module, storage, child.value(), child.representation(), owner, mappings, types)?;
 
-            if child_value.get_type() == ty {
+            if let CodegenTypeKind::Nullable { .. } = type_mapping(owner, representation, mappings).kind() {
                 return Ok(child_value);
             }
 
@@ -147,25 +171,26 @@ fn physical_constant<'context>(
 
             let total = layout_size(owner, representation, mappings);
 
-            let mut values = vec![(payload.offset_bytes(), layout_size(owner, payload.ty(), mappings), child_value)];
+            let tag = fields
+                .first()
+                .expect("constant realization requires an established mapping or value");
 
-            if fields.len() > 1 {
-                let tag = fields
-                    .first()
-                    .expect("constant realization requires an established mapping or value");
+            let BasicTypeEnum::IntType(tag_type) = types.map(tag.ty())? else {
+                panic!("constant realization violated an established compiler contract");
+            };
 
-                let BasicTypeEnum::IntType(tag_type) = types.map(tag.ty())? else {
-                    panic!("constant realization violated an established compiler contract");
-                };
-
-                values.push((
-                    tag.offset_bytes(),
-                    layout_size(owner, tag.ty(), mappings),
-                    tag_type.const_int(1, false).into(),
-                ));
-            }
-
-            physical_aggregate(types, total, values)
+            physical_aggregate(
+                types,
+                total,
+                [
+                    (
+                        tag.offset_bytes(),
+                        layout_size(owner, tag.ty(), mappings),
+                        tag_type.const_int(1, false).into(),
+                    ),
+                    (payload.offset_bytes(), layout_size(owner, payload.ty(), mappings), child_value),
+                ],
+            )
         }
         bray_symbols::ConstantValueKind::Tuple(children) => {
             positional_aggregate(module, storage, representation, owner, children, mappings, types)

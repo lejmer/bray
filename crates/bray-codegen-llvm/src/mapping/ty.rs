@@ -2,11 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use bray_codegen::{
-    CodegenAbiScalar, CodegenAggregateCoercion, CodegenCallableSignature, CodegenFailure, CodegenInstanceKey,
-    CodegenMappings, CodegenParameterMapping, CodegenResultMapping, CodegenTarget, CodegenTypeBehavior,
-    CodegenTypeKind, CodegenTypeMapping, TargetScalarKind,
+    CodegenAbiScalar, CodegenAggregateCoercion, CodegenBitPattern, CodegenCallableSignature, CodegenFailure,
+    CodegenInstanceKey, CodegenMappings, CodegenParameterMapping, CodegenPatternScalar, CodegenResultMapping,
+    CodegenTarget, CodegenTypeBehavior, CodegenTypeKind, CodegenTypeMapping, TargetScalarKind,
 };
 use bray_symbols::TypeId;
+use inkwell::AddressSpace;
 use inkwell::context::Context;
 use inkwell::targets::TargetData;
 use inkwell::types::{BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType};
@@ -166,14 +167,16 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             ) => false,
         };
 
-        let address = ordinary
-            && matches!(
-                mapping.kind(),
-                CodegenTypeKind::Aggregate(_) | CodegenTypeKind::Array { .. } | CodegenTypeKind::Union { .. }
-            )
-            && mapping
-                .layout()
-                .is_some_and(|layout| layout.size() > u64::from(self.target_data.get_pointer_byte_size(None)) * 2);
+        let address = match mapping.kind() {
+            CodegenTypeKind::Nullable { element, .. } => self.is_address_value(*element)?,
+            CodegenTypeKind::Aggregate(_) | CodegenTypeKind::Array { .. } | CodegenTypeKind::Union { .. } => {
+                ordinary
+                    && mapping.layout().is_some_and(|layout| {
+                        layout.size() > u64::from(self.target_data.get_pointer_byte_size(None)) * 2
+                    })
+            }
+            _ => false,
+        };
 
         let mapped = Representation { storage: mapped, address };
 
@@ -275,6 +278,11 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             CodegenTypeKind::Callable(_) => self.map_pointer(bray_codegen::TargetAddressSpaceKind::Function),
             CodegenTypeKind::Opaque => Ok(self.context.struct_type(&[], false).into()),
             CodegenTypeKind::Aggregate(fields) => self.map_aggregate(mapping, fields),
+            // The LLVM type of a Boolean cannot hold the bit pattern of an absent value, but whole bytes can.
+            CodegenTypeKind::Nullable { absent, .. } if absent.scalar() == CodegenPatternScalar::Boolean => {
+                self.map_words(mapping)
+            }
+            CodegenTypeKind::Nullable { element, .. } => self.map(*element),
             CodegenTypeKind::Array { element, length } => {
                 let length = crate::conversion::target_value(
                     *length,
@@ -285,7 +293,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             }
             CodegenTypeKind::UnsizedSlice { .. } => self.map_unsized_slice(),
             CodegenTypeKind::UnsizedTraitView => self.map_unsized_trait_view(),
-            CodegenTypeKind::Union { .. } => self.map_union(mapping),
+            CodegenTypeKind::Union { .. } => self.map_words(mapping),
         }
     }
 
@@ -426,12 +434,13 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         Ok(structure.into())
     }
 
-    fn map_union(&mut self, mapping: &CodegenTypeMapping) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
+    /// Maps a type whose parts have no common LLVM type.
+    fn map_words(&mut self, mapping: &CodegenTypeMapping) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
         let layout = mapping
             .layout()
             .expect("LLVM type realization requires an established mapping or value");
 
-        // Words as wide as the alignment allows let a small union travel in registers.
+        // Words as wide as the alignment allows let a small value travel in registers.
         let word = layout
             .alignment()
             .get()
@@ -443,7 +452,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         let word_type = self
             .context
             .custom_width_int_type(word_bits)
-            .unwrap_or_else(|report| panic!("a {word}-byte union word must be representable in LLVM: {report}"));
+            .unwrap_or_else(|report| panic!("a {word}-byte word must be representable in LLVM: {report}"));
 
         let words = crate::conversion::target_value(
             layout.size() / word,
@@ -457,6 +466,19 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         let structure = self.context.struct_type(&elements, false);
 
         Ok(structure.into())
+    }
+}
+
+/// Returns the type that reads the scalar of a bit pattern.
+pub(crate) fn pattern_scalar_type(context: &Context, pattern: CodegenBitPattern) -> BasicTypeEnum<'_> {
+    match pattern.scalar() {
+        CodegenPatternScalar::Pointer => context.ptr_type(AddressSpace::default()).into(),
+        // A Boolean's byte has more values than the LLVM type of a Boolean.
+        CodegenPatternScalar::Boolean => context.i8_type().into(),
+        CodegenPatternScalar::Integer(width) => context
+            .custom_width_int_type(width.into())
+            .unwrap_or_else(|report| panic!("integer width {width} must be representable in LLVM: {report}"))
+            .into(),
     }
 }
 

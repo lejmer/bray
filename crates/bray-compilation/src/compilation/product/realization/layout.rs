@@ -106,6 +106,7 @@ impl Compilation {
                 CodegenTypeKind::Aggregate(fields),
             ) => field(fields, fields.get(*index as usize)),
             (MirProjectionKind::NullableValue, CodegenTypeKind::Aggregate(fields)) => field(fields, fields.last()),
+            (MirProjectionKind::NullableValue, CodegenTypeKind::Nullable { element: ty, .. }) => element(*ty, Some(0)),
             (
                 MirProjectionKind::ActiveUnionPayloadField { variant, .. }
                 | MirProjectionKind::ActiveUnionPayloadElement { variant, .. },
