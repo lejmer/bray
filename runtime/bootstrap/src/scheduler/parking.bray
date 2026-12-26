@@ -102,11 +102,18 @@ internal func wake(pos threads: &Idle)
     }
 }
 
+trusted internal func notify(pos owner: &Reference, pos audience: Audience)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    announce(trusted domain(owner), audience);
+}
+
 trusted internal func notify_ready(pos owner: &Reference)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    announce(trusted domain(owner), Audience.Everyone);
+    trusted notify(owner, Audience.Everyone);
 }
 
 // The threads that have to look for a task that became ready in `lane`. A task that is bound to the thread which made
@@ -138,19 +145,4 @@ internal func everyone_if(pos changed: bool) -> Audience
     {
         yield Audience.Nobody;
     };
-}
-
-// Marks a task whose end a thread waits for.
-trusted internal func watch_registration(pos owner: &Reference, pos registration: u64)
-    requires(trusted retained(owner = owner))
-    ensures(trusted retained(owner = owner))
-{
-    let mut guard = trusted lock(trusted domain(owner));
-    let state = guard.get();
-    let index = index_of(state, registration);
-
-    if index != 0
-    {
-        entry(state, index).watched = true;
-    }
 }

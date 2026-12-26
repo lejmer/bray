@@ -56,7 +56,7 @@ trusted internal func release_descriptor_resources(pos descriptor: &Descriptor)
 
         state.live -= 1;
 
-        yield if state.stopping && state.live == 0 && !state.completed
+        yield if trusted stopping(&row.pool) && state.live == 0 && !state.completed
         {
             state.completed = true;
 

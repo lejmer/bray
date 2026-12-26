@@ -11,24 +11,6 @@ using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.pool;
 using internal std.thread;
 
-trusted internal func acquire_ready(pos owner: &Scope, pos lanes: u32) -> bray.runtime.bootstrap.scheduler.Observation?
-    requires(trusted scope_live(owner = &owner.marker))
-    ensures(trusted scope_live(owner = &owner.marker))
-{
-    let row = trusted worker(owner);
-    let mut guard = trusted lock(&row.pool);
-    let state = trusted locked_state(&row.pool, &mut guard);
-
-    if state.stopping
-    {
-        return none;
-    }
-
-    let scheduler = trusted scheduler_reference(&row.pool);
-
-    return trusted bray.runtime.bootstrap.scheduler.acquire(scheduler, owner.attachment, lanes, none);
-}
-
 @abi(c)
 trusted internal func detach(pos context: core.memory.SharedPointer<u8>)
     requires(trusted bray.runtime.bootstrap.host.attached_worker(context = context))
@@ -87,7 +69,7 @@ trusted internal func stop_reference(pos reference: &Reference)
         let mut guard = trusted lock(reference);
         let state = trusted locked_state(reference, &mut guard);
 
-        state.stopping = true;
+        core.atomic.store<u32, 2>(&(trusted domain(reference)).stopping, 1);
 
         if state.live == 0 && !state.completed
         {

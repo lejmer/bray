@@ -37,12 +37,13 @@ internal struct Domain
     demand_service: Demand;
     stop_service: Stop;
     destroy_service: Destroy;
+    // Set under the lock, once.
+    stopping: core.atomic.Atomic<u32>;
     state: std.sync.SpinLock<State>;
 }
 
 internal struct State
 {
-    mut stopping: bool;
     mut entries: std.memory.RawBuffer<std.memory.RawBuffer<Worker>>?;
     // Workers that run or start. A row whose start failed stays until the pool stops.
     mut count: usize;

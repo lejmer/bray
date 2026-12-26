@@ -12,7 +12,8 @@ internal struct Marker {}
 
 // The cell owns publication, producer execution and terminal resolution. Queue
 // readiness and execution slots belong exclusively to the scheduler. Executing
-// covers only the protected producer interval inside an acquired dispatch.
+// lasts from the acquisition of a dispatch to its end, so a terminal outcome is
+// published only when nothing runs or reaches the frame anymore.
 internal union Phase
 {
     Admitted;
@@ -22,24 +23,21 @@ internal union Phase
     Resolved;
 }
 
-internal union Retirement
-{
-    Live;
-    Requested;
-    Complete;
-}
-
 internal struct Control
 {
     mut phase: Phase;
     mut references: usize;
     mut source_owner: bool;
+    // The scheduler has a row for the task, which holds a reference to the cell.
+    mut registered: bool;
+    // The address of the task whose frame waits for the outcome, or zero. That frame owns the source claim, so there is
+    // at most one. It can't end before this cell gives it up, because its next turn starts by looking here.
+    mut waiter: usize;
+    // The frame that the cell owns. Zero before the start and after the release.
     mut root: usize;
     mut execution: bray.runtime.bootstrap.activation.requirements.Execution;
     mut failure: bray.runtime.bootstrap.worker.Failure;
     mut failure_records: bray.runtime.bootstrap.ReportRecords;
-    mut dispatching: bool;
-    mut retirement: Retirement;
 }
 
 internal func empty_outcome() -> bray.runtime.bootstrap.ReportOutcome
@@ -58,8 +56,10 @@ internal func prepare(pos records: bray.runtime.bootstrap.ReportRecords) -> Cont
     return
     {
         phase = Phase.Admitted,
-        references = 2,
+        references = 1,
         source_owner = true,
+        registered = false,
+        waiter = 0,
         root = 0,
         execution =
         {
@@ -73,8 +73,6 @@ internal func prepare(pos records: bray.runtime.bootstrap.ReportRecords) -> Cont
             origin = 0
         },
         failure = bray.runtime.bootstrap.worker.no_failure(),
-        failure_records = records,
-        dispatching = false,
-        retirement = Retirement.Live
+        failure_records = records
     };
 }

@@ -89,7 +89,6 @@ trusted internal func fail_observed_task(pos reference: &bray.runtime.bootstrap.
         return;
     }
 
-    let pending =
     {
         let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
         let control = guard.get();
@@ -103,12 +102,7 @@ trusted internal func fail_observed_task(pos reference: &bray.runtime.bootstrap.
         {
             control.failure = failure;
         }
-
-        yield trusted bray.runtime.bootstrap.task.scheduler_registration(reference) != 0;
-    };
-
-    if pending
-    {
-        _ = trusted wake_reference(reference, bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
     }
+
+    _ = trusted wake_reference(reference, bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
 }

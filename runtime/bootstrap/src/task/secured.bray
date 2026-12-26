@@ -3,17 +3,18 @@ trusted internal module bray.runtime.bootstrap.task;
 
 using core.target;
 using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.host;
 
 // Raises the number of cells that ordinary admission leaves to secured cleanups.
-trusted internal func secure_cells(pos directory: &ArenaReference, pos count: usize) -> bool
+trusted internal func secure_cells(pos execution: &bray.runtime.bootstrap.execution.Reference, pos count: usize) -> bool
     requires(
         count != 0,
-        trusted arena_retained(owner = directory),
+        trusted bray.runtime.bootstrap.execution.retained(owner = execution),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
-    ensures(trusted arena_retained(owner = directory))
+    ensures(trusted bray.runtime.bootstrap.execution.retained(owner = execution))
 {
     let mut prepared = nothing_prepared();
 
@@ -28,7 +29,11 @@ trusted internal func secure_cells(pos directory: &ArenaReference, pos count: us
                 return false;
             }
 
-            let mut anchor = trusted arena_anchor(directory, &lease);
+            let mut anchor = trusted arena_anchor(
+                &(trusted bray.runtime.bootstrap.execution.domain(execution)).arena,
+                &lease
+            );
+
             let entries = trusted arena_entries(&lease, &mut anchor);
 
             if entries.reserved >= count
@@ -51,7 +56,11 @@ trusted internal func secure_cells(pos directory: &ArenaReference, pos count: us
             };
         };
 
-        if !trusted prepare_growth(&mut prepared, request)
+        if !trusted prepare_growth(
+            trusted bray.runtime.bootstrap.execution.scheduler_reference(execution),
+            &mut prepared,
+            request
+        )
         {
             return false;
         }
@@ -60,14 +69,14 @@ trusted internal func secure_cells(pos directory: &ArenaReference, pos count: us
 
 // Takes a cell that the ended value's admission secured. Another thread can hold the last
 // reference to an ended cell for a moment, so an empty arena only means a short wait.
-trusted internal func admit_secured(pos directory: &ArenaReference) -> Reference?
+trusted internal func admit_secured(pos execution: &bray.runtime.bootstrap.execution.Reference) -> Reference?
     requires(
-        trusted arena_retained(owner = directory),
+        trusted bray.runtime.bootstrap.execution.retained(owner = execution),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(
-        trusted arena_retained(owner = directory),
+        trusted bray.runtime.bootstrap.execution.retained(owner = execution),
         trusted retained_option(owner = &result),
         trusted resolution_owner_option(owner = &result)
     )
@@ -85,12 +94,16 @@ trusted internal func admit_secured(pos directory: &ArenaReference) -> Reference
                 trusted core.target.abort();
             }
 
-            let mut anchor = trusted arena_anchor(directory, &lease);
+            let mut anchor = trusted arena_anchor(
+                &(trusted bray.runtime.bootstrap.execution.domain(execution)).arena,
+                &lease
+            );
+
             let entries = trusted arena_entries(&lease, &mut anchor);
 
             if entries.available != 0
             {
-                break trusted take_cell(entries, &mut record, directory);
+                break trusted take_cell(entries, &mut record, execution);
             }
         }
 

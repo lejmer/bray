@@ -48,15 +48,12 @@ trusted internal func set_parent(pos state: &mut State, pos index: usize, pos pa
     child.next_sibling = first;
 }
 
-// A task that outlives its starter has left it in the result of the starter, so it now belongs to the task that waited
-// for the starter. The borrow rules let no safe code pass it on in another way while an older task waits for the
-// starter.
-trusted internal func leave_family(pos state: &mut State, pos index: usize)
+// A task that outlives its starter has left it in the result of the starter, so it now belongs to the task that
+// received the result. The borrow rules let no safe code pass it on in another way while an older task waits for the
+// starter. Without a known receiver it belongs to the task that started the starter.
+trusted internal func leave_family(pos state: &mut State, pos index: usize, pos receiver: usize)
 {
-    let row = entry(state, index);
-    let waiter = row.waiter;
-    let starter = row.parent;
-    let receiver = index_of(state, waiter);
+    let starter = entry(state, index).parent;
 
     let parent = if receiver == 0
     {
@@ -97,7 +94,7 @@ trusted internal func first_dependency(pos state: &mut State, pos root: usize, p
         let index = reached;
         let row = entry(state, index);
 
-        if row.phase == 1 && serves(row.lane, thread, lanes) && (selected == 0 || row.order < order)
+        if row.phase matches Phase.Ready && serves(row.lane, thread, lanes) && (selected == 0 || row.order < order)
         {
             selected = index;
             order = row.order;
@@ -143,9 +140,9 @@ trusted internal func reach(pos state: &mut State, pos index: usize, pos walk: u
     return index;
 }
 
-// Records that a task waits for the end of another one. The record needs no withdrawal, because the next wait
-// replaces it and a task that has ended no longer matches it.
-trusted internal func link_registration(pos owner: &Reference, pos registration: u64, pos waiter: u64)
+// Marks a task whose end a thread waits for. The task below a nested wait then depends on it. This needs no withdrawal,
+// because the next wait replaces it and a task that has ended no longer matches it.
+trusted internal func watch_registration(pos owner: &Reference, pos registration: u64, pos waiter: u64)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
@@ -155,21 +152,26 @@ trusted internal func link_registration(pos owner: &Reference, pos registration:
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
-        let index = index_of(state, waiter);
+        let index = index_of(state, registration);
 
-        if index == 0 || entry(state, index).awaited == registration
+        if index == 0
         {
             return;
         }
 
-        entry(state, index).awaited = registration;
+        let row = entry(state, index);
 
-        let waited = index_of(state, registration);
+        row.watched = true;
+        row.waiter = waiter;
 
-        if waited != 0
+        let below = index_of(state, waiter);
+
+        if below == 0
         {
-            entry(state, waited).waiter = waiter;
+            return;
         }
+
+        entry(state, below).awaited = registration;
 
         yield everyone_if(state.selective);
     };

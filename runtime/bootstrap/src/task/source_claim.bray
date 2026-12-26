@@ -95,19 +95,32 @@ trusted internal func borrow_source_claim(pos source: &u64) -> Reference
     return trusted borrow_wake_claim(source);
 }
 
-trusted internal func retain_source_claim(pos source: &u64) -> Reference
+// Takes the claim, and with it the reference that it holds, out of the hands of its owner.
+trusted internal func take_source_claim(pos source: &u64) -> Reference
     requires(trusted bray.runtime.bootstrap.execution.resolution_input(owner = source))
     ensures(
-        trusted bray.runtime.bootstrap.execution.resolution_input(owner = source),
+        !trusted bray.runtime.bootstrap.execution.resolution_input(owner = source),
         trusted retained(owner = &result),
         trusted owned_reference(owner = &result),
         trusted resolution_owner(owner = &result)
     )
     borrows()
 {
-    let borrowed = trusted borrow_source_claim(source);
+    let reference = trusted borrow_source_claim(source);
 
-    return trusted duplicate_reference(&borrowed);
+    let take = trusted lambda(pos source: &u64, pos reference: &Reference)
+        requires(trusted resolution_owner(owner = reference), trusted retained(owner = reference))
+        ensures(
+            !trusted bray.runtime.bootstrap.execution.resolution_input(owner = source),
+            trusted retained(owner = reference),
+            trusted owned_reference(owner = reference),
+            trusted resolution_owner(owner = reference)
+        )
+        executes(pure, total) {};
+
+    trusted take(source, &reference);
+
+    return reference;
 }
 
 // The registration of a task keeps its cell. A task that is acquired from the scheduler stays alive until its turn has

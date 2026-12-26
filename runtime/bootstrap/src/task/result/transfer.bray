@@ -87,15 +87,6 @@ internal func valid_variants<T>(pos layout: &Layout, maximum: u64) -> bool
     return std.memory.size_of<bray.runtime.bootstrap.PanicReportData>() <= layout.size - layout.panicked_offset;
 }
 
-// A native caller transfers its sole terminal outcome while retaining the
-// exact completion storage through return. The compiler-bound destination is a
-// distinct uninitialized RunResult<T>, or the same already staged payload.
-trusted internal predicate transfer_entry(
-    outcome: &DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-    destination: &DataPointer<u8>,
-    layout: DataPointer<Layout>
-);
-
 internal struct Transfer
 {
     acquisition: bray.runtime.bootstrap.task.Marker;
@@ -143,104 +134,6 @@ trusted internal func finish_transfer(pos owner: Transfer) -> u32
     trusted write_result(owner);
 
     return 0;
-}
-
-// Read the actual owned native slots in the producer. Callers cannot substitute
-// another outcome or a separately supplied layout when forming this carrier.
-trusted internal func take_transfer(
-    pos native: &mut DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-    pos destination: &DataPointer<u8>,
-    pos layout_pointer: DataPointer<Layout>
-) -> Transfer
-    requires(trusted transfer_entry(outcome = &native.*, destination = destination, layout = layout_pointer))
-    ensures(
-        trusted transferred(owner = &result),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.outcome.report)
-    )
-    uses(intrinsic, raw_memory)
-{
-    let layout = trusted read_layout(&native.*, destination, layout_pointer);
-    let address = trusted std.memory.read<DataPointer<u8>>(std.memory.address_of<DataPointer<u8>>(destination));
-    let source = trusted borrow_transfer_outcome(native, destination, layout_pointer);
-    let value = std.memory.replace<bray.runtime.bootstrap.ReportOutcome>(source, staged_outcome());
-
-    return
-    {
-        acquisition = bray.runtime.bootstrap.task.Marker {},
-        native = destination,
-        source = source,
-        outcome = value,
-        destination = address,
-        destination_address = trusted core.target.expose_address<u8>(address),
-        layout = layout
-    };
-}
-
-trusted internal func borrow_transfer_outcome(
-    pos native: &mut DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-    pos destination: &DataPointer<u8>,
-    pos layout: DataPointer<Layout>
-) -> &mut bray.runtime.bootstrap.ReportOutcome
-    requires(trusted transfer_entry(outcome = &native.*, destination = destination, layout = layout))
-    ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
-    uses(raw_memory, unchecked_alias)
-{
-    let pointer = trusted std.memory.read<DataPointer<bray.runtime.bootstrap.ReportOutcome>>(
-        std.memory.address_of<DataPointer<bray.runtime.bootstrap.ReportOutcome>>(&native.*)
-    );
-
-    let permit = trusted lambda(
-        pos native: &DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-        pos destination: &DataPointer<u8>,
-        pos layout: DataPointer<Layout>,
-        pos pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-    )
-        requires(trusted transfer_entry(outcome = native, destination = destination, layout = layout))
-        ensures(
-            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer),
-            trusted core.memory.exclusive_alias_valid<bray.runtime.bootstrap.ReportOutcome>(
-                pointer = pointer,
-                count = 1
-            ),
-            trusted core.memory.epoch_current<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
-            trusted core.memory.synchronized_access<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
-            trusted core.memory.movement_stable<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
-            trusted core.memory.finalization_pending<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1)
-        )
-        executes(pure, total) {};
-
-    trusted permit(&native.*, destination, layout, pointer);
-
-    return trusted &mut pointer.*;
-}
-
-trusted internal func read_layout(
-    pos native: &DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-    pos destination: &DataPointer<u8>,
-    pos pointer: DataPointer<Layout>
-) -> Layout
-    requires(trusted transfer_entry(outcome = native, destination = destination, layout = pointer))
-    ensures(trusted transfer_entry(outcome = native, destination = destination, layout = pointer))
-    uses(raw_memory)
-{
-    let permit = trusted lambda(
-        pos native: &DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-        pos destination: &DataPointer<u8>,
-        pos pointer: DataPointer<Layout>
-    )
-        requires(trusted transfer_entry(outcome = native, destination = destination, layout = pointer))
-        ensures(
-            trusted core.memory.valid_read<Layout>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<Layout>(pointer = pointer),
-            trusted core.memory.initialized_as<Layout>(pointer = pointer)
-        )
-        executes(pure, total) {};
-
-    trusted permit(native, destination, pointer);
-
-    return trusted std.memory.read<Layout>(pointer);
 }
 
 internal func staged_outcome() -> bray.runtime.bootstrap.ReportOutcome

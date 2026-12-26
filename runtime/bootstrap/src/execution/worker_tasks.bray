@@ -37,10 +37,11 @@ trusted internal func take_worker_task(
     ensures(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker))
 {
     let selected = trusted worker_current(scope);
+    let owner = trusted worker_execution(scope);
 
-    trusted poll_deadlines(trusted worker_execution(scope));
+    trusted poll_deadlines(owner);
 
-    return trusted bray.runtime.bootstrap.worker.acquire_ready(scope, (trusted context(&selected)).lanes);
+    return trusted acquire_ready(&selected, owner, (trusted context(&selected)).lanes, none);
 }
 
 trusted internal func run_worker_task(

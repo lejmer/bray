@@ -32,7 +32,7 @@ trusted internal func publish_event_wait(
 
     let (previous, immediate): (bray.runtime.bootstrap.task.WaitLink, bool) =
     {
-        let retained_event = trusted bray.runtime.bootstrap.task.event_reference(&owner);
+        let retained_event = &owner.resources.event;
         let previous = trusted event_tail(lease, retained_event);
         let mut mutation = trusted event_anchor(retained_event, lease);
         let state = trusted event_state(lease, &mut mutation);
@@ -198,7 +198,7 @@ trusted internal func make_wait(
     {
         resources =
         {
-            target = bray.runtime.bootstrap.task.WaitTarget.Event(event),
+            event = event,
             waiter = waiter
         },
         previous = bray.runtime.bootstrap.task.no_wait_link(),

@@ -50,61 +50,6 @@ trusted internal func select_lane(
     return (lane, status);
 }
 
-trusted internal func register_task(
-    pos owner: &bray.runtime.bootstrap.execution.Reference,
-    pos task: u64,
-    pos parent: u64,
-    pos lane: bray.runtime.bootstrap.scheduler.Lane,
-    pos driver: bray.runtime.bootstrap.scheduler.Lane?
-) -> u64
-    requires(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
-    ensures(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
-{
-    let mut prepared: bray.runtime.bootstrap.scheduler.Prepared =
-    {
-        entries = none,
-        queues = none
-    };
-
-    loop
-    {
-        let request = match consume trusted bray.runtime.bootstrap.scheduler.try_admit(
-            trusted scheduler_reference(owner),
-            &mut prepared,
-            task,
-            parent,
-            lane,
-            driver
-        )
-        {
-            case Ok(registration) { return registration; }
-            case Error(request) { yield request; }
-        };
-
-        if !trusted bray.runtime.bootstrap.scheduler.prepare_growth(
-            trusted scheduler_reference(owner),
-            &mut prepared,
-            request
-        )
-        {
-            return 0;
-        }
-    }
-}
-
-trusted internal func withdraw_registration(
-    pos owner: &bray.runtime.bootstrap.execution.Reference,
-    pos registration: u64
-) -> bool
-    requires(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
-    ensures(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
-{
-    return trusted bray.runtime.bootstrap.scheduler.withdraw_registration(
-        trusted scheduler_reference(owner),
-        registration
-    );
-}
-
 trusted internal func wake_reference(pos reference: &bray.runtime.bootstrap.task.Reference, pos cause: u32) -> u32
     requires(trusted bray.runtime.bootstrap.task.retained(owner = reference))
     ensures(trusted bray.runtime.bootstrap.task.retained(owner = reference))
@@ -117,18 +62,11 @@ trusted internal func wake_reference(pos reference: &bray.runtime.bootstrap.task
         ensures(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
     }
 {
-    let registration = trusted bray.runtime.bootstrap.task.scheduler_registration(reference);
-
-    if registration == 0
-    {
-        return 0;
-    }
-
     let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
 
     return trusted bray.runtime.bootstrap.scheduler.wake_registration(
         trusted scheduler_reference(execution),
-        registration,
+        trusted bray.runtime.bootstrap.task.registration_of(reference),
         cause,
         trusted current_follower(execution)
     );
@@ -148,15 +86,32 @@ trusted internal func current_follower(
         return bray.runtime.bootstrap.scheduler.NO_FOLLOWER;
     }
 
-    if core.atomic.load<usize, 0>(&(trusted context(&selected)).task) == 0 || !trusted same_execution(
+    return trusted follower_of(&selected, owner);
+}
+
+trusted internal func follower_of(
+    pos selected: &Current,
+    pos owner: &bray.runtime.bootstrap.execution.Reference
+) -> bray.runtime.bootstrap.scheduler.Follower
+    requires(
+        selected.status == 0,
+        trusted view_owned(owner = &selected.acquisition),
+        trusted bray.runtime.bootstrap.execution.retained(owner = owner)
+    )
+    ensures(
+        trusted view_owned(owner = &selected.acquisition),
+        trusted bray.runtime.bootstrap.execution.retained(owner = owner)
+    )
+{
+    if core.atomic.load<usize, 0>(&(trusted context(selected)).task) == 0 || !trusted same_execution(
         owner,
-        trusted bound_execution(&selected)
+        trusted bound_execution(selected)
     )
     {
         return bray.runtime.bootstrap.scheduler.NO_FOLLOWER;
     }
 
-    return trusted follower(&selected);
+    return trusted follower(selected);
 }
 
 // A nested wait looks only for the tasks that it depends on.
@@ -176,6 +131,16 @@ trusted internal func follower(pos selected: &Current) -> bray.runtime.bootstrap
         thread = value.thread,
         lanes = value.lanes
     };
+}
+
+// Whether the calling thread itself takes the movable tasks of its execution when its own task pauses.
+trusted internal func takes_movable(pos selected: &Current) -> bool
+    requires(selected.status == 0, trusted view_owned(owner = &selected.acquisition))
+    ensures(trusted view_owned(owner = &selected.acquisition))
+{
+    let value = trusted context(selected);
+
+    return value.worker_attached && core.atomic.load<u32, 0>(&value.blocking) == 0;
 }
 
 // Makes sure that a thread takes movable tasks. The operation is `DEMAND` or `REPLACE`.

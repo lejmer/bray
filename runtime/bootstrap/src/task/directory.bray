@@ -10,47 +10,49 @@ using std.sync;
 using internal std.memory;
 using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.heap;
+using internal bray.runtime.bootstrap.scheduler;
+
+// No task has this address.
+internal const WAITS_FOR_EVENT: usize = 1;
 
 // A slab never moves, so the address of a slot stands for its task as long as something retains the task.
 internal struct Slot
 {
-    index: usize;
-    // The arena of a cell in use. The execution that the cell keeps owns it.
-    mut arena: core.memory.SharedPointer<Arena>;
+    // The registration of the task with the scheduler. The low half is the index of the cell, which is also the index
+    // of the task's row there. The high half counts the tasks of the cell, so a registration that outlives its task
+    // doesn't reach the next one.
+    identity: u64;
     mut next: usize;
     mut control: Uninit<std.sync.SpinLock<Control>>?;
     cancellation: core.atomic.Atomic<usize>;
     // The frame whose callback the dispatching thread runs, or zero. Only that thread uses it. See `enter_callback`.
     producer: core.atomic.Atomic<usize>;
-    execution_owner: core.memory.Guarded<Uninit<(bray.runtime.bootstrap.execution.Reference?)>>;
-    mut terminal_waiters: WaitLink;
+    // The pin of the execution, which exists while the cell is in use.
+    mut execution_owner: core.memory.Guarded<Uninit<bray.runtime.bootstrap.execution.Reference>>;
+    // The wait for an event. The lock of the host guards it.
     mut registration: WaitRegistration?;
-    // Whether the slot has a registration. A dispatch reads it without a lock, because only the dispatches of a task
-    // register it.
-    waiting: core.atomic.Atomic<u32>;
-    // The scheduler's registration of a started task, or zero. It changes only when the task starts and when its owner
-    // gives it up.
-    scheduled: core.atomic.Atomic<u64>;
+    // The address of the task that this one waits for, `WAITS_FOR_EVENT` with a registration, or zero. A dispatch reads
+    // it without a lock, because only the dispatches of a task start a wait.
+    waiting: core.atomic.Atomic<usize>;
     // The record for a failure of the next task in this cell. A cell keeps it until a report takes it.
     mut record: bray.runtime.bootstrap.ReportRecords;
 }
 
-internal func empty_slot(pos index: usize, pos next: usize, record: bray.runtime.bootstrap.ReportRecords) -> Slot
+internal func empty_slot(pos identity: u64, pos next: usize, record: bray.runtime.bootstrap.ReportRecords) -> Slot
     executes(pure, total)
 {
     return
     {
-        index = index,
-        arena = std.memory.shared_pointer<Arena>(std.memory.null<Arena>()),
+        identity = identity,
         next = next,
         control = none,
         cancellation = core.atomic.initialize<usize>(0),
         producer = core.atomic.initialize<usize>(0),
-        execution_owner = internal std.memory.open_slot<(bray.runtime.bootstrap.execution.Reference?)>(none),
-        terminal_waiters = no_wait_link(),
+        execution_owner = core.memory.guarded<Uninit<bray.runtime.bootstrap.execution.Reference>>(
+            std.memory.uninit<bray.runtime.bootstrap.execution.Reference>()
+        ),
         registration = none,
-        waiting = core.atomic.initialize<u32>(0),
-        scheduled = core.atomic.initialize<u64>(0),
+        waiting = core.atomic.initialize<usize>(0),
         record = record
     };
 }
@@ -118,6 +120,8 @@ internal struct Prepared
 {
     mut slabs: std.memory.RawBuffer<Slab>?;
     mut slots: std.memory.RawBuffer<Slot>?;
+    // The rows that the scheduler has for the tasks of the cells.
+    mut rows: usize;
     mut record: bray.runtime.bootstrap.ReportRecords;
 }
 
@@ -127,6 +131,7 @@ internal func nothing_prepared() -> Prepared
     {
         slabs = none,
         slots = none,
+        rows = 0,
         record = bray.runtime.bootstrap.empty_records()
     };
 }
@@ -136,12 +141,21 @@ internal union Growth
     // The next cell lost its record to a report, or never had one.
     Record;
     Slabs(pos capacity: usize);
-    Slots(pos capacity: usize);
+    // The scheduler gets rows for all cells before the arena gets the new ones.
+    Slots(pos capacity: usize, pos rows: usize);
 }
 
 // Allocation and disposal of replaced index storage happen outside the lock.
-trusted internal func prepare_growth(pos prepared: &mut Prepared, pos request: Growth) -> bool
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+trusted internal func prepare_growth(
+    pos scheduler: &bray.runtime.bootstrap.scheduler.Reference,
+    pos prepared: &mut Prepared,
+    pos request: Growth
+) -> bool
+    requires(
+        trusted bray.runtime.bootstrap.scheduler.retained(owner = scheduler),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted bray.runtime.bootstrap.scheduler.retained(owner = scheduler))
 {
     match consume request
     {
@@ -164,8 +178,14 @@ trusted internal func prepare_growth(pos prepared: &mut Prepared, pos request: G
 
             return prepared.slabs.is_present();
         }
-        case Growth.Slots(capacity)
+        case Growth.Slots(capacity, rows)
         {
+            if !trusted bray.runtime.bootstrap.scheduler.cover(scheduler, rows)
+            {
+                return false;
+            }
+
+            prepared.rows = rows;
             prepared.slots = bray.runtime.bootstrap.heap.try_buffer<Slot>(capacity);
 
             return prepared.slots.is_present();
@@ -235,14 +255,14 @@ trusted internal func add_slab(pos entries: &mut Entries, pos prepared: &mut Pre
 
     if let ?slots = prepared.slots
     {
-        if slots.capacity < count || slots.initialized != 0
+        if slots.capacity < count || slots.initialized != 0 || prepared.rows < entries.total + count
         {
-            return Error(Growth.Slots(count));
+            return Error(Growth.Slots(count, entries.total + count));
         }
     }
     else
     {
-        return Error(Growth.Slots(count));
+        return Error(Growth.Slots(count, entries.total + count));
     }
 
     let backing = std.memory.replace<(std.memory.RawBuffer<Slot>?)>(&mut prepared.slots, none);
@@ -261,7 +281,7 @@ trusted internal func add_slab(pos entries: &mut Entries, pos prepared: &mut Pre
                 internal std.memory.initialize_spare<Slot>(
                     &mut slots,
                     empty_slot(
-                        index,
+                        index as u64,
                         if index == first
                         {
                             yield entries.free;

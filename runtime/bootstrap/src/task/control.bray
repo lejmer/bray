@@ -8,7 +8,7 @@ using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.activation;
 
 // Every transition executes under the cell acquisition. Callback execution
-// happens after releasing it and holds an independent admitted storage reference.
+// happens after releasing it, while the caller keeps the cell.
 trusted internal func retain(pos owner: &mut Control) -> bool
 {
     if owner.references == 0 || owner.references == std.numeric.USIZE_MAX
@@ -21,36 +21,23 @@ trusted internal func retain(pos owner: &mut Control) -> bool
     return true;
 }
 
-trusted internal func release(pos owner: &mut Control) -> bool
+// True when the last references ended.
+trusted internal func release(pos owner: &mut Control, count: usize) -> bool
     uses(intrinsic)
 {
-    if owner.references == 0
+    if owner.references < count
     {
         trusted core.target.abort();
     }
 
-    owner.references -= 1;
+    owner.references -= count;
 
-    if owner.references == 0 && (!(owner.phase matches Phase.Resolved) || !(owner.retirement matches
-        Retirement.Complete))
+    if owner.references == 0 && (!(owner.phase matches Phase.Resolved) || owner.root != 0 || owner.waiter != 0)
     {
         trusted core.target.abort();
     }
 
     return owner.references == 0;
-}
-
-trusted internal func end_dispatch(pos owner: &mut Control) -> bool
-    uses(intrinsic)
-{
-    if !owner.dispatching || owner.phase matches Phase.Executing
-    {
-        trusted core.target.abort();
-    }
-
-    owner.dispatching = false;
-
-    return release(owner);
 }
 
 trusted internal func publish(
@@ -60,12 +47,13 @@ trusted internal func publish(
 )
     uses(intrinsic)
 {
-    // The registration keeps the cell until it is withdrawn, or until the turn that then still runs has ended.
+    // The scheduler's row for the task keeps the cell.
     if !(owner.phase matches Phase.Admitted) || root == 0 || !retain(owner)
     {
         trusted core.target.abort();
     }
 
+    owner.registered = true;
     owner.root = root;
     owner.execution = execution;
     owner.phase = Phase.Active;
@@ -73,18 +61,12 @@ trusted internal func publish(
 
 trusted internal func begin_dispatch(pos owner: &mut Control) -> bool
 {
-    if owner.phase matches Phase.Admitted || owner.dispatching || owner.retirement matches Retirement.Complete ||
-        !retain(owner)
+    if !(owner.phase matches Phase.Active)
     {
         return false;
     }
 
-    owner.dispatching = true;
-
-    if !(owner.phase matches Phase.Terminal(_)) && !(owner.phase matches Phase.Resolved)
-    {
-        owner.phase = Phase.Executing;
-    }
+    owner.phase = Phase.Executing;
 
     return true;
 }
@@ -95,7 +77,7 @@ trusted internal func suspend(
 )
     uses(intrinsic)
 {
-    if !(owner.phase matches Phase.Executing) || !owner.dispatching
+    if !(owner.phase matches Phase.Executing)
     {
         trusted core.target.abort();
     }
@@ -109,7 +91,7 @@ trusted internal func suspend(
 trusted internal func complete(pos owner: &mut Control, pos outcome: bray.runtime.bootstrap.ReportOutcome)
     uses(intrinsic)
 {
-    if !(owner.phase matches Phase.Executing) || !owner.dispatching || outcome.state > 3
+    if !(owner.phase matches Phase.Executing) || outcome.state > 3
     {
         trusted core.target.abort();
     }
