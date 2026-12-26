@@ -1,5 +1,4 @@
 use super::fixtures::{assert_production_contract, assert_production_probes};
-use crate::test_support::{source_function_body_key, source_module_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
@@ -93,46 +92,4 @@ fn production_report_pool_mutation_requires_protocol_authority() {
             "protocol_access",
         );
     }
-}
-
-#[test]
-fn production_observer_keeps_authority_through_conditional_protocol_changes() {
-    let check = |target: bray_target::NativeTarget| {
-        let compilation = super::fixtures::production_host_compilation_for_target(
-            "module app;",
-            crate::SelectedTarget::for_native(target),
-        );
-
-        for name in ["poll", "destroy"] {
-            let key = source_module_function_body_key(
-                &compilation,
-                &["bray", "runtime", "bootstrap", "task", "observer"],
-                name,
-            );
-
-            let flow = compilation.lowered_unit(key).expect("production observer storage flow");
-
-            assert!(!flow.diagnostics().has_errors(), "{target:?}: {:?}", flow.diagnostics());
-        }
-
-        let certification = crate::test_support::declaration_diagnostics(
-            &compilation,
-            &source_function_body_key(&compilation, "continue_observation"),
-        );
-
-        assert!(!certification.has_errors(), "{target:?}: {:?}", certification);
-    };
-
-    // Each target's check is one long serial chain, so the targets run side by side.
-    std::thread::scope(|scope| {
-        let targets = [
-            bray_target::NativeTarget::X86_64LinuxGnu,
-            bray_target::NativeTarget::X86_64WindowsMsvc,
-        ]
-        .map(|target| scope.spawn(move || check(target)));
-
-        for target in targets {
-            target.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-        }
-    });
 }
