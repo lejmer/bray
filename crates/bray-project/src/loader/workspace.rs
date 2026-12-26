@@ -347,7 +347,7 @@ fn validate_dependencies(packages: &[PendingPackage]) -> Result<(), ProjectLoadE
                         package.manifest_path.to_path_buf(),
                         Field::DependencyProduct,
                         dependency.product().clone(),
-                        (*target).clone(),
+                        *target,
                     ));
                 }
             }
@@ -363,7 +363,7 @@ fn validate_dependencies(packages: &[PendingPackage]) -> Result<(), ProjectLoadE
                         package.manifest_path.to_path_buf(),
                         Field::ProductTestedLibrary,
                         tested_library.clone(),
-                        (*target).clone(),
+                        *target,
                     ));
                 }
             }
