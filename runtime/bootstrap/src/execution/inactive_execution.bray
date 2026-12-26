@@ -117,7 +117,7 @@ trusted internal func inactive_execution_action(
 
     let owner = trusted bray.runtime.bootstrap.task.take_retained(reference);
     let token = trusted root_frame(frame);
-    let started = trusted token.start_frame(selected, &owner, lane, outcome, secured = true);
+    let started = trusted token.start_frame(selected, &owner, lane, outcome);
 
     if started == 0
     {
@@ -127,19 +127,12 @@ trusted internal func inactive_execution_action(
             outcome,
             ended
         );
-
-        if trusted retire_reference(selected, &owner) != 0
-        {
-            trusted core.target.abort();
-        }
     }
 
-    if trusted destroy_reference(selected, &owner) != 0
+    if trusted bray.runtime.bootstrap.task.destroy_claim(owner) != 0
     {
         trusted core.target.abort();
     }
-
-    trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
     return started;
 }

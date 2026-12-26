@@ -9,6 +9,7 @@ using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host.product;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.pool;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.worker;
+using internal bray.runtime.bootstrap.tests.task_cell;
 
 const DEMAND: u32 = 0;
 
@@ -18,7 +19,7 @@ trusted func an_ended_execution_starts_no_worker()
     let owner = execution();
     let observer = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.pin(&owner.execution);
 
-    trusted close(owner);
+    trusted bray.runtime.bootstrap.tests.task_cell.close(owner);
 
     let pool = trusted workers(&observer);
 
@@ -57,31 +58,7 @@ trusted func execution() -> bray_runtime_bootstrap.bray.runtime.bootstrap.execut
 {
     permit();
 
-    let configuration: bray_runtime_bootstrap.bray.runtime.bootstrap.execution.Configuration =
-    {
-        acquisition = bray_runtime_bootstrap.bray.runtime.bootstrap.execution.Acquisition {},
-        tasks = 4,
-        timers = 4,
-        capabilities = 5
-    };
-
-    let configured = trusted lambda(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.execution.Configuration)
-        ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.native_configuration(owner = owner)) {};
-
-    configured(&configuration);
-
-    let formed = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.form_domain(
-        configuration,
-        0,
-        shared = false
-    );
-
-    if formed matches none
-    {
-        panic("no memory for the execution");
-    }
-
-    let owner = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.take_owner(formed);
+    let owner = bray.runtime.bootstrap.tests.task_cell.execution();
 
     assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.open_execution(&owner));
     assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.ensure_workers(&owner.execution) == 0);
@@ -125,20 +102,6 @@ trusted func running(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.w
     let mut guard = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.worker.lock(owner);
 
     return (trusted bray_runtime_bootstrap.bray.runtime.bootstrap.worker.locked_state(owner, &mut guard)).live;
-}
-
-trusted func close(pos owner: bray_runtime_bootstrap.bray.runtime.bootstrap.execution.Owner)
-    requires(
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.service_owner(owner = &owner),
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.retained(owner = &owner.execution),
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.pinned(owner = &owner.execution)
-    )
-{
-    permit();
-
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.release_pin(
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.close_owner(owner)
-    );
 }
 
 trusted func release(pos owner: bray_runtime_bootstrap.bray.runtime.bootstrap.execution.Reference)

@@ -388,34 +388,3 @@ internal const func pin_reference(pos owner: &(Reference?)) -> &Reference
         case none { panic("missing execution pin"); }
     };
 }
-
-trusted internal func release_task_pin(pos owner: Reference?)
-    requires(trusted optional_pin(owner = &owner))
-{
-    if owner matches none
-    {
-        return;
-    }
-
-    let take = trusted lambda(pos owner: Reference?) -> Reference
-        requires(trusted optional_pin(owner = &owner), owner matches ?_)
-        ensures(
-            trusted retained(owner = &result),
-            trusted pinned(owner = &result),
-            trusted bray.runtime.bootstrap.entry.native_entry(),
-            trusted bray.runtime.bootstrap.host.product.native_host(),
-            trusted bray.runtime.bootstrap.pool.protocol_access()
-        )
-        uses(intrinsic)
-    {
-        return match consume owner
-        {
-            case ?execution { yield execution; }
-            case none { yield trusted core.target.abort(); }
-        };
-    };
-
-    let execution = trusted take(owner);
-
-    trusted release_pin(execution);
-}

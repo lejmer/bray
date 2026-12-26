@@ -171,14 +171,7 @@ trusted internal func run(
             trusted bray.runtime.bootstrap.host.product.drain_detaching_domains(&attachment);
         }
 
-        let stopping =
-        {
-            let mut guard = trusted lock(pool);
-
-            yield trusted locked_state(pool, &mut guard).stopping;
-        };
-
-        if stopping
+        if trusted stopping(pool)
         {
             return attachment;
         }

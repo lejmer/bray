@@ -139,7 +139,7 @@ trusted internal func ensure(pos reference: &Reference, pos close_on_failure: bo
             let scheduler = trusted scheduler_reference(reference);
             let accepting = trusted bray.runtime.bootstrap.scheduler.worker_admission(scheduler);
 
-            if state.stopping || !accepting
+            if trusted stopping(reference) || !accepting
             {
                 break
                 {

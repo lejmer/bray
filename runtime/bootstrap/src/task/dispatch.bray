@@ -11,6 +11,7 @@ using internal bray.runtime.bootstrap.activation.requirements;
 using internal bray.runtime.bootstrap.entry;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.host.product;
+using internal bray.runtime.bootstrap.scheduler;
 
 trusted internal func frame_snapshot(
     pos owner: &Dispatch,
@@ -33,13 +34,14 @@ trusted internal func frame_snapshot(
 }
 
 // Publish only after frame cleanup. Worker admission failure first uses ordinary
-// abandonment, then becomes the task's terminal panic.
+// abandonment, then becomes the task's terminal panic. The outcome ends the
+// dispatch, so its observer can release the frame at once.
 trusted internal func complete_dispatch(
     pos owner: &Dispatch,
     pos execution: bray.runtime.bootstrap.activation.requirements.Execution,
     pos mut progress: bray.runtime.bootstrap.activation.Progress,
     pos failure: &mut bray.runtime.bootstrap.worker.Failure
-)
+) -> bray.runtime.bootstrap.scheduler.Audience
     requires(
         owner.active,
         trusted dispatch_acquired(owner = &owner.acquisition),
@@ -101,7 +103,7 @@ trusted internal func complete_dispatch(
         report = trusted bray.runtime.bootstrap.activation.execution.take_report(&mut terminal_progress)
     };
 
-    let mut guard = trusted lock_cell(trusted dispatch_reference(owner));
+    let mut guard = trusted lock_cell(reference);
     let control = guard.get();
 
     // Implicit resolution can retain an unobserved panic as a suppressed report,
@@ -115,6 +117,8 @@ trusted internal func complete_dispatch(
 
     control.execution = execution;
     complete(control, outcome);
+
+    return trusted finish_registration(reference, control, owner.follower);
 }
 
 // How a turn of a task ended.
@@ -127,12 +131,8 @@ internal union End
     Yielded;
     // The task waits for the event with this handle.
     Waiting(pos event: usize);
-    // The task has an outcome now.
-    Finished;
-    // The frame of the finished task is gone.
-    Retired;
-    // There was nothing to run.
-    Idle;
+    // The task has an outcome now, which also ended its turn. The audience still has to learn of it.
+    Finished(pos audience: bray.runtime.bootstrap.scheduler.Audience);
 }
 
 @copy
@@ -159,27 +159,6 @@ trusted internal func advance_dispatch(
     )
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
 {
-    if owner.finished
-    {
-        if owner.retires
-        {
-            trusted retire_dispatch(owner);
-        }
-
-        return
-        {
-            end = if owner.retires
-            {
-                yield End.Retired;
-            }
-            else
-            {
-                yield End.Idle;
-            },
-            execution = trusted next_execution(trusted dispatch_reference(owner))
-        };
-    }
-
     for _ in 0..256
     {
         let step = trusted step_dispatch(owner, failure.stage != 0);
@@ -194,7 +173,7 @@ trusted internal func advance_dispatch(
             let execution = trusted frame_snapshot(owner, false);
             let mut root = trusted cursor(owner);
 
-            trusted complete_dispatch(
+            let audience = trusted complete_dispatch(
                 owner,
                 execution,
                 trusted bray.runtime.bootstrap.activation.run.take_outcome(&mut root),
@@ -203,7 +182,7 @@ trusted internal func advance_dispatch(
 
             return
             {
-                end = End.Finished,
+                end = End.Finished(audience),
                 execution = execution
             };
         }

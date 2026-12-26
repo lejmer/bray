@@ -93,6 +93,14 @@ trusted internal func dispatch_ready(
     let reference = &dispatched;
     let (turn, failed) = trusted dispatch_task(selected, reference, ready.registration, ready.lane);
 
+    if let bray.runtime.bootstrap.task.End.Finished(audience) = turn.end
+    {
+        // Another thread can already have ended the task, so nothing may look at it anymore.
+        trusted bray.runtime.bootstrap.scheduler.notify(trusted scheduler_reference(owner), audience);
+
+        return;
+    }
+
     if failed
     {
         trusted retain_ready_driver(trusted context(selected), owner, ready.registration);
@@ -106,58 +114,29 @@ trusted internal func dispatch_ready(
         }
     }
 
-    let yielded = turn.end matches bray.runtime.bootstrap.task.End.Yielded;
-
-    let continues = yielded || turn.end matches bray.runtime.bootstrap.task.End.Suspended |
-        bray.runtime.bootstrap.task.End.Waiting(_);
-
-    let released = if continues
+    let cause = if turn.end matches bray.runtime.bootstrap.task.End.Yielded
     {
-        let cause = if yielded
-        {
-            yield bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT;
-        }
-        else
-        {
-            yield 0;
-        };
-
-        // The worker that ran a movable task takes it again.
-        let staffed = failed || ready.lane.placement == 0;
-
-        yield trusted release_continuing(
-            selected,
-            owner,
-            reference,
-            ready.registration,
-            &turn.execution,
-            cause,
-            staffed
-        );
+        yield bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT;
     }
     else
     {
-        // A resolved frame keeps its registration until its source owner releases
-        // the result. This releases the executing queue slot without losing wakes.
-        yield trusted bray.runtime.bootstrap.scheduler.release_registration(
-            trusted scheduler_reference(owner),
-            ready.registration,
-            bray.runtime.bootstrap.scheduler.Next.Rests(ready.lane),
-            0,
-            trusted follower(selected)
-        ) matches bray.runtime.bootstrap.scheduler.Release.Released(_);
+        yield 0;
     };
 
-    // Another thread can already have ended a released task. A withdrawn one is left to this thread.
-    if !released
-    {
-        trusted require_ended(reference);
-        trusted bray.runtime.bootstrap.task.dispose_reference(dispatched);
-    }
+    trusted release_continuing(
+        selected,
+        owner,
+        reference,
+        ready.registration,
+        &turn.execution,
+        cause,
+        // The worker that ran a movable task takes it again.
+        failed || ready.lane.placement == 0
+    );
 }
 
 // Puts a task that continues on the lane that it needs next. A movable lane first gets a worker. When none can start,
-// the task continues on this driver and learns of the failure. False means that the task was withdrawn.
+// the task continues on this driver and learns of the failure.
 trusted internal func release_continuing(
     pos selected: &Current,
     pos owner: &Reference,
@@ -166,13 +145,12 @@ trusted internal func release_continuing(
     pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
     pos cause: u32,
     pos mut staffed: bool
-) -> bool
+)
     requires(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
         trusted retained(owner = owner),
         trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.owned_reference(owner = reference),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
@@ -180,8 +158,7 @@ trusted internal func release_continuing(
     ensures(
         trusted view_owned(owner = &selected.acquisition),
         trusted retained(owner = owner),
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.owned_reference(owner = reference)
+        trusted bray.runtime.bootstrap.task.retained(owner = reference)
     )
     uses(intrinsic)
 {
@@ -192,38 +169,36 @@ trusted internal func release_continuing(
         origin = execution.origin
     };
 
+    // The frame keeps the awaited task until the next turn, so this comes before the release.
+    let awaited = trusted bray.runtime.bootstrap.task.awaited_registration(reference);
+
     let mut became_movable = false;
 
     loop
     {
-        let released = trusted bray.runtime.bootstrap.scheduler.release_registration(
+        if let ?lane = trusted bray.runtime.bootstrap.scheduler.release_registration(
             trusted scheduler_reference(owner),
             registration,
-            bray.runtime.bootstrap.scheduler.Next.Continues(requirements, staffed),
+            requirements,
+            staffed,
             cause,
+            awaited,
             trusted follower(selected)
-        );
-
-        match released
+        )
         {
-            case Released(lane)
+            // Only the main thread's own wait drives the main lane of a shared execution.
+            if lane.placement == 3 && (trusted domain(owner)).shared && execution.origin != lane.thread
             {
-                // Only the main thread's own wait drives the main lane of a shared execution.
-                if lane.placement == 3 && (trusted domain(owner)).shared && execution.origin != lane.thread
-                {
-                    trusted core.target.abort();
-                }
-
-                // The worker that was found can have blocked before the task was on its movable lane.
-                if became_movable && lane.placement == 0
-                {
-                    _ = trusted demand_worker(owner, bray.runtime.bootstrap.worker.REPLACE);
-                }
-
-                return true;
+                trusted core.target.abort();
             }
-            case Withdrawn { return false; }
-            case Unstaffed {}
+
+            // The worker that was found can have blocked before the task was on its movable lane.
+            if became_movable && lane.placement == 0
+            {
+                _ = trusted demand_worker(owner, bray.runtime.bootstrap.worker.REPLACE);
+            }
+
+            return;
         }
 
         let denied = trusted demand_worker(owner, bray.runtime.bootstrap.worker.DEMAND);
@@ -238,33 +213,6 @@ trusted internal func release_continuing(
 
         became_movable = true;
         staffed = true;
-    }
-}
-
-// Once a terminal outcome is published, the source owner can resolve the task and withdraw its registration before the
-// driver returns. That withdrawal already released the executing slot.
-trusted internal func require_ended(pos reference: &bray.runtime.bootstrap.task.Reference)
-    requires(
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.owned_reference(owner = reference)
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.owned_reference(owner = reference)
-    )
-    uses(intrinsic)
-{
-    let ended =
-    {
-        let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
-
-        yield guard.get().phase matches bray.runtime.bootstrap.task.Phase.Terminal(_) |
-            bray.runtime.bootstrap.task.Phase.Resolved;
-    };
-
-    if !ended
-    {
-        trusted core.target.abort();
     }
 }
 
@@ -373,43 +321,6 @@ trusted internal func deadline_wait(pos owner: &bray.runtime.bootstrap.execution
     }
 
     return maximum;
-}
-
-trusted internal func destroy_reference(
-    pos selected: &Current,
-    pos reference: &bray.runtime.bootstrap.task.Reference
-) -> u32
-    requires(
-        trusted view_owned(owner = &selected.acquisition),
-        selected.status == 0,
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.owned_reference(owner = reference),
-        trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    ensures(
-        trusted view_owned(owner = &selected.acquisition),
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.owned_reference(owner = reference)
-    )
-{
-    let registration = match consume trusted bray.runtime.bootstrap.task.destroy_claim(reference)
-    {
-        case Ok(registration) { yield registration; }
-        case Error(status) { return status; }
-    };
-
-    if registration != 0
-    {
-        let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
-
-        if !trusted withdraw_registration(execution, registration)
-        {
-            trusted bray.runtime.bootstrap.task.release_registered(reference);
-        }
-    }
-
-    return 0;
 }
 
 trusted internal func retain_ready_driver(

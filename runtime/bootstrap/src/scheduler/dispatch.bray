@@ -8,30 +8,6 @@ using std.memory;
 using std.numeric;
 using internal bray.runtime.bootstrap.host.product;
 
-trusted internal func observation(pos state: &mut State, pos index: usize) -> Observation
-{
-    let row = entry(state, index);
-
-    return
-    {
-        task = row.task,
-        registration = std.numeric.truncate_to<u64, u32>(row.generation) << 32 | std.numeric.truncate_to<u64, usize>(
-            index
-        ),
-        lane = row.lane,
-        phase = row.phase,
-        cause = if row.phase == 2
-        {
-            yield row.pending;
-        }
-        else
-        {
-            yield row.cause;
-        },
-        wakes = row.wakes
-    };
-}
-
 // A nested wait passes the registration of its task as `within`. It then takes only the tasks that this task
 // depends on. Any other task would run on top of the waiting one, which couldn't continue until that task pauses.
 internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32, pos within: u64?) -> Observation?
@@ -82,7 +58,6 @@ internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32, po
             return none;
         }
 
-        let result = observation(state, index);
         let queue_index = entry(state, index).queue;
 
         unlink(state, index);
@@ -93,17 +68,21 @@ internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32, po
             append_queue(state, queue_index);
         }
 
-        {
-            let row = entry(state, index);
-
-            row.phase = 2;
-            row.pending = 0;
-            row.slot = true;
-        }
-
         state.running += 1;
 
-        yield result;
+        let row = entry(state, index);
+
+        row.phase = Phase.Runs;
+        row.pending = 0;
+        row.slot = true;
+
+        yield
+        {
+            task = row.task,
+            registration = row.registration,
+            lane = row.lane,
+            cause = row.cause
+        };
     };
 
     return selected;
@@ -133,71 +112,48 @@ internal func serves(pos lane: Lane, pos thread: u64, pos lanes: u32) -> bool
     return lanes & (1 << lane.placement) != 0 && (lane.placement == 0 || lane.thread == thread);
 }
 
-// Ends the turn of a task. A wake that came during the turn, or else `cause`, makes the task ready again.
+// Ends the turn of a task that continues where its requirements put it, and returns that lane. A wake that came during
+// the turn, or else `cause`, makes the task ready again. `awaited` is the registration of the task that this one now
+// waits for, or zero. Nothing changes without a lane as the result, because the task then needs a movable lane and the
+// caller hasn't made sure of a worker.
 trusted internal func release_registration(
     pos owner: &Reference,
     pos registration: u64,
-    pos next: Next,
+    pos requirements: Requirements,
+    pos staffed: bool,
     pos cause: u32,
+    pos awaited: u64,
     pos follower: Follower
-) -> Release
+) -> Lane?
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
 {
     let value = trusted domain(owner);
-
-    let (chosen, unstaffed, finished) = match next
-    {
-        case Rests(lane) { yield (lane, false, true); }
-        case Continues(requirements, staffed)
-        {
-            let (lane, status) = choose_lane(value.capabilities, core.atomic.load<u64, 1>(&value.main), requirements);
-
-            if status != 0
-            {
-                trusted core.target.abort();
-            }
-
-            yield (lane, !staffed, false);
-        }
-    };
+    let (chosen, status) = choose_lane(value.capabilities, core.atomic.load<u64, 1>(&value.main), requirements);
 
     let (audience, lane): (Audience, Lane) =
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
         let index = index_of(state, registration);
-
-        if index == 0
-        {
-            return Release.Withdrawn;
-        }
-
         let row = entry(state, index);
 
-        if row.phase != 2 || !row.slot
+        if status != 0 || !(row.phase matches Phase.Runs) || !row.slot
         {
             trusted core.target.abort();
         }
 
-        let (lane, status) = if finished
-        {
-            yield (chosen, 0);
-        }
-        else
-        {
-            yield bound_lane(chosen, row.driver);
-        };
+        let (lane, refused) = bound_lane(chosen, row.driver);
 
-        if status != 0
+        if refused != 0
         {
             trusted core.target.abort();
         }
 
-        if unstaffed && lane.placement == 0
+        if !staffed && lane.placement == 0
         {
-            return Release.Unstaffed;
+            return none;
         }
 
         let pending = if row.pending != 0
@@ -209,12 +165,9 @@ trusted internal func release_registration(
             yield cause;
         };
 
-        row.phase = 0;
+        row.phase = Phase.Waits;
         row.slot = false;
-        row.pending = 0;
-        row.cause = 0;
-
-        let watched = finished && row.watched;
+        row.awaited = awaited;
 
         place(state, index, lane);
 
@@ -225,7 +178,7 @@ trusted internal func release_registration(
             enqueue(state, index, pending);
         }
 
-        let audience = if watched || freed
+        let audience = if freed || awaited != 0 && state.selective
         {
             yield Audience.Everyone;
         }
@@ -243,5 +196,5 @@ trusted internal func release_registration(
 
     announce(value, audience);
 
-    return Release.Released(lane);
+    return lane;
 }

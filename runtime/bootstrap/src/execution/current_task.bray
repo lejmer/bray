@@ -96,7 +96,7 @@ trusted internal func selected_lane(pos selected: &Current) -> bray.runtime.boot
 
 // The caller keeps this reference alive and in place until the dispatch returns. The context stores only its borrowed
 // address, and restores the enclosing run before returning. The registration names the scheduler slot that this thread
-// occupies, which belongs to the joining task when a join runs the last dispatch of a finished task.
+// occupies.
 trusted internal func dispatch_task(
     pos selected: &Current,
     pos reference: &bray.runtime.bootstrap.task.Reference,
@@ -119,10 +119,6 @@ trusted internal func dispatch_task(
     {
         ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
     }
-    when(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
-    {
-        ensures(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
-    }
     uses(intrinsic)
 {
     bray.runtime.bootstrap.entry.bridge.register_task_control(task_control);
@@ -131,14 +127,15 @@ trusted internal func dispatch_task(
 
     let (claim, mut failure) = trusted bray.runtime.bootstrap.task.acquire_dispatch(
         reference,
-        trusted core.target.expose_address<Context>(std.memory.address_of<Context>(value))
+        trusted core.target.expose_address<Context>(std.memory.address_of<Context>(value)),
+        trusted follower(selected)
     );
 
     if !claim.active
     {
         let turn: bray.runtime.bootstrap.task.Turn =
         {
-            end = bray.runtime.bootstrap.task.End.Idle,
+            end = bray.runtime.bootstrap.task.End.Suspended,
             execution = trusted bray.runtime.bootstrap.task.next_execution(reference)
         };
 
@@ -167,50 +164,14 @@ trusted internal func dispatch_task(
     core.atomic.store<u64, 0>(&value.registration, previous_registration);
     core.atomic.store<usize, 0>(&value.task, previous_task);
 
+    if turn.end matches bray.runtime.bootstrap.task.End.Finished(_)
+    {
+        return (turn, false);
+    }
+
     let failed = trusted bray.runtime.bootstrap.task.release_dispatch(claim, &turn.execution, &failure);
 
-    match turn.end
-    {
-        case Finished { trusted bray.runtime.bootstrap.task.notify_waiters(reference); }
-        case Suspended | Yielded | Waiting(_) | Retired | Idle {}
-    }
-
     return (turn, failed);
-}
-
-// Requests the retirement of an observed task and runs it at once on this thread. Status 6 means that the task still
-// has to be dispatched, because it is bound to another thread or its last dispatch has not returned yet.
-trusted internal func retire_with_thread(
-    pos selected: &Current,
-    pos reference: &bray.runtime.bootstrap.task.Reference
-) -> u32
-    requires(
-        trusted view_owned(owner = &selected.acquisition),
-        selected.status == 0,
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    ensures(
-        trusted view_owned(owner = &selected.acquisition),
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference)
-    )
-{
-    let status = trusted bray.runtime.bootstrap.task.retire_reference(reference);
-
-    if status != 6
-    {
-        return status;
-    }
-
-    let registration = core.atomic.load<u64, 0>(&(trusted context(selected)).registration);
-
-    _ = trusted dispatch_task(selected, reference, registration, trusted selected_lane(selected));
-
-    return trusted bray.runtime.bootstrap.task.retire_reference(reference);
 }
 
 // Apply an execution control operation to the current Bray task, if any. Observation

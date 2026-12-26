@@ -18,28 +18,6 @@ internal struct Delivery
 
 trusted internal predicate delivery_owned(owner: &Delivery);
 
-trusted internal func take_waiters(pos reference: &Reference) -> Delivery
-    requires(trusted retained(owner = reference))
-    ensures(trusted delivery_owned(owner = &result), trusted retained(owner = reference))
-    borrows(reference.pointer.address.*)
-    uses(intrinsic)
-{
-    let lease = bray.runtime.bootstrap.host.host_access();
-
-    if !lease.active
-    {
-        trusted core.target.abort();
-    }
-
-    let mut access = trusted task_slot_access(reference, &lease);
-    let slot = trusted link_slot(&lease, &mut access);
-
-    return
-    {
-        next = std.memory.replace<WaitLink>(&mut slot.terminal_waiters, no_wait_link())
-    };
-}
-
 trusted internal func delivery_access(pos owner: &Delivery) -> bray.runtime.bootstrap.host.HostLease
     borrows(
         &bray.runtime.bootstrap.domain.BINDING,
@@ -90,51 +68,6 @@ trusted internal func pop_delivery(pos owner: Delivery) -> (WaitRegistration, De
     return (registration, remaining);
 }
 
-// Wakes the tasks that wait for the outcome of this one. The dispatch that brought it about has
-// returned, so a waiter can retire the task at once.
-trusted internal func notify_waiters(pos reference: &Reference)
-    requires(trusted retained(owner = reference), trusted bray.runtime.bootstrap.host.product.native_host())
-    ensures(trusted retained(owner = reference))
-{
-    let mut delivery = trusted take_waiters(reference);
-
-    while !delivery.next.empty()
-    {
-        delivery = trusted deliver_waiter(delivery);
-    }
-}
-
-trusted internal func deliver_waiter(pos delivery: Delivery) -> Delivery
-    requires(
-        !delivery.next.empty(),
-        trusted delivery_owned(owner = &delivery),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    ensures(trusted delivery_owned(owner = &result))
-{
-    let (registration, remaining) = trusted pop_delivery(delivery);
-    let next = trusted wake_waiter(&registration, remaining);
-
-    trusted release_wait(registration);
-
-    return next;
-}
-
-// Callback reentrancy can register another wait in the now-vacant parent slot.
-// This independent noncopy owner still retains the old target through return.
-trusted internal func wake_waiter(pos registration: &WaitRegistration, pos remaining: Delivery) -> Delivery
-    requires(trusted registration_owned(owner = &registration.resources), trusted delivery_owned(owner = &remaining))
-    ensures(trusted registration_owned(owner = &registration.resources), trusted delivery_owned(owner = &result))
-    borrows(remaining)
-{
-    _ = trusted bray.runtime.bootstrap.execution.wake_reference(
-        trusted registration_waiter(registration),
-        bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT
-    );
-
-    return remaining;
-}
-
 // Splitting this consumed registration transfers its independently retained
 // components. Borrowed projections never create another component owner.
 trusted internal func release_wait(pos owner: WaitRegistration)
@@ -143,28 +76,8 @@ trusted internal func release_wait(pos owner: WaitRegistration)
         trusted bray.runtime.bootstrap.host.product.native_host()
     )
 {
-    let waiter = trusted release_wait_target(owner);
+    let resources = owner.resources;
 
-    trusted dispose_reference(waiter);
-}
-
-// Retire the selected target and transfer the remaining independent task
-// storage owner. Target release cannot consume that retained count.
-trusted internal func release_wait_target(pos owner: WaitRegistration) -> Reference
-    requires(
-        trusted registration_owned(owner = &owner.resources),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
-    borrows(owner.resources.waiter)
-{
-    let waiter = owner.resources.waiter;
-
-    match consume owner.resources.target
-    {
-        case WaitTarget.Task(reference) { trusted dispose_reference(reference); }
-        case WaitTarget.Event(reference) { trusted bray.runtime.bootstrap.event.release_event(reference); }
-    }
-
-    return waiter;
+    trusted bray.runtime.bootstrap.event.release_event(resources.event);
+    trusted dispose_reference(resources.waiter);
 }
