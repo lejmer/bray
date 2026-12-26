@@ -196,6 +196,7 @@ impl Compilation {
             native_statics,
             native_lanes,
             runtime_dependencies,
+            records_start,
         } = self.prepare_native_codegen(
             &product,
             semantic.value().kind(),
@@ -219,6 +220,7 @@ impl Compilation {
                     &native_statics,
                     host.as_ref(),
                     runtime_dependencies,
+                    records_start,
                     &target,
                 )
             })?;

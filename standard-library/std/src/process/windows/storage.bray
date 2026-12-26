@@ -1,8 +1,10 @@
 @target(target.identity.SYSTEM == "windows")
 trusted module std.process;
 
+using std.fs;
 using std.memory;
 using std.numeric;
+using std.path;
 using internal std.platform;
 
 trusted internal func windows_spawn_storage(
@@ -12,18 +14,21 @@ trusted internal func windows_spawn_storage(
     working_directory: &[u8],
 ) -> Result<WindowsSpawnStorage, std.platform.PlatformStatus>
 {
+    let program: std.path.Path? = try internal std.fs.start_path(executable);
+
     let executable_storage: std.memory.RawBuffer<u16> = try internal windows_terminated_text(
-        executable,
+        match &program
+        {
+            case ?path { yield path_span(&path); }
+            case none { yield executable; }
+        },
         allow_empty = false,
     );
 
     let command_line: std.memory.RawBuffer<u16> = try internal windows_command_line(executable, arguments);
     let environment_storage: std.memory.RawBuffer<u16> = try internal windows_environment(environment);
 
-    let working_storage: std.memory.RawBuffer<u16> = try internal windows_terminated_text(
-        working_directory,
-        allow_empty = true,
-    );
+    let working_storage: std.memory.RawBuffer<u16> = try internal windows_working_directory(working_directory);
 
     return Ok(
         {
@@ -32,6 +37,28 @@ trusted internal func windows_spawn_storage(
             environment = environment_storage,
             working_directory = working_storage,
         }
+    );
+}
+
+// A child without a directory of its own gets the directory in which this product instance started.
+trusted internal func windows_working_directory(
+    pos requested: &[u8]
+) -> Result<std.memory.RawBuffer<u16>, std.platform.PlatformStatus>
+{
+    if requested.length() == 0
+    {
+        return internal windows_terminated_text(try internal std.platform.start_directory_text(), allow_empty = false);
+    }
+
+    let joined: std.path.Path? = try internal std.fs.start_path(requested);
+
+    return internal windows_terminated_text(
+        match &joined
+        {
+            case ?path { yield path_span(&path); }
+            case none { yield requested; }
+        },
+        allow_empty = false,
     );
 }
 

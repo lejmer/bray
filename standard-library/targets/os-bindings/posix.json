@@ -371,10 +371,15 @@
           ]
         },
         {
-          "name": "mkdir",
-          "native": "mkdir",
+          "name": "create_directory_at",
+          "native": "mkdirat",
           "abi": "c",
           "parameters": [
+            {
+              "name": "directory",
+              "type": "i32",
+              "native_type": "int"
+            },
             {
               "name": "path",
               "type": "DataPointer<u8>",
@@ -457,22 +462,22 @@
           ]
         },
         {
-          "name": "open_directory",
-          "native": "opendir",
+          "name": "directory_from_descriptor",
+          "native": "fdopendir",
           "abi": "c",
           "parameters": [
             {
-              "name": "path",
-              "type": "DataPointer<u8>",
-              "native_type": "const char *"
+              "name": "descriptor",
+              "type": "i32",
+              "native_type": "int"
             }
           ],
           "result": "DataPointer<u8>",
           "native_result": "DIR *",
           "link": "c",
           "error_state": "returns null and sets the C runtime error state",
-          "ownership": "success transfers one directory stream to the caller",
-          "initialization": "path points to a terminated native string",
+          "ownership": "success transfers the descriptor to one directory stream of the caller",
+          "initialization": "no output storage",
           "dependencies": [
             "foreign_call",
             "raw_memory"
@@ -589,14 +594,24 @@
           ]
         },
         {
-          "name": "rename",
-          "native": "rename",
+          "name": "rename_at",
+          "native": "renameat",
           "abi": "c",
           "parameters": [
+            {
+              "name": "source_directory",
+              "type": "i32",
+              "native_type": "int"
+            },
             {
               "name": "source",
               "type": "DataPointer<u8>",
               "native_type": "const char *"
+            },
+            {
+              "name": "destination_directory",
+              "type": "i32",
+              "native_type": "int"
             },
             {
               "name": "destination",
@@ -616,71 +631,32 @@
           ]
         },
         {
-          "name": "rmdir",
-          "native": "rmdir",
+          "name": "remove_path_at",
+          "native": "unlinkat",
           "abi": "c",
           "parameters": [
             {
-              "name": "path",
-              "type": "DataPointer<u8>",
-              "native_type": "const char *"
-            }
-          ],
-          "result": "i32",
-          "native_result": "int",
-          "link": "c",
-          "error_state": "returns minus one and sets the C runtime error state",
-          "ownership": "success removes one empty directory entry",
-          "initialization": "path points to a terminated native string",
-          "dependencies": [
-            "foreign_call",
-            "raw_memory"
-          ]
-        },
-        {
-          "name": "unlink",
-          "native": "unlink",
-          "abi": "c",
-          "parameters": [
-            {
-              "name": "path",
-              "type": "DataPointer<u8>",
-              "native_type": "const char *"
-            }
-          ],
-          "result": "i32",
-          "native_result": "int",
-          "link": "c",
-          "error_state": "returns minus one and sets the C runtime error state",
-          "ownership": "success removes one filesystem name",
-          "initialization": "path points to a terminated native string",
-          "dependencies": [
-            "foreign_call",
-            "raw_memory"
-          ]
-        },
-        {
-          "name": "path_status",
-          "native": "stat",
-          "abi": "c",
-          "parameters": [
+              "name": "directory",
+              "type": "i32",
+              "native_type": "int"
+            },
             {
               "name": "path",
               "type": "DataPointer<u8>",
               "native_type": "const char *"
             },
             {
-              "name": "status",
-              "type": "DataPointer<u8>",
-              "native_type": "struct stat *"
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
             }
           ],
           "result": "i32",
           "native_result": "int",
           "link": "c",
           "error_state": "returns minus one and sets the C runtime error state",
-          "ownership": "the caller retains status storage ownership",
-          "initialization": "success initializes one native file status record",
+          "ownership": "success removes one filesystem name or empty directory entry",
+          "initialization": "path points to a terminated native string",
           "dependencies": [
             "foreign_call",
             "raw_memory"
@@ -707,6 +683,33 @@
           "link": "c",
           "error_state": "returns a C runtime error number directly",
           "ownership": "the actions object retains one copied working-directory action",
+          "initialization": "success extends initialized action state",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "spawn_actions_add_fchdir",
+          "native": "posix_spawn_file_actions_addfchdir_np",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "actions",
+              "type": "DataPointer<PosixSpawnFileActions>",
+              "native_type": "posix_spawn_file_actions_t *"
+            },
+            {
+              "name": "descriptor",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns a C runtime error number directly",
+          "ownership": "the caller retains descriptor ownership",
           "initialization": "success extends initialized action state",
           "dependencies": [
             "foreign_call",

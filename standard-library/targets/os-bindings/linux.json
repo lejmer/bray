@@ -120,6 +120,18 @@
           "native": "(sizeof(posix_spawn_file_actions_t) / 8)",
           "type": "usize",
           "value": 10
+        },
+        {
+          "name": "AT_REMOVEDIR",
+          "native": "AT_REMOVEDIR",
+          "type": "i32",
+          "value": 512
+        },
+        {
+          "name": "O_PATH",
+          "native": "O_PATH",
+          "type": "i32",
+          "value": 2097152
         }
       ],
       "functions": [

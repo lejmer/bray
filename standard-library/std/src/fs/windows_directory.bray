@@ -144,7 +144,7 @@ trusted internal func native_directory_open(
     )
     uses(foreign_call, layout_reinterpret)
 {
-    let pattern: std.memory.RawBuffer<u16> = match trusted internal windows_directory_pattern(path)
+    let pattern: std.memory.RawBuffer<u16> = match trusted internal windows_start_pattern(path)
     {
         case Ok(buffer) { yield buffer; }
         case Error(status) { return Error(internal std.io.platform_status_error(status)); }
@@ -330,6 +330,21 @@ internal func windows_metadata(
             modified = modified,
         }
     );
+}
+
+trusted internal func windows_start_pattern(
+    pos path: PlatformPath
+) -> Result<std.memory.RawBuffer<u16>, std.platform.PlatformStatus>
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
+        trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
+    )
+{
+    match consume try trusted joined_start_path(path)
+    {
+        case ?joined { return trusted internal windows_directory_pattern(platform_path(&joined)); }
+        case none { return trusted internal windows_directory_pattern(path); }
+    }
 }
 
 trusted internal func windows_directory_pattern(

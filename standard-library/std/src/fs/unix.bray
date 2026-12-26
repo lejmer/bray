@@ -6,6 +6,8 @@ using std.io;
 using std.memory;
 using std.numeric;
 using internal std.os.unix;
+using std.path;
+using internal std.runtime.text;
 using internal std.platform;
 using std.time;
 
@@ -135,6 +137,45 @@ trusted internal func prepare_file_seek(
     return Ok(std.numeric.truncate_to<u64>(result));
 }
 
+// A native path and the directory in which the system looks it up. An absolute path ignores the directory.
+internal struct StartPath
+{
+    directory: i32;
+    text: PreparedPath;
+}
+
+// Relative paths belong to the directory in which the product instance started, also after native code changed the
+// working directory of the process.
+trusted internal func prepare_start_path(pos path: PlatformPath) -> Result<StartPath, std.platform.PlatformStatus>
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
+        trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
+    )
+{
+    let absolute: bool = path.length > 0 && internal std.path.path_has_root(
+        trusted internal std.runtime.text.text_bytes(path.address, path.length as usize)
+    );
+
+    let text: PreparedPath = try trusted internal prepare_native_path(path);
+
+    if absolute
+    {
+        return Ok(
+            {
+                directory = -1,
+                text = text,
+            }
+        );
+    }
+
+    return Ok(
+        {
+            directory = try internal std.platform.start_directory_descriptor(),
+            text = text,
+        }
+    );
+}
+
 trusted internal func prepare_file_open(
     pos path: PlatformPath,
     pos options: PlatformFileOptions,
@@ -157,13 +198,18 @@ trusted internal func prepare_file_open(
         case Error(status) { return Error(status); }
     };
 
-    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(path);
+    let terminated: Result<StartPath, std.platform.PlatformStatus> = trusted internal prepare_start_path(path);
 
     match consume terminated
     {
         case Ok(terminated_path)
         {
-            let native_descriptor: i32 = std.os.unix.open_file(terminated_path.pointer, flags = flags, mode = 438);
+            let native_descriptor: i32 = std.os.unix.open_file_at(
+                terminated_path.directory,
+                terminated_path.text.pointer,
+                flags = flags,
+                mode = 438
+            );
 
             if native_descriptor < 0
             {
@@ -183,13 +229,15 @@ trusted internal func platform_path_create_directory(pos path: PlatformPath) -> 
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
     )
 {
-    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(path);
+    let terminated: Result<StartPath, std.platform.PlatformStatus> = trusted internal prepare_start_path(path);
 
     match consume terminated
     {
         case Ok(terminated_path)
         {
-            return internal path_operation_status(std.os.unix.create_directory(terminated_path.pointer, mode = 511));
+            return internal path_operation_status(
+                std.os.unix.create_directory_at(terminated_path.directory, terminated_path.text.pointer, mode = 511)
+            );
         }
         case Error(status) { return status; }
     }
@@ -202,13 +250,15 @@ trusted internal func platform_path_remove_file(pos path: PlatformPath) -> std.p
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
     )
 {
-    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(path);
+    let terminated: Result<StartPath, std.platform.PlatformStatus> = trusted internal prepare_start_path(path);
 
     match consume terminated
     {
         case Ok(terminated_path)
         {
-            return internal path_operation_status(std.os.unix.remove_file(terminated_path.pointer));
+            return internal path_operation_status(
+                std.os.unix.remove_file_at(terminated_path.directory, terminated_path.text.pointer)
+            );
         }
         case Error(status) { return status; }
     }
@@ -221,13 +271,15 @@ trusted internal func platform_path_remove_directory(pos path: PlatformPath) -> 
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
     )
 {
-    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(path);
+    let terminated: Result<StartPath, std.platform.PlatformStatus> = trusted internal prepare_start_path(path);
 
     match consume terminated
     {
         case Ok(terminated_path)
         {
-            return internal path_operation_status(std.os.unix.remove_directory(terminated_path.pointer));
+            return internal path_operation_status(
+                std.os.unix.remove_directory_at(terminated_path.directory, terminated_path.text.pointer)
+            );
         }
         case Error(status) { return status; }
     }
@@ -245,23 +297,26 @@ trusted internal func platform_path_rename(
         trusted core.memory.initialized_range_as<u8>(pointer = new_path.address, count = new_path.length as usize),
     )
 {
-    let terminated_source: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(
-        source
-    );
+    let terminated_source: Result<StartPath, std.platform.PlatformStatus> = trusted internal prepare_start_path(source);
 
     match consume terminated_source
     {
         case Ok(source_path)
         {
-            let terminated_destination: Result<PreparedPath, std.platform.PlatformStatus> =
-                trusted internal prepare_native_path(new_path);
+            let terminated_destination: Result<StartPath, std.platform.PlatformStatus> =
+                trusted internal prepare_start_path(new_path);
 
             match consume terminated_destination
             {
                 case Ok(destination_path)
                 {
                     return internal path_operation_status(
-                        std.os.unix.rename_path(source_path.pointer, destination = destination_path.pointer)
+                        std.os.unix.rename_at(
+                            source_path.directory,
+                            source_path.text.pointer,
+                            destination_path.directory,
+                            destination_path.text.pointer
+                        )
                     );
                 }
                 case Error(status) { return status; }
@@ -352,7 +407,7 @@ trusted internal func platform_path_metadata_value(pos path: PlatformPath) -> Re
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
     )
 {
-    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(path);
+    let terminated: Result<StartPath, std.platform.PlatformStatus> = trusted internal prepare_start_path(path);
 
     match consume terminated
     {
@@ -362,7 +417,12 @@ trusted internal func platform_path_metadata_value(pos path: PlatformPath) -> Re
 
             let data: DataPointer<u8> = internal unix_status_storage(&mut storage);
 
-            if std.os.unix.path_status(terminated_path.pointer, status = data) != 0
+            if std.os.unix.file_status_at(
+                terminated_path.directory,
+                terminated_path.text.pointer,
+                status = data,
+                flags = 0
+            ) != 0
             {
                 return Error(internal unix_io_error());
             }
@@ -417,17 +477,33 @@ trusted internal func native_directory_open(
 {
     _ = state;
 
-    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(path);
+    let terminated: Result<StartPath, std.platform.PlatformStatus> = trusted internal prepare_start_path(path);
 
     match consume terminated
     {
         case Ok(terminated_path)
         {
-            let directory: DataPointer<u8> = std.os.unix.open_directory(terminated_path.pointer);
+            let descriptor: i32 = std.os.unix.open_file_at(
+                terminated_path.directory,
+                terminated_path.text.pointer,
+                flags = std.os.unix.O_RDONLY | std.os.unix.O_DIRECTORY | std.os.unix.O_CLOEXEC,
+                mode = 0
+            );
+
+            if descriptor < 0
+            {
+                return Error(internal unix_io_error());
+            }
+
+            let directory: DataPointer<u8> = std.os.unix.directory_from_descriptor(descriptor);
 
             if std.memory.is_null<u8>(directory)
             {
-                return Error(internal unix_io_error());
+                let error: std.io.IoError = internal unix_io_error();
+
+                _ = std.os.unix.close(descriptor);
+
+                return Error(error);
             }
 
             return Ok(internal std.platform.pointer_handle(directory));

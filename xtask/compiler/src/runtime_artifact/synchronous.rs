@@ -325,6 +325,7 @@ fn audit_synchronous_product(
             bray_runtime_abi::symbols::WAITING_ADMISSION_SYMBOL,
             bray_runtime_abi::symbols::TASK_EVENT_DEADLINE_REGISTRATION_SYMBOL,
             bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow.native_symbol(),
+            bray_runtime_abi::symbols::PROCESS_START_STATE_SYMBOL,
         ],
     )?;
 

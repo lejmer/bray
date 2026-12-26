@@ -170,6 +170,7 @@ where
         | ImplementationHook::NativeThreadStart
         | ImplementationHook::CurrentNativeThreadIdentity
         | ImplementationHook::MainNativeThreadIdentity
+        | ImplementationHook::ProcessStartState
         | ImplementationHook::NativeThreadPanicReporting
         | ImplementationHook::TaskEventCreation
         | ImplementationHook::TaskEventSignal

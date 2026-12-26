@@ -2,9 +2,11 @@
 trusted module std.process;
 
 using core.memory;
+using std.fs;
 using std.memory;
 using std.numeric;
 using internal std.os.unix;
+using std.path;
 using internal std.platform;
 
 @copy
@@ -44,10 +46,38 @@ trusted internal func platform_child_spawn(
     trusted std.memory.write<u64>(std.memory.address_of_mut<u64>(standard_output), value = 0);
     trusted std.memory.write<u64>(std.memory.address_of_mut<u64>(standard_error), value = 0);
 
+    // An absolute directory replaces the start directory, which can then be unavailable.
+    let start_directory: i32 = if internal std.path.path_has_root(working_directory)
+    {
+        yield -1;
+    }
+    else
+    {
+        yield match internal std.platform.start_directory_descriptor()
+        {
+            case Ok(value) { yield value; }
+            case Error(status) { return status; }
+        };
+    };
+
+    // The child looks up its executable after it changed to its directory.
+    let program: std.path.Path? = match consume internal std.fs.start_path(executable)
+    {
+        case Ok(value) { yield value; }
+        case Error(status) { return status; }
+    };
+
+    let program_span: &[u8] = match &program
+    {
+        case ?path { yield path_span(&path); }
+        case none { yield executable; }
+    };
+
     let storage: SpawnStorage = match internal spawn_storage(
         executable,
         arguments,
         environment,
+        program = program_span,
         working_directory_span = working_directory,
     )
     {
@@ -113,6 +143,7 @@ trusted internal func platform_child_spawn(
 
     let configured: i32 = internal configure_spawn_actions(
         actions_pointer,
+        start_directory = start_directory,
         working_directory = storage.working_directory,
         input = input,
         output = output,

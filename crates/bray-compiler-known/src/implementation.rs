@@ -232,6 +232,8 @@ define_catalog_enum! {
         CurrentNativeThreadIdentity => "CurrentNativeThreadIdentity",
         /// Reads the process-wide identity of the distinguished initial native thread.
         MainNativeThreadIdentity => "MainNativeThreadIdentity",
+        /// Finds the process state that the current product instance started with.
+        ProcessStartState => "ProcessStartState",
         /// Reports and resolves a native-thread panic suppressed by caller cancellation.
         NativeThreadPanicReporting => "NativeThreadPanicReporting",
         /// Creates one runtime-owned task event.
@@ -655,6 +657,7 @@ mod tests {
             ImplementationHook::NativeThreadStart,
             ImplementationHook::CurrentNativeThreadIdentity,
             ImplementationHook::MainNativeThreadIdentity,
+            ImplementationHook::ProcessStartState,
             ImplementationHook::NativeThreadPanicReporting,
             ImplementationHook::TaskEventCreation,
             ImplementationHook::TaskEventSignal,
