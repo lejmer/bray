@@ -133,18 +133,9 @@ trusted internal func step(
     {
         if header.parent != 0
         {
-            let (remaining, status) = trusted retire(cursor, driver);
+            _ = trusted bray.runtime.bootstrap.consume_record_values(trusted retire(cursor), 0);
 
-            _ = trusted bray.runtime.bootstrap.consume_record_values(remaining, 0);
-
-            return if status == 0
-            {
-                yield continued();
-            }
-            else
-            {
-                yield deferred(header.state, status);
-            };
+            return continued();
         }
 
         return

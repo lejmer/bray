@@ -15,7 +15,7 @@ use super::stream::lex_source_unit;
 pub struct LexerTokenSource {
     snapshot: SourceSnapshot,
     /// All tokens of the source. The last one is the end of the source.
-    tokens: Arc<[SyntaxToken]>,
+    tokens: Arc<Vec<SyntaxToken>>,
     /// The first of `tokens` that starts at the position or after it.
     next: usize,
     /// The tokens from the position up to `next`, the last one first. The position is inside one of `tokens` only after
@@ -31,7 +31,7 @@ impl LexerTokenSource {
 
         Self {
             snapshot,
-            tokens: tokens.into(),
+            tokens: Arc::new(tokens),
             next: 0,
             rescanned: Vec::new(),
             diagnostics,
@@ -1004,7 +1004,7 @@ mod tests {
 
         assert_eq!(trivia_texts(source.source().text(), main_identifier.leading_trivia()), ["  "]);
 
-        assert!(main_identifier.trailing_trivia().is_empty());
+        assert!(main_identifier.trailing_trivia().next().is_none());
     }
 
     #[test]
@@ -1028,7 +1028,7 @@ mod tests {
 
         assert_eq!(trivia_texts(source.source().text(), eof.leading_trivia()), ["// final", "\r\n"]);
 
-        assert!(eof.trailing_trivia().is_empty());
+        assert!(eof.trailing_trivia().next().is_none());
     }
 
     #[test]
@@ -1124,13 +1124,12 @@ mod tests {
         tokens.iter().map(|token| token_text(tokens.source_text(), token)).collect()
     }
 
-    fn trivia_kinds(trivia: &[SyntaxTrivia]) -> Vec<SyntaxKind> {
-        trivia.iter().map(SyntaxTrivia::kind).collect()
+    fn trivia_kinds(trivia: impl Iterator<Item = SyntaxTrivia>) -> Vec<SyntaxKind> {
+        trivia.map(SyntaxTrivia::kind).collect()
     }
 
-    fn trivia_texts<'source>(source_text: &'source str, trivia: &[SyntaxTrivia]) -> Vec<&'source str> {
+    fn trivia_texts(source_text: &str, trivia: impl Iterator<Item = SyntaxTrivia>) -> Vec<&str> {
         trivia
-            .iter()
             .map(|trivia| match trivia.text(source_text) {
                 Some(text) => text,
                 None => panic!("test trivia range should resolve into source text"),

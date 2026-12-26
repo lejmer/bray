@@ -18,10 +18,7 @@ pub(super) fn translate_action_callbacks<'context>(
 ) -> Result<(), CodegenFailure> {
     translate_failure_cleanup(module, request, instance, context_type, types)?;
 
-    translate_completion_move(module, request, instance, context_type, types)?;
-    super::storage::translate_destruction(module, request, instance, context_type, types)?;
-
-    Ok(())
+    translate_completion_move(module, request, instance, context_type, types)
 }
 
 fn translate_failure_cleanup<'context>(
@@ -76,7 +73,7 @@ fn translate_failure_cleanup<'context>(
         let context = integer_pointer(&builder, resolve, 1, types)?;
 
         let state = builder
-            .build_struct_gep(context_type, context, 0, "frame.disposal.state")
+            .build_struct_gep(context_type, context, super::support::FRAME_STATE_FIELD, "frame.disposal.state")
             .map_err(CodegenFailure::backend_library)?;
 
         builder
@@ -127,7 +124,7 @@ fn translate_failure_cleanup<'context>(
     let context = integer_pointer(&builder, resolve, 1, types)?;
 
     let state = builder
-        .build_struct_gep(context_type, context, 0, "frame.cleanup.state")
+        .build_struct_gep(context_type, context, super::support::FRAME_STATE_FIELD, "frame.cleanup.state")
         .map_err(CodegenFailure::backend_library)?;
 
     let state = builder
@@ -234,7 +231,7 @@ fn translate_completion_move<'context>(
     }
 
     let state = builder
-        .build_struct_gep(context_type, context, 0, "frame.consumed.state")
+        .build_struct_gep(context_type, context, super::support::FRAME_STATE_FIELD, "frame.consumed.state")
         .map_err(CodegenFailure::backend_library)?;
 
     let terminal = super::support::terminal_state(types.context(), descriptor)?;
@@ -275,7 +272,7 @@ fn translate_optional_completion_move<'context>(
     let optional = context.append_basic_block(function, "frame.completion.optional");
     let moved = context.append_basic_block(function, "frame.completion.moved");
 
-    let flag = super::support::present_completion_flag(context, builder, frame)?;
+    let flag = super::support::present_completion_flag(context, request.target(), builder, frame)?;
 
     let flag = builder
         .build_load(context.i8_type(), flag, "frame.present")

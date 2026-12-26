@@ -34,11 +34,6 @@ internal callable CompletionAction =
     trusted func(pos context: usize, pos destination: usize)
         requires(trusted bray.runtime.bootstrap.entry.native_entry());
 
-internal callable DestructionAction =
-    @abi(c)
-    trusted func(pos context: usize)
-        requires(trusted bray.runtime.bootstrap.entry.native_entry());
-
 trusted internal func producer_address<F>(pos owner: &Invocation, pos pointer: DataPointer<u8>) -> FunctionPointer<F>
     requires(trusted producer_callback<F>(owner = owner, pointer = pointer))
     ensures(trusted core.memory.callable_address_valid<F>(pointer = result))
@@ -103,14 +98,6 @@ trusted internal func execute_producer(pos owner: &mut Invocation)
 
             trusted callback(owner.context, destination);
         }
-        case Destroy
-        {
-            let callback = trusted std.memory.callable_from_pointer<DestructionAction>(
-                trusted producer_address<DestructionAction>(&owner.*, description.destroy.address)
-            );
-
-            trusted callback(owner.context);
-        }
     }
 }
 
@@ -125,7 +112,6 @@ trusted internal func prepare_producer(pos owner: &Invocation) -> bray.runtime.b
         trusted producer_callback<ProgressAction>(owner = owner, pointer = result.broadcast.address),
         trusted producer_callback<ResolveAction>(owner = owner, pointer = result.resolve.address),
         trusted producer_callback<CompletionAction>(owner = owner, pointer = result.move_completion.address),
-        trusted producer_callback<DestructionAction>(owner = owner, pointer = result.destroy.address),
     )
     uses(raw_memory)
 {

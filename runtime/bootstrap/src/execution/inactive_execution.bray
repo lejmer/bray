@@ -15,7 +15,7 @@ using internal bray.runtime.bootstrap.task;
 // A nonzero status leaves the frame with the caller.
 @abi(c)
 trusted internal func inactive_execution(
-    pos mut frame: usize,
+    pos frame: usize,
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(
@@ -24,6 +24,7 @@ trusted internal func inactive_execution(
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
+    ensures(!trusted frame_input(owner = &frame))
     uses(intrinsic)
 {
     let executing =
@@ -46,7 +47,7 @@ trusted internal func inactive_execution(
 
     let status = if scope.status == 0
     {
-        yield trusted inactive_execution_action(trusted entry_current(&scope), &mut frame, outcome);
+        yield trusted inactive_execution_action(trusted entry_current(&scope), &frame, outcome);
     }
     else
     {
@@ -73,16 +74,17 @@ trusted internal func inactive_execution(
 
 trusted internal func inactive_execution_action(
     pos selected: &Current,
-    pos frame: &mut usize,
+    pos frame: &usize,
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(
         trusted view_owned(owner = &selected.acquisition),
-        trusted frame_input(owner = &frame.*),
+        trusted frame_input(owner = frame),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
+    ensures(!trusted frame_input(owner = frame))
     uses(intrinsic)
 {
     if selected.status != 0
@@ -115,7 +117,7 @@ trusted internal func inactive_execution_action(
 
     let owner = trusted bray.runtime.bootstrap.task.take_retained(reference);
     let token = trusted root_frame(frame);
-    let started = trusted token.start_frame(selected, &owner, lane, outcome, secured = true);
+    let started = trusted token.start_frame(selected, &owner, lane, outcome);
 
     if started == 0
     {
@@ -125,19 +127,12 @@ trusted internal func inactive_execution_action(
             outcome,
             ended
         );
-
-        if trusted retire_reference(selected, &owner) != 0
-        {
-            trusted core.target.abort();
-        }
     }
 
-    if trusted destroy_reference(selected, &owner) != 0
+    if trusted bray.runtime.bootstrap.task.destroy_claim(owner) != 0
     {
         trusted core.target.abort();
     }
-
-    trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
     return started;
 }

@@ -7,106 +7,92 @@ using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap.activation;
 
-// The compiler-bound caller owns the exact inactive token and its disjoint empty
-// outcome slot. Its provider and captured dependencies remain live through return.
-// Dispose ends the captures without suspending and consumes the owner. It follows
-// a broadcast, which retains the complete owner.
+// The compiler-bound caller owns the frame and a separate empty outcome slot. The provider and the captured
+// dependencies of the frame remain live through return. Dispose ends the captures without suspending and consumes the
+// frame. It follows a broadcast, which keeps the whole frame.
 trusted internal predicate entry(
-    token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
+    frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
     outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 );
 
-// The native caller retains this separate stack slot even after consuming the frame.
-// Only the entry-local issuer below can introduce this independent permission.
-trusted internal predicate destination(output: DataPointer<bray.runtime.bootstrap.ReportOutcome>);
-
-trusted internal func acquire(
-    pos pointer: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
+@abi(c)
+trusted internal func broadcast(
+    pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-) -> bray.runtime.bootstrap.activation.run.Cursor
+)
     requires(
-        trusted entry(token = pointer, outcome = outcome),
-        trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
+        trusted entry(frame = frame, outcome = outcome),
+        trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+    )
+    ensures(!trusted entry(frame = frame, outcome = outcome))
+{
+    trusted execute(frame, outcome, disposing = false);
+}
+
+@abi(c)
+trusted internal func dispose(
+    pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
+    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
+)
+    requires(
+        trusted entry(frame = frame, outcome = outcome),
+        trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
     ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result),
-        trusted destination(output = outcome)
+        !trusted entry(frame = frame, outcome = outcome),
+        !trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame)
     )
-    uses(intrinsic)
 {
-    let read = trusted lambda(
-        pos pointer: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-    ) -> bray.runtime.bootstrap.activation.Inactive
-        requires(
-            trusted entry(token = pointer, outcome = outcome),
-            trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
-            trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-        )
+    trusted execute(frame, outcome, disposing = true);
+}
+
+trusted internal func execute(
+    pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
+    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
+    disposing: bool,
+)
+    requires(
+        trusted entry(frame = frame, outcome = outcome),
+        trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+    )
+    ensures(
+        !trusted entry(frame = frame, outcome = outcome),
+        !disposing || !trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame)
+    )
+    uses(raw_memory, unchecked_init)
+{
+    let producer = trusted bray.runtime.bootstrap.activation.take_inactive(frame);
+    let cursor = trusted bray.runtime.bootstrap.activation.select_inactive(&producer);
+    let result = trusted resolve(cursor, disposing = disposing);
+
+    // The native caller retains this separate slot even after consuming the frame.
+    let retained = trusted lambda(pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
         ensures(
-            trusted bray.runtime.bootstrap.activation.producer(token = &result),
-            trusted bray.runtime.bootstrap.activation.requirements.inactive_owner(token = &result),
+            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
+            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
         )
-    {
-        return trusted bray.runtime.bootstrap.activation.read_producer(pointer);
-    };
+        executes(pure, total) {};
 
-    let token = trusted read(pointer, outcome);
-    let producer = trusted token.into_producer();
-    let descriptor = trusted bray.runtime.bootstrap.activation.producer_description(&producer);
-    let address = trusted bray.runtime.bootstrap.activation.retained_address(&producer, &descriptor);
-
-    if address == 0
-    {
-        trusted core.target.abort();
-    }
-
-    // The resident lookup establishes epoch and descriptor pairing. This local
-    // issuer also retains the caller's exclusive producer authority.
-    let selected = trusted lambda(
-        pos token: bray.runtime.bootstrap.activation.Producer,
-        pos address: usize
-    ) -> bray.runtime.bootstrap.activation.run.Cursor
-        requires(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
-        ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result))
-        uses(intrinsic)
-    {
-        let pointer = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Header>(
-            address = address
-        );
-
-        return
-        {
-            root = pointer,
-            pointer = pointer
-        };
-    };
-
-    return trusted selected(producer, address);
+    retained(outcome);
+    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
 }
 
 trusted internal func resolve(
     pos mut cursor: bray.runtime.bootstrap.activation.run.Cursor,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
     disposing: bool,
 ) -> bray.runtime.bootstrap.ReportOutcome
     requires(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted destination(output = outcome),
     )
-    ensures(
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report),
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
-    )
+    ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
     uses(intrinsic)
 {
     let header = trusted bray.runtime.bootstrap.activation.execution.read(&mut cursor);
@@ -165,109 +151,25 @@ trusted internal func resolve(
 
     trusted bray.runtime.bootstrap.activation.execution.commit(&mut cursor);
 
-    let (mut released, remaining, release_status, consumed) =
-        trusted bray.runtime.bootstrap.activation.execution.destroy(&mut cursor, 0);
+    let (remaining, consumed) = trusted bray.runtime.bootstrap.activation.execution.destroy(&mut cursor);
 
-    // No header access follows consuming retirement, including failure handling.
-    if release_status != bray.runtime.bootstrap.STATUS_SUCCESS || released.kind < 1 || released.kind > 3 ||
-        consumed.kind != 0
-    {
-        trusted core.target.abort();
-    }
-
-    let state: u32 = if progress.kind == 3 || released.kind == 3
-    {
-        yield 2;
-    }
-    else
-    {
-        yield 0;
-    };
-
-    let completed = trusted bray.runtime.bootstrap.suppress_report(
-        trusted bray.runtime.bootstrap.activation.execution.take_report(&mut progress),
-        trusted bray.runtime.bootstrap.activation.execution.take_report(&mut released)
-    );
-
-    // Reports own their used records and providers separately from unused reservations.
-    if trusted bray.runtime.bootstrap.consume_record_values(remaining, 0) != 0
+    // A report owns its record separately from the records that the frame did not use.
+    if consumed.kind != 0 || trusted bray.runtime.bootstrap.consume_record_values(remaining, 0) != 0
     {
         trusted core.target.abort();
     }
 
     return
     {
-        state = state,
+        state = if progress.kind == 3
+        {
+            yield 2;
+        }
+        else
+        {
+            yield 0;
+        },
         payload = 0,
-        report = completed
+        report = trusted bray.runtime.bootstrap.activation.execution.take_report(&mut progress)
     };
-}
-
-trusted internal func execute(
-    pos pointer: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-    disposing: bool,
-)
-    requires(
-        trusted entry(token = pointer, outcome = outcome),
-        trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-    )
-    ensures(
-        !trusted entry(token = pointer, outcome = outcome),
-        !disposing || !trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer)
-    )
-    uses(raw_memory, unchecked_init)
-{
-    let cursor = trusted acquire(pointer, outcome);
-
-    let result = trusted resolve(cursor, outcome, disposing = disposing);
-
-    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
-}
-
-@abi(c)
-trusted internal func broadcast(
-    pos pointer: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-)
-    requires(
-        trusted entry(token = pointer, outcome = outcome),
-        trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-    )
-    ensures(!trusted entry(token = pointer, outcome = outcome))
-{
-    trusted execute(pointer, outcome, disposing = false);
-}
-
-@abi(c)
-trusted internal func dispose(
-    pos pointer: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-)
-    requires(
-        trusted entry(token = pointer, outcome = outcome),
-        trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-    )
-    ensures(
-        !trusted entry(token = pointer, outcome = outcome),
-        !trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer)
-    )
-{
-    trusted execute(pointer, outcome, disposing = true);
 }

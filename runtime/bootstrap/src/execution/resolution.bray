@@ -27,64 +27,41 @@ trusted internal func task_resolution(
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
+    ensures(!trusted resolution_input(owner = &handle))
 {
     let output = trusted bray.runtime.bootstrap.task.result.acquire_resolution(&handle, &destination, layout);
-    let owner = trusted bray.runtime.bootstrap.task.retain_source_claim(output.task);
-    let selected = trusted entered_current();
-
-    let dispatching = selected.status == 0 && core.atomic.load<usize, 0>(&(trusted context(&selected)).task) != 0;
-
-    let mut outcome = trusted task_outcome(&owner, &handle, dispatching);
+    let mut outcome = trusted task_outcome(&handle);
     let transferred = trusted bray.runtime.bootstrap.task.result.transfer_resolution(output, &mut outcome);
 
-    let result = if transferred != 0
+    if transferred != 0
     {
-        yield transferred;
+        return transferred;
     }
-    else if selected.status == 0 && dispatching && trusted retire_with_thread(&selected, &owner) == 0
-    {
-        yield trusted destroy_reference(&selected, &owner);
-    }
-    else
-    {
-        yield trusted root_completion(handle);
-    };
 
-    trusted bray.runtime.bootstrap.task.dispose_reference(owner);
-
-    return result;
+    return trusted bray.runtime.bootstrap.task.destroy_claim(
+        trusted bray.runtime.bootstrap.task.take_source_claim(&handle)
+    );
 }
 
 // An awaited task already has its outcome when its waiter runs again. Taking it then needs no nested driver.
-trusted internal func task_outcome(
-    pos reference: &bray.runtime.bootstrap.task.Reference,
-    pos handle: &u64,
-    pos dispatching: bool
-) -> bray.runtime.bootstrap.ReportOutcome
+trusted internal func task_outcome(pos handle: &u64) -> bray.runtime.bootstrap.ReportOutcome
     requires(
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.owned_reference(owner = reference),
-        trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference),
         trusted resolution_input(owner = handle),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.owned_reference(owner = reference),
-        trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference),
         trusted resolution_input(owner = handle),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report)
     )
 {
-    if dispatching
+    let owner = trusted bray.runtime.bootstrap.task.borrow_source_claim(handle);
+
+    match consume trusted bray.runtime.bootstrap.task.observe_reference(&owner)
     {
-        match consume trusted bray.runtime.bootstrap.task.observe_reference(reference)
-        {
-            case Ok(outcome) { return outcome; }
-            case Error(_) {}
-        }
+        case Ok(outcome) { return outcome; }
+        case Error(_) {}
     }
 
     return trusted wait_for_outcome(handle);

@@ -26,7 +26,6 @@ impl Compilation {
 
         let lines = first?
             .leading_trivia()
-            .iter()
             .filter_map(|trivia| {
                 let comment = trivia.range().slice_str(text).expect("trivia lies within its source text");
 

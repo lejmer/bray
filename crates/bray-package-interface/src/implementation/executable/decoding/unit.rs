@@ -1346,8 +1346,8 @@ mod tests {
                     wire.write_u32(1);
                     wire.write_bytes(&frame_id);
 
-                    // The runtime ABI version and the five frame operation versions are all 1.0.
-                    for _ in 0..6 {
+                    // The runtime ABI version and the four frame operation versions are all 1.0.
+                    for _ in 0..5 {
                         wire.write_u16(1);
                         wire.write_u16(0);
                     }

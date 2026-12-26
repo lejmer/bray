@@ -14,15 +14,58 @@ trusted internal func take_registration(pos slot: &mut Slot) -> WaitRegistration
     ensures(trusted optional_registration(owner = &result))
     borrows(slot.registration)
 {
-    core.atomic.store<u32, 0>(&slot.waiting, 0);
+    core.atomic.store<usize, 0>(&slot.waiting, 0);
 
     return std.memory.replace<(WaitRegistration?)>(&mut slot.registration, none);
 }
 
-// Withdrawal uses the admitted previous/next links and never scans waiters.
-// A terminal transition commits the still-linked owner to delivery. Resumption
-// waits for its pop, which releases the link before waking the continuation.
+// Ends the wait of a task, whose dispatch calls this. False means that the task has to wait on.
+// `preserve_unready` keeps a wait whose event or outcome isn't there.
 trusted internal func withdraw_wait(pos parent: &Reference, pos preserve_unready: bool) -> bool
+    requires(trusted retained(owner = parent), trusted bray.runtime.bootstrap.host.product.native_host())
+    ensures(trusted retained(owner = parent))
+{
+    let awaited = core.atomic.load<usize, 0>(&(trusted cell(parent)).waiting);
+
+    if awaited > WAITS_FOR_EVENT
+    {
+        return trusted withdraw_task_wait(parent, awaited, preserve_unready);
+    }
+
+    return trusted withdraw_event_wait(parent, preserve_unready);
+}
+
+trusted internal func withdraw_task_wait(pos parent: &Reference, pos awaited: usize, pos preserve_unready: bool) -> bool
+    requires(awaited > WAITS_FOR_EVENT, trusted retained(owner = parent))
+    ensures(trusted retained(owner = parent))
+{
+    // The frame of the waiting task keeps the awaited one until it runs again.
+    let child = waiting_partner(awaited);
+
+    let mut guard = trusted lock_cell(&child);
+    let control = guard.get();
+
+    // The end of the awaited task ends the wait.
+    if control.waiter == 0
+    {
+        return true;
+    }
+
+    if preserve_unready
+    {
+        return false;
+    }
+
+    control.waiter = 0;
+    core.atomic.store<usize, 0>(&(trusted cell(parent)).waiting, 0);
+
+    return true;
+}
+
+// Withdrawal uses the admitted previous/next links and never scans waiters.
+// Closing the event commits the still-linked owner to delivery. Resumption
+// waits for its pop, which releases the link before waking the continuation.
+trusted internal func withdraw_event_wait(pos parent: &Reference, pos preserve_unready: bool) -> bool
     requires(trusted retained(owner = parent), trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(trusted retained(owner = parent))
     uses(intrinsic)
@@ -84,20 +127,10 @@ trusted internal func wait_committed(
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
 {
-    if owner.resources.target matches WaitTarget.Event(_)
-    {
-        let retained_event = trusted event_reference(owner);
-        let mut mutation = trusted bray.runtime.bootstrap.event.event_anchor(retained_event, lease);
-        let event = trusted bray.runtime.bootstrap.event.event_state(lease, &mut mutation);
+    let mut mutation = trusted bray.runtime.bootstrap.event.event_anchor(&owner.resources.event, lease);
+    let event = trusted bray.runtime.bootstrap.event.event_state(lease, &mut mutation);
 
-        return event.closed;
-    }
-
-    let observed = trusted registration_target(owner);
-    let mut guard = trusted lock_cell(observed);
-    let child = guard.get();
-
-    return child.phase matches Phase.Terminal(_) | Phase.Resolved;
+    return event.closed;
 }
 
 trusted internal func unlink_registration(
@@ -140,33 +173,18 @@ trusted internal func unlink_registration(
         yield access;
     };
 
-    match owner.resources.target
     {
-        case WaitTarget.Task(_)
-        {
-            if owner.previous.empty()
-            {
-                let mut access = trusted task_slot_access(trusted registration_target(owner), lease);
-                let observed_slot = trusted link_slot(lease, &mut access);
+        let mut mutation = trusted bray.runtime.bootstrap.event.event_anchor(&owner.resources.event, lease);
+        let event = trusted bray.runtime.bootstrap.event.event_state(lease, &mut mutation);
 
-                observed_slot.terminal_waiters = owner.next;
-            }
+        if owner.previous.empty()
+        {
+            event.head = owner.next;
         }
-        case WaitTarget.Event(_)
+
+        if owner.next.empty()
         {
-            let retained_event = trusted event_reference(owner);
-            let mut mutation = trusted bray.runtime.bootstrap.event.event_anchor(retained_event, lease);
-            let event = trusted bray.runtime.bootstrap.event.event_state(lease, &mut mutation);
-
-            if owner.previous.empty()
-            {
-                event.head = owner.next;
-            }
-
-            if owner.next.empty()
-            {
-                event.tail = owner.previous;
-            }
+            event.tail = owner.previous;
         }
     }
 

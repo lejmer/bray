@@ -559,7 +559,6 @@ struct FrameAbiWire {
     task_broadcast: VersionWire,
     lifecycle_resolution: VersionWire,
     completion_move: VersionWire,
-    destruction: VersionWire,
 }
 
 impl FrameAbiWire {
@@ -569,7 +568,6 @@ impl FrameAbiWire {
             task_broadcast: version_for(versions, ProtectedFrameAbiOperation::TaskBroadcast),
             lifecycle_resolution: version_for(versions, ProtectedFrameAbiOperation::LifecycleResolution),
             completion_move: version_for(versions, ProtectedFrameAbiOperation::CompletionMove),
-            destruction: version_for(versions, ProtectedFrameAbiOperation::Destruction),
         }
     }
 
@@ -579,7 +577,6 @@ impl FrameAbiWire {
             self.task_broadcast.into_version(),
             self.lifecycle_resolution.into_version(),
             self.completion_move.into_version(),
-            self.destruction.into_version(),
         )
     }
 }

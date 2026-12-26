@@ -2249,7 +2249,7 @@ fn imported_async_admission_retains_the_checked_trait_selection() {
 }
 
 #[test]
-fn imported_owners_keep_their_admitted_cleanup_storage_identity() {
+fn imported_owners_admit_the_same_cleanups() {
     let provider = compilation(
         r#"
                     module api;
@@ -2298,14 +2298,8 @@ fn imported_owners_keep_their_admitted_cleanup_storage_identity() {
     assert_eq!(admitted.len(), 2);
 
     assert_eq!(
-        admitted.iter().map(|requirement| requirement.identity()).collect::<Vec<_>>(),
-        released.iter().map(|requirement| requirement.identity()).collect::<Vec<_>>()
-    );
-
-    assert_ne!(
-        admitted[0].callable(),
-        released[0].callable(),
-        "reservation identity must not depend on source versus imported MIR keys"
+        admitted.iter().map(|requirement| requirement.execution()).collect::<Vec<_>>(),
+        released.iter().map(|requirement| requirement.execution()).collect::<Vec<_>>()
     );
 }
 

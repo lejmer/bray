@@ -102,20 +102,17 @@ pub enum ProtectedFrameOperation {
     LifecycleResolution,
     /// Moves the completion payload to its observer.
     CompletionMove,
-    /// Destroys retained frame storage.
-    Destruction,
 }
 
 impl ProtectedFrameOperation {
     /// Every compiler-emitted protected-frame operation in stable order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 6] = [
         Self::StateDescription,
         Self::Resume,
         Self::CancellationEntry,
         Self::TaskBroadcast,
         Self::LifecycleResolution,
         Self::CompletionMove,
-        Self::Destruction,
     ];
 
     /// Returns this compiler-generated operation's stable machine-readable name.
@@ -127,7 +124,6 @@ impl ProtectedFrameOperation {
             Self::TaskBroadcast => "task_broadcast",
             Self::LifecycleResolution => "lifecycle_resolution",
             Self::CompletionMove => "completion_move",
-            Self::Destruction => "destruction",
         }
     }
 }
@@ -141,7 +137,6 @@ pub struct ProtectedFrameOperations {
     task_broadcast: BinarySymbolName,
     lifecycle_resolution: BinarySymbolName,
     completion_move: BinarySymbolName,
-    destruction: BinarySymbolName,
 }
 
 impl ProtectedFrameOperations {
@@ -153,7 +148,6 @@ impl ProtectedFrameOperations {
         task_broadcast: BinarySymbolName,
         lifecycle_resolution: BinarySymbolName,
         completion_move: BinarySymbolName,
-        destruction: BinarySymbolName,
     ) -> Self {
         Self {
             state_description,
@@ -162,7 +156,6 @@ impl ProtectedFrameOperations {
             task_broadcast,
             lifecycle_resolution,
             completion_move,
-            destruction,
         }
     }
 
@@ -175,7 +168,6 @@ impl ProtectedFrameOperations {
             ProtectedFrameOperation::TaskBroadcast => &self.task_broadcast,
             ProtectedFrameOperation::LifecycleResolution => &self.lifecycle_resolution,
             ProtectedFrameOperation::CompletionMove => &self.completion_move,
-            ProtectedFrameOperation::Destruction => &self.destruction,
         }
     }
 }
@@ -565,7 +557,6 @@ mod tests {
             symbol("__bray_test_broadcast"),
             symbol("__bray_test_resolve_lifecycle"),
             symbol("__bray_test_move_completion"),
-            symbol("__bray_test_destroy"),
         )
     }
 

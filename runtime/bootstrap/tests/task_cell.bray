@@ -1,31 +1,72 @@
 @target(target.platform.native_threads)
 trusted module bray.runtime.bootstrap.tests.task_cell;
 
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.entry;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.execution;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host.product;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.pool;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.task;
 
-trusted internal func arena() -> bray_runtime_bootstrap.bray.runtime.bootstrap.task.ArenaReference
-    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.arena_retained(owner = &result))
+// An execution without workers that isn't open.
+trusted internal func execution() -> bray_runtime_bootstrap.bray.runtime.bootstrap.execution.Owner
+    ensures(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.service_owner(owner = &result),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.retained(owner = &result.execution),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.pinned(owner = &result.execution)
+    )
 {
+    permit_protocol_access();
     permit_native_host();
 
-    let created = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.create_arena();
-
-    if created matches none
+    let configuration: bray_runtime_bootstrap.bray.runtime.bootstrap.execution.Configuration =
     {
-        panic("no memory for the tasks");
+        acquisition = bray_runtime_bootstrap.bray.runtime.bootstrap.execution.Acquisition {},
+        tasks = 4,
+        timers = 4,
+        capabilities = 5
+    };
+
+    let configured = trusted lambda(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.execution.Configuration)
+        ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.native_configuration(owner = owner)) {};
+
+    configured(&configuration);
+
+    let formed = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.form_domain(
+        configuration,
+        0,
+        shared = false
+    );
+
+    if formed matches none
+    {
+        panic("no memory for the execution");
     }
 
-    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.take_arena(created);
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.take_owner(formed);
+}
+
+trusted internal func close(pos owner: bray_runtime_bootstrap.bray.runtime.bootstrap.execution.Owner)
+    requires(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.service_owner(owner = &owner),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.retained(owner = &owner.execution),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.pinned(owner = &owner.execution)
+    )
+{
+    permit_native_entry();
+    permit_protocol_access();
+    permit_native_host();
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.release_pin(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.close_owner(owner)
+    );
 }
 
 trusted internal func task(
-    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.task.ArenaReference
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.execution.Owner
 ) -> bray_runtime_bootstrap.bray.runtime.bootstrap.task.Reference
-    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.arena_retained(owner = owner))
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.retained(owner = &owner.execution))
     ensures(
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.arena_retained(owner = owner),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.retained(owner = &owner.execution),
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.retained(owner = &result),
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.owned_reference(owner = &result),
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.resolution_owner(owner = &result)
@@ -34,7 +75,7 @@ trusted internal func task(
     permit_protocol_access();
     permit_native_host();
 
-    let admitted = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.admit(owner);
+    let admitted = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.admit(&owner.execution);
 
     if admitted matches none
     {
@@ -54,9 +95,7 @@ trusted internal func end_task(pos owner: bray_runtime_bootstrap.bray.runtime.bo
     permit_protocol_access();
     permit_native_host();
 
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.destroy_claim(&owner) matches Ok(0));
-
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.dispose_reference(owner);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.destroy_claim(owner) == 0);
 }
 
 trusted internal func release_task(pos owner: bray_runtime_bootstrap.bray.runtime.bootstrap.task.Reference)
@@ -72,6 +111,9 @@ trusted internal func release_task(pos owner: bray_runtime_bootstrap.bray.runtim
 
 trusted internal func permit_protocol_access()
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.pool.protocol_access()) {}
+
+trusted internal func permit_native_entry()
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.entry.native_entry()) {}
 
 trusted internal func permit_native_host()
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.host.product.native_host()) {}

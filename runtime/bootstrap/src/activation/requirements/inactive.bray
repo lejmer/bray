@@ -7,9 +7,6 @@ using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap.activation;
 
-// Exact exclusive ownership keeps inspection from racing activation or disposal.
-trusted internal predicate inactive_owner(token: &bray.runtime.bootstrap.activation.Inactive);
-
 trusted internal func read(
     pos token: &bray.runtime.bootstrap.activation.Producer,
     pos state: u32,
@@ -17,70 +14,21 @@ trusted internal func read(
     pos argument: usize,
     pos origin: u64
 ) -> Execution?
-    requires(
-        trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-    )
+    requires(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
     ensures(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
-    uses(intrinsic, raw_memory, unchecked_alias)
+    uses(intrinsic)
 {
-    let descriptor = trusted bray.runtime.bootstrap.activation.producer_description(token);
+    let mut cursor = trusted bray.runtime.bootstrap.activation.select_inactive(token);
+    let descriptor = trusted bray.runtime.bootstrap.activation.execution.describe(&mut cursor);
 
-    if state >= descriptor.states || operation >= 6 || operation == 3 && argument >=
+    if state >= descriptor.states || operation >= 5 || operation == 3 && argument >=
         bray.runtime.bootstrap.activation.callback.EXIT_COUNT
     {
         return none;
     }
 
-    let address = trusted bray.runtime.bootstrap.activation.retained_address(token, &descriptor);
-
-    if address == 0
-    {
-        return none;
-    }
-
-    let pointer = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Header>(address = address);
-
-    // The resident lookup has checked the exact descriptor, epoch and inactive
-    // phase. The producer keeps the initialized frame stable until this returns.
-    let authorize = trusted lambda(
-        pos token: &bray.runtime.bootstrap.activation.Producer,
-        pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>
-    )
-        requires(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
-        ensures(
-            trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition),
-            trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Header>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Header>(pointer = pointer),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Header>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<bray.runtime.bootstrap.activation.Header>(
-                pointer = pointer,
-                count = 1
-            ),
-            trusted core.memory.epoch_current<bray.runtime.bootstrap.activation.Header>(pointer = pointer, count = 1),
-            trusted core.memory.synchronized_access<bray.runtime.bootstrap.activation.Header>(
-                pointer = pointer,
-                count = 1
-            ),
-            trusted core.memory.movement_stable<bray.runtime.bootstrap.activation.Header>(pointer = pointer, count = 1),
-            trusted core.memory.finalization_pending<bray.runtime.bootstrap.activation.Header>(
-                pointer = pointer,
-                count = 1
-            ),
-        )
-        executes(pure, total) {};
-
-    trusted authorize(token, pointer);
-
-    let context =
-    {
-        let header = trusted &pointer.*;
-
-        yield header.context;
-    };
-
-    // No pool lock or header borrow crosses the provider callback.
-    let requirements = query(descriptor.state.address, context, state, operation, argument);
+    let address = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(token.frame);
+    let requirements = query(descriptor.state.address, address, state, operation, argument);
 
     if !valid(requirements)
     {

@@ -442,7 +442,7 @@ fn timed_synchronous_entries_repeat_inside_one_runtime_root() {
 
 #[test]
 #[ignore = "tier:native"]
-fn frame_constructors_claim_admitted_aligned_backing() {
+fn frame_constructors_claim_admitted_backing() {
     let (backend, plan) = runtime_native_plan(
         "module app; async func child() -> i32 { return 7; } async func main() -> i32 { return await child(); }",
     );
@@ -455,10 +455,8 @@ fn frame_constructors_claim_admitted_aligned_backing() {
         .collect::<Vec<_>>()
         .join("\n");
 
-    assert!(ir.contains("bray_runtime_outgoing_activation"));
+    assert!(ir.contains("bray_runtime_frame_claim"));
     assert!(ir.contains("frame.outgoing"));
-    assert!(ir.contains("bray_runtime_activation_publication"));
-    assert!(ir.contains("bray_runtime_cleanup_storage_release"));
     assert!(ir.contains("bray_runtime_outgoing_admission"));
     assert!(!ir.contains("@calloc("));
     assert!(!ir.contains("@free("));
@@ -492,90 +490,6 @@ fn erased_async_factories_preserve_constructor_backing() {
     assert!(ir.contains("frame.factory.member"));
     assert!(ir.contains("frame_factory"));
     assert!(ir.contains("bray_runtime_outgoing_admission"));
-}
-
-#[test]
-#[ignore = "tier:native"]
-fn frame_backing_and_adapter_preserve_concrete_specialization_identity() {
-    let (backend, plan) = runtime_native_plan(
-        r#"
-        module app;
-        async func identity<T>(pos value: T) -> T { return value; }
-        async func main() -> i32 {
-            let first = await identity<i32>(7);
-            let second = await identity<u32>(8);
-            return first;
-        }
-    "#,
-    );
-
-    let artifacts = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
-    let mut specializations = std::collections::BTreeMap::new();
-
-    for ((unit, mappings), artifact) in plan.units().iter().zip(plan.mappings()).zip(&artifacts) {
-        let ir = std::str::from_utf8(artifact).expect("fixture text must be valid UTF-8");
-
-        for instance in unit.instances() {
-            let Some(identity) = instance.protected_frame_identity() else {
-                continue;
-            };
-
-            specializations
-                .entry(instance.key().template())
-                .or_insert_with(Vec::new)
-                .push(identity);
-
-            let bytes = identity
-                .digest()
-                .iter()
-                .map(|byte| {
-                    if *byte == b'\\' {
-                        "\\\\".to_owned()
-                    } else if (b' '..=b'~').contains(byte) && *byte != b'"' {
-                        char::from(*byte).to_string()
-                    } else {
-                        format!("\\{byte:02X}")
-                    }
-                })
-                .collect::<String>();
-
-            let encoded = format!("c\"{bytes}\"");
-
-            let backing = mappings
-                .symbol(&bray_codegen::CodegenSymbolKey::CleanupStorage(instance.key().clone()))
-                .expect("fixture `symbol` call must succeed");
-
-            let declaration = ir
-                .lines()
-                .find(|line| line.starts_with(&format!("@{} =", backing.name().as_str())))
-                .expect("fixture lookup must find its expected value");
-
-            assert!(
-                declaration.contains(&encoded),
-                "backing must identify its concrete specialization: {declaration}"
-            );
-
-            let descriptor = ir
-                .lines()
-                .find(|line| line.starts_with(&format!("@{}.activation =", backing.name().as_str())))
-                .expect("fixture lookup must find its expected value");
-
-            assert!(
-                descriptor.contains(&encoded),
-                "activation must preserve the admitted concrete identity: {descriptor}"
-            );
-        }
-    }
-
-    let siblings = specializations
-        .values()
-        .find(|identities| identities.len() == 2)
-        .expect("fixture lookup must find its expected value");
-
-    assert_ne!(
-        siblings[0], siblings[1],
-        "same-sized specializations need distinct authority identities"
-    );
 }
 
 #[test]

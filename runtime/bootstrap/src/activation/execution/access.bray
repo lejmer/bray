@@ -11,9 +11,7 @@ using std.memory;
 @copy
 internal struct Snapshot
 {
-    lease: bray.runtime.bootstrap.storage.Lease;
     descriptor: usize;
-    context: usize;
     parent: usize;
     child: usize;
     current: usize;
@@ -49,11 +47,9 @@ trusted internal func read(
 
     return
     {
-        lease = header.lease,
         descriptor = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Descriptor>(
             header.descriptor
         ),
-        context = header.context,
         parent = header.parent,
         child = header.child,
         current = header.current,

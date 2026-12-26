@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.activation;
 using core.target;
 using internal bray.runtime.bootstrap;
 using core.memory;
-using std.memory;
 
 // Entry authority is established against the run's admitted lanes before this
 // transition. It is not supplied by the descriptor, a copied token or a phase flag.
@@ -13,76 +12,24 @@ trusted internal predicate entry_authorized(owner: &ProducerAcquisition, origin:
 trusted internal func begin(pos token: Producer, pos origin: u64) -> usize
     requires(
         trusted producer_owned(owner = &token.acquisition),
-        trusted entry_authorized(owner = &token.acquisition, origin = origin),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
+        trusted entry_authorized(owner = &token.acquisition, origin = origin)
     )
+    uses(intrinsic)
 {
-    // The entry witnesses authorize reading the descriptor before locking.
-    let descriptor = trusted producer_description(&token);
+    let address = trusted core.target.expose_address<Header>(token.frame);
+    let mut cursor = trusted select_inactive(&token);
+    let header = trusted bray.runtime.bootstrap.activation.execution.access(&mut cursor);
 
-    // Keep the checked resident mutation within its owning pool borrow. This
-    // local operation cannot escape the authorized entry or expose its header.
-    let initialize = trusted lambda(
-        pos pool: &mut bray.runtime.bootstrap.ReportPool,
-        pos token: &Inactive,
-        pos descriptor: &Descriptor,
-        pos origin: u64,
-    ) -> usize
-        uses(intrinsic, raw_memory, unchecked_alias)
+    if header.phase != INACTIVE || header.parent != 0 || header.child != 0
     {
-        let address =
-        {
-            let entry = match consume resident_frame_slot(pool, token, descriptor)
-            {
-                case ?entry { yield entry; }
-                case none { return 0; }
-            };
+        trusted core.target.abort();
+    }
 
-            if !(entry.state matches bray.runtime.bootstrap.storage.State.Inactive(_))
-            {
-                return 0;
-            }
+    header.origin = origin;
+    header.phase = RUNNING;
+    header.current = address;
 
-            entry.state = bray.runtime.bootstrap.storage.State.Dispatched;
-
-            yield entry.address + descriptor.header;
-        };
-
-        let pointer = trusted core.target.from_exposed_address<Header>(address = address);
-
-        let authorize = trusted lambda(pos pointer: DataPointer<Header>)
-            ensures(
-                trusted core.memory.valid_read<Header>(pointer = pointer, count = 1),
-                trusted core.memory.valid_write<Header>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<Header>(pointer = pointer),
-                trusted core.memory.initialized_as<Header>(pointer = pointer),
-                trusted core.memory.exclusive_alias_valid<Header>(pointer = pointer, count = 1),
-                trusted core.memory.epoch_current<Header>(pointer = pointer, count = 1),
-                trusted core.memory.synchronized_access<Header>(pointer = pointer, count = 1),
-                trusted core.memory.movement_stable<Header>(pointer = pointer, count = 1),
-                trusted core.memory.finalization_pending<Header>(pointer = pointer, count = 1),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let header = trusted &mut pointer.*;
-
-        if header.phase != INACTIVE || header.parent != 0 || header.child != 0
-        {
-            trusted core.target.abort();
-        }
-
-        header.origin = origin;
-        header.phase = RUNNING;
-        header.current = address;
-
-        return address;
-    };
-
-    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-
-    return initialize(guard.get(), &token.token, &descriptor, origin);
+    return address;
 }
 
 // Both headers are already exclusively owned by the same dispatcher. Addresses

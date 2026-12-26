@@ -47,18 +47,31 @@ internal struct Observation
     task: u64;
     registration: u64;
     lane: Lane;
-    phase: u32;
     cause: u32;
-    wakes: u64;
 }
 
 // The thread that `acquire` gave this task runs its next turn. Until that turn ends, the task stays alive.
 trusted internal predicate turn_acquired(owner: &Observation);
 
+// What the task of a row does.
+@copy
+internal union Phase
+{
+    // It waits until something wakes it.
+    Waits;
+    // It is in the queue of its lane.
+    Ready;
+    // The thread that acquired it runs its turn.
+    Runs;
+    // It has ended, and its row stays for the tasks that it started until its owner is known.
+    Ended;
+}
+
 internal struct Entry
 {
-    mut generation: u32;
-    mut phase: u32;
+    // Zero while no task has this row.
+    mut registration: u64;
+    mut phase: Phase;
     mut task: u64;
     // The live rows that `set_parent` links. The parent is the task that started this one, or that
     // received it from an ended one.
@@ -68,7 +81,7 @@ internal struct Entry
     mut next_sibling: usize;
     // The registration of the task that this one waits for. It can have ended.
     mut awaited: u64;
-    // The registration of the last task that waited for this one.
+    // The registration of the task below a nested wait for this one.
     mut waiter: u64;
     // The last walk that reached this row, and the row that it visits next.
     mut walk: u64;
@@ -79,7 +92,6 @@ internal struct Entry
     mut next: usize;
     mut cause: u32;
     mut pending: u32;
-    mut wakes: u64;
     // The value of `readied` when the row became ready.
     mut order: u64;
     mut slot: bool;
@@ -88,36 +100,14 @@ internal struct Entry
     mut driver: Lane?;
 }
 
-// What becomes of the queue slot of a task after its turn.
-@copy
-internal union Next
-{
-    // The task has ended, or keeps waiting on its lane.
-    Rests(pos lane: Lane);
-    // The task continues where its requirements put it. The caller made sure that a movable task has a worker.
-    Continues(pos requirements: Requirements, pos staffed: bool);
-}
-
-@copy
-internal union Release
-{
-    Released(pos lane: Lane);
-    // Nothing has changed yet, because the task continues on a movable lane that may have no worker.
-    Unstaffed;
-    // The task was withdrawn, which released its slot.
-    Withdrawn;
-}
-
 internal struct State
 {
     mut worker_closed: bool;
     mut entries: std.memory.RawBuffer<Entry>?;
     mut queues: std.memory.RawBuffer<Queue>?;
+    // The rows of both tables. A row of the entries belongs to the task cell with the same index.
+    mut rows: usize;
     mut free_queue: usize;
-    mut free: usize;
-    mut available: usize;
-    // Rows that only a secured cleanup may take. Ordinary admission grows before it uses one of them.
-    mut reserved: usize;
     mut head: usize;
     mut tail: usize;
     mut running: usize;
@@ -174,12 +164,12 @@ internal predicate owned_reference(owner: &Reference) = reference_owned(owner = 
 
 trusted internal predicate retiring(owner: &Reference);
 
-internal func empty_entry(pos next: usize) -> Entry
+internal func vacant_entry() -> Entry
 {
     return
     {
-        generation = 0,
-        phase = 3,
+        registration = 0,
+        phase = Phase.Waits,
         task = 0,
         parent = 0,
         first_child = 0,
@@ -196,10 +186,9 @@ internal func empty_entry(pos next: usize) -> Entry
         },
         queue = 0,
         previous = 0,
-        next = next,
+        next = 0,
         cause = 0,
         pending = 0,
-        wakes = 0,
         order = 0,
         slot = false,
         watched = false,
@@ -216,12 +205,7 @@ internal struct Queue
     mut next: usize;
 }
 
-internal struct Prepared
-{
-    mut entries: std.memory.RawBuffer<Entry>?;
-    mut queues: std.memory.RawBuffer<Queue>?;
-}
-
+@copy
 internal union Growth
 {
     Entries(pos capacity: usize);

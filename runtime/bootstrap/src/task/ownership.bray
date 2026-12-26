@@ -6,6 +6,8 @@ using core.memory;
 using core.target;
 using std.memory;
 using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.execution;
+using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.host.product;
 
@@ -57,28 +59,47 @@ trusted internal func publish_terminal(
     trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.ReportOutcome>(output, outcome);
 }
 
-// This cell transition retires the source-resolution claim. Its independent
-// storage reference remains owned by the caller throughout the transition.
-// The caller withdraws the returned registration, which still keeps the cell. Zero stands for no registration.
-trusted internal func destroy_claim(pos reference: &Reference) -> Result<u64, u32>
+// Ends the source claim of a task whose outcome was taken, or that never started, with the reference that it holds, and
+// releases the frame. A nonzero status leaves everything with its owner.
+trusted internal func destroy_claim(pos reference: Reference) -> u32
     requires(
-        trusted retained(owner = reference),
-        trusted resolution_owner(owner = reference),
+        trusted retained(owner = &reference),
+        trusted owned_reference(owner = &reference),
+        trusted resolution_owner(owner = &reference),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
-    ensures(trusted retained(owner = reference))
-    when(trusted owned_reference(owner = reference))
+{
+    let (last, status, frame, record) = trusted end_claim(&reference);
+
+    if last
     {
-        ensures(trusted owned_reference(owner = reference))
+        trusted recycle(reference, record);
     }
-    uses(intrinsic)
+
+    if frame != 0
+    {
+        trusted release_frame(frame);
+    }
+
+    return status;
+}
+
+// Returns whether the reference of the claim was the last one, the status, the finished frame, and the unused failure
+// record of the cell.
+trusted internal func end_claim(pos reference: &Reference) -> (bool, u32, usize, bray.runtime.bootstrap.ReportRecords)
+    requires(trusted retained(owner = reference), trusted resolution_owner(owner = reference))
+    ensures(
+        !result.0 || trusted released(owner = reference),
+        result.2 == 0 || trusted finished_frame(address = result.2)
+    )
 {
     let mut guard = trusted lock_cell(reference);
     let control = guard.get();
 
     if !control.source_owner
     {
-        return Error(7);
+        return (false, 7, 0, bray.runtime.bootstrap.empty_records());
     }
 
     if control.phase matches Phase.Admitted
@@ -88,44 +109,30 @@ trusted internal func destroy_claim(pos reference: &Reference) -> Result<u64, u3
         trusted close_cancellation(reference);
 
         control.phase = Phase.Resolved;
-
-        control.retirement = Retirement.Complete;
     }
 
-    if !(control.phase matches Phase.Resolved) || !(control.retirement matches Retirement.Complete)
+    if !(control.phase matches Phase.Resolved)
     {
-        return Error(6);
+        return (false, 6, 0, bray.runtime.bootstrap.empty_records());
     }
 
-    let scheduled = &(trusted cell(reference)).scheduled;
-    let registration = core.atomic.load<u64, 1>(scheduled);
-
-    core.atomic.store<u64, 2>(scheduled, 0);
     control.source_owner = false;
 
-    if release(control)
-    {
-        // This call still borrows its independent native storage reference.
-        trusted core.target.abort();
-    }
+    let frame = std.memory.replace<usize>(&mut control.root, 0);
 
-    return Ok(registration);
-}
-
-// Ends the count of a withdrawn registration. The caller retains the cell with a count of its own.
-trusted internal func release_registered(pos reference: &Reference)
-    requires(trusted retained(owner = reference))
-    ensures(trusted retained(owner = reference))
-    when(trusted owned_reference(owner = reference))
+    let count: usize = if std.memory.replace<bool>(&mut control.registered, false)
     {
-        ensures(trusted owned_reference(owner = reference))
-    }
-    uses(intrinsic)
-{
-    let mut guard = trusted lock_cell(reference);
+        trusted bray.runtime.bootstrap.scheduler.withdraw_registration(
+            trusted bray.runtime.bootstrap.execution.scheduler_reference(trusted execution_reference(reference)),
+            trusted registration_of(reference)
+        );
 
-    if release(guard.get())
-    {
-        trusted core.target.abort();
+        yield 2;
     }
+    else
+    {
+        yield 1;
+    };
+
+    return (trusted end_references(reference, control, count = count), 0, frame, control.failure_records);
 }

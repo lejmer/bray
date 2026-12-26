@@ -165,8 +165,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     versions.push(self.runtime_version()?);
                 }
 
-                let frame_abi =
-                    ProtectedFrameAbiVersions::new(versions[0], versions[1], versions[2], versions[3], versions[4]);
+                let frame_abi = ProtectedFrameAbiVersions::new(versions[0], versions[1], versions[2], versions[3]);
 
                 let result_type = self.ty()?;
 

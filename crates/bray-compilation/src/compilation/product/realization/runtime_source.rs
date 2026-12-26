@@ -85,9 +85,6 @@ macro_rules! define_runtime_source_fields {
     (@field TaskAllocation) => { AbiField::Struct(&[U32, U64]) };
     (@field RunOutcome) => { RUN_OUTCOME };
     (@field FrameProgress) => { FRAME_PROGRESS };
-    (@field InactiveFrame) => { AbiField::Struct(&[
-        AbiField::Struct(&[USIZE, USIZE, USIZE, U64, USIZE]), AbiField::NativePointer,
-    ]) };
     (@result Void) => { None };
     (@result Never) => { None };
     (@result $kind:ident) => { Some(define_runtime_source_fields!(@field $kind)) };

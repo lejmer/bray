@@ -230,38 +230,6 @@ trusted internal func link_slot(
     return trusted &mut pointer.*;
 }
 
-// Derive a neighbor from the retained collection, never from caller-supplied
-// address bits. The shared lease freezes its linked membership while accessed.
-trusted internal func task_head_access(
-    pos owner: &Reference,
-    pos lease: &bray.runtime.bootstrap.host.HostLease
-) -> LinkAccess
-    requires(
-        trusted retained(owner = owner),
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
-    ensures(trusted retained(owner = owner), trusted link_access(owner = &result.acquisition, lease = lease))
-    borrows(owner.pointer.address)
-    uses(intrinsic)
-{
-    let mut access = trusted task_slot_access(owner, lease);
-    let slot = trusted link_slot(lease, &mut access);
-
-    let head = slot.terminal_waiters;
-
-    if head.empty()
-    {
-        trusted core.target.abort();
-    }
-
-    return
-    {
-        acquisition = LinkAcquisition {},
-        pointer = head.pointer.address
-    };
-}
-
 // End the borrow into the incoming owner before moving that owner into its
 // retained membership slot. The lease excludes both recycling and delivery.
 trusted internal func store_registration(pos owner: WaitRegistration, pos lease: &bray.runtime.bootstrap.host.HostLease)
@@ -283,7 +251,7 @@ trusted internal func store_registration(pos owner: WaitRegistration, pos lease:
             trusted core.target.abort();
         }
 
-        core.atomic.store<u32, 0>(&slot.waiting, 1);
+        core.atomic.store<usize, 0>(&slot.waiting, WAITS_FOR_EVENT);
 
         yield std.memory.address_of_mut<(WaitRegistration?)>(&mut slot.registration);
     };

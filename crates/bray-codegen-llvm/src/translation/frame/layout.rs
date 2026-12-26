@@ -10,9 +10,9 @@ use crate::mapping::LlvmTypeMappings;
 
 /// The type of one protected frame and the fields that hold storages of its body.
 ///
-/// The completion separates the fields that a new frame clears into two parts: the ones that every frame has, and the
-/// storages that the body can read before it writes them, with the activation header behind them. The storages in
-/// between keep whatever the memory holds.
+/// Every frame starts with the header of the runtime, so the address of the frame is the address of its header. The
+/// completion separates the fields that a new frame clears into two parts: the ones that every frame has, and the
+/// storages that the body can read before it writes them. The storages in between keep whatever the memory holds.
 pub(crate) struct FrameLayout<'context> {
     context_type: StructType<'context>,
     fields: BTreeMap<MirStorageId, u32>,
@@ -49,7 +49,9 @@ impl<'context> FrameLayout<'context> {
         let mut members = Vec::with_capacity(kept.len() + 5);
         let mut fields = BTreeMap::new();
 
-        members.extend(frame_prefix(context, types.map(descriptor.result_type())?));
+        let completion = types.map(descriptor.result_type())?;
+
+        members.extend(frame_prefix(context, types.target(), completion));
 
         let uncleared = kept.iter().filter(|(cleared, ..)| !cleared).count();
         let first_cleared = field_index(members.len() + uncleared)?;
@@ -58,8 +60,6 @@ impl<'context> FrameLayout<'context> {
             fields.insert(id, field_index(members.len())?);
             members.push(ty);
         }
-
-        members.push(crate::native::activation::header_type(context, types.target()).into());
 
         let context_type = context.opaque_struct_type(&format!("{name}.context"));
 
@@ -80,11 +80,10 @@ impl<'context> FrameLayout<'context> {
 
     /// Returns the parts of a new frame that start as zero, as fields: from the first one up to the second one, or up to
     /// the end of the frame.
-    pub(super) const fn cleared(&self) -> [(u32, Option<u32>); 2] {
-        [
-            (0, Some(FRAME_COMPLETION_FIELD)),
-            (self.first_cleared, None),
-        ]
+    pub(super) fn cleared(&self) -> impl Iterator<Item = (u32, Option<u32>)> {
+        let storages = (self.first_cleared < self.context_type.count_fields()).then_some((self.first_cleared, None));
+
+        std::iter::once((0, Some(FRAME_COMPLETION_FIELD))).chain(storages)
     }
 }
 

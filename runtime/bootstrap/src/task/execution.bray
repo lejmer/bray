@@ -11,6 +11,7 @@ using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.activation;
 using internal bray.runtime.bootstrap.activation.run;
 using internal bray.runtime.bootstrap.host.product;
+using internal bray.runtime.bootstrap.scheduler;
 
 // Returns what the task needs in order to run next.
 trusted internal func next_execution(pos owner: &Reference) -> bray.runtime.bootstrap.activation.requirements.Execution
@@ -31,8 +32,8 @@ trusted internal func next_execution(pos owner: &Reference) -> bray.runtime.boot
     return control.execution;
 }
 
-// A dispatch keeps its own cell reference until all producer and notification
-// callbacks have returned. The active bit is only a branch condition. The
+// The dispatcher keeps the cell until all producer and notification callbacks
+// have returned. The active bit is only a branch condition. The
 // producer-issued contract on the complete carrier supplies authority.
 // Like a lock acquisition, this noncopy marker is issued only after acquiring
 // the actual cell reservation. It stays within the complete Dispatch carrier.
@@ -48,29 +49,25 @@ internal struct Dispatch
     reference: &Reference;
     // The context of the dispatching thread.
     driver: usize;
+    // This thread as the one that takes a task next.
+    follower: bray.runtime.bootstrap.scheduler.Follower;
     root: usize;
     active: bool;
-    // The task has an outcome, so its frame has nothing left to run.
-    finished: bool;
-    // The source took the outcome and asked for the retirement of the frame.
-    retires: bool;
     // The dispatch started with a worker failure, which only it can clear.
     failed: bool;
 }
 
 // Producer callbacks contain abnormal outcomes in Progress. This claim stays
-// inside dispatch and is released once after every returned scheduling outcome.
-// Explicit release avoids admitting a fallible local destructor during cleanup.
-// A task without an outcome suspends here with what it needs next. The result
-// tells whether the task has a worker failure, which another thread can have
-// recorded in the meantime.
+// inside dispatch. A finished task ends it with its outcome, and every other one
+// suspends here with what it needs next. Explicit release avoids admitting a
+// fallible local destructor during cleanup. The result tells whether the task has
+// a worker failure, which another thread can have recorded in the meantime.
 trusted internal func release_dispatch(
     pos owner: Dispatch,
     pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
     pos failure: &bray.runtime.bootstrap.worker.Failure
 ) -> bool
     requires(owner.active, trusted dispatch_acquired(owner = &owner.acquisition))
-    uses(intrinsic)
 {
     let reference = trusted dispatch_reference(&owner);
     let mut guard = trusted lock_cell(reference);
@@ -79,28 +76,12 @@ trusted internal func release_dispatch(
 
     if owner.failed
     {
-        control.failure =
-        {
-            stage = failure.stage,
-            category = failure.category,
-            native_code = failure.native_code
-        };
+        control.failure = failure.*;
     }
 
-    if !owner.finished && control.phase matches Phase.Executing
-    {
-        suspend(control, execution.*);
-    }
+    suspend(control, execution.*);
 
-    let failed = control.failure.stage != 0;
-
-    if end_dispatch(control)
-    {
-        // The enclosing native reference remains owned through return.
-        trusted core.target.abort();
-    }
-
-    return failed;
+    return control.failure.stage != 0;
 }
 
 trusted internal func dispatch_reference(pos owner: &Dispatch) -> &Reference
@@ -114,7 +95,8 @@ trusted internal func dispatch_reference(pos owner: &Dispatch) -> &Reference
 // Also returns the worker failure that the task has to learn of.
 trusted internal func acquire_dispatch(
     pos reference: &Reference,
-    pos driver: usize
+    pos driver: usize,
+    pos follower: bray.runtime.bootstrap.scheduler.Follower
 ) -> (Dispatch, bray.runtime.bootstrap.worker.Failure)
     requires(trusted retained(owner = reference), trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(
@@ -124,11 +106,11 @@ trusted internal func acquire_dispatch(
     )
     uses(intrinsic)
 {
-    let available = core.atomic.load<u32, 0>(&(trusted cell(reference)).waiting) == 0 || trusted withdraw_stale_wait(
+    let available = core.atomic.load<usize, 0>(&(trusted cell(reference)).waiting) == 0 || trusted withdraw_stale_wait(
         reference
     );
 
-    let (root, finished, retires, failure) =
+    let (root, failure) =
     {
         let mut guard = trusted lock_cell(reference);
         let control = guard.get();
@@ -141,24 +123,16 @@ trusted internal func acquire_dispatch(
                 acquisition = DispatchAcquisition {},
                 reference = reference,
                 driver = driver,
+                follower = follower,
                 root = 0,
                 active = false,
-                finished = false,
-                retires = false,
                 failed = failure.stage != 0
             };
 
             return (refused, failure);
         }
 
-        let resolved = control.phase matches Phase.Resolved;
-
-        yield (
-            control.root,
-            resolved || control.phase matches Phase.Terminal(_),
-            resolved && control.retirement matches Retirement.Requested,
-            failure
-        );
+        yield (control.root, failure);
     };
 
     if root == 0
@@ -171,10 +145,9 @@ trusted internal func acquire_dispatch(
         acquisition = DispatchAcquisition {},
         reference = reference,
         driver = driver,
+        follower = follower,
         root = root,
         active = true,
-        finished = finished,
-        retires = retires,
         failed = failure.stage != 0
     };
 

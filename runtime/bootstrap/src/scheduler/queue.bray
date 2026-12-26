@@ -175,7 +175,7 @@ trusted internal func enqueue(pos state: &mut State, pos index: usize, pos cause
     let row = entry(state, index);
 
     row.order = order;
-    row.phase = 1;
+    row.phase = Phase.Ready;
     row.cause = cause;
     row.queue = owner;
     row.previous = tail;
@@ -193,6 +193,33 @@ trusted internal func enqueue(pos state: &mut State, pos index: usize, pos cause
     queue(state, owner).tail = index;
 }
 
+// Makes a task ready again. A running one becomes ready when its turn ends. True means that it is in its queue now.
+trusted internal func make_ready(pos state: &mut State, pos index: usize, pos cause: u32) -> bool
+{
+    let row = entry(state, index);
+
+    match row.phase
+    {
+        case Phase.Waits
+        {
+            enqueue(state, index, cause);
+
+            return true;
+        }
+        case Phase.Runs
+        {
+            if row.pending == 0
+            {
+                row.pending = cause;
+            }
+
+            return false;
+        }
+        case Phase.Ready | Phase.Ended { return false; }
+    }
+}
+
+// Returns 1 if the task entered its queue, 0 if that wasn't necessary, and 2 for a task that isn't registered.
 trusted internal func wake_registration(
     pos owner: &Reference,
     pos registration: u64,
@@ -215,31 +242,10 @@ trusted internal func wake_registration(
             return 2;
         }
 
-        let row = entry(state, index);
-
-        if row.phase == 1
+        if !make_ready(state, index, cause)
         {
             return 0;
         }
-
-        if row.phase == 2 && row.pending != 0
-        {
-            return 0;
-        }
-
-        if row.wakes != std.numeric.U64_MAX
-        {
-            row.wakes += 1;
-        }
-
-        if row.phase == 2
-        {
-            row.pending = cause;
-
-            return 0;
-        }
-
-        enqueue(state, index, cause);
 
         yield ready_audience(entry(state, index).lane, follower);
     };
@@ -249,58 +255,112 @@ trusted internal func wake_registration(
     return 1;
 }
 
-// True means that a thread has acquired the task and now has to end what the registration kept.
-trusted internal func withdraw_registration(pos owner: &Reference, pos registration: u64) -> bool
+// Ends the last turn of a task, and makes the one that waits for its outcome ready. The audience has to learn of it
+// once the outcome is visible. False means that the row stays until `withdraw_registration`, because the tasks that
+// this one started need to know who receives its result.
+trusted internal func finish_registration(
+    pos owner: &Reference,
+    pos registration: u64,
+    pos waiter: u64,
+    pos follower: Follower
+) -> (Audience, bool)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
+    uses(intrinsic)
+{
+    let value = trusted domain(owner);
+    let mut guard = trusted lock(value);
+    let state = guard.get();
+    let index = index_of(state, registration);
+    let waiting = index_of(state, waiter);
+    let row = entry(state, index);
+
+    if !(row.phase matches Phase.Runs) || !row.slot
+    {
+        trusted core.target.abort();
+    }
+
+    let watched = row.watched;
+    let below = row.waiter;
+    let childless = row.first_child == 0;
+
+    row.slot = false;
+    row.phase = Phase.Ended;
+
+    let receiver = if waiting == 0
+    {
+        yield index_of(state, below);
+    }
+    else
+    {
+        yield waiting;
+    };
+
+    let vacated = childless || receiver != 0;
+
+    if vacated
+    {
+        vacate(state, index, receiver);
+    }
+
+    let freed = release_running(state, value.limit);
+    let woken = waiting != 0 && make_ready(state, waiting, WAKE_EXPLICIT);
+
+    let audience = if watched || freed || state.selective
+    {
+        yield Audience.Everyone;
+    }
+    else if woken
+    {
+        yield ready_audience(entry(state, waiting).lane, follower);
+    }
+    else
+    {
+        yield Audience.Nobody;
+    };
+
+    return (audience, vacated);
+}
+
+// Ends the row that a finished task left to the tasks that it started.
+trusted internal func withdraw_registration(pos owner: &Reference, pos registration: u64)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+    uses(intrinsic)
 {
     let value = trusted domain(owner);
 
-    let (audience, acquired): (Audience, bool) =
+    let audience: Audience =
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
         let index = index_of(state, registration);
 
-        if index == 0
+        if !(entry(state, index).phase matches Phase.Ended)
         {
-            return false;
+            trusted core.target.abort();
         }
 
-        if entry(state, index).phase == 1
-        {
-            unlink(state, index);
-        }
+        vacate(state, index, 0);
 
-        leave_family(state, index);
-
-        let free = state.free;
-        let row = entry(state, index);
-        let slot = row.slot;
-        let movable = row.lane.placement == 0;
-
-        row.slot = false;
-        row.phase = 3;
-        row.next = free;
-        row.previous = 0;
-        row.pending = 0;
-
-        state.free = index;
-        state.available += 1;
-
-        if movable
-        {
-            state.movable -= 1;
-        }
-
-        let freed = slot && release_running(state, value.limit);
-
-        yield (everyone_if(freed || state.selective), slot);
+        yield everyone_if(state.selective);
     };
 
     announce(value, audience);
+}
 
-    return acquired;
+trusted internal func vacate(pos state: &mut State, pos index: usize, pos receiver: usize)
+{
+    leave_family(state, index, receiver);
+
+    let row = entry(state, index);
+
+    row.registration = 0;
+
+    if row.lane.placement == 0
+    {
+        state.movable -= 1;
+    }
 }
 
 // Gives a slot back. A thread can wait for it only if every slot was in use.

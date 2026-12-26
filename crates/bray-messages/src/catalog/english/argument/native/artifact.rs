@@ -574,7 +574,6 @@ const fn format_english_frame_operation(operation: bray_diagnostics::DiagnosticF
         Operation::TaskBroadcast => "cancellation broadcast",
         Operation::LifecycleResolution => "lifecycle resolution",
         Operation::CompletionMove => "completion transfer",
-        Operation::Destruction => "task storage destruction",
     }
 }
 

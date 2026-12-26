@@ -4,95 +4,69 @@ use inkwell::module::Module;
 use inkwell::types::StructType;
 use inkwell::values::{GlobalValue, StructValue};
 
-pub(crate) fn lease_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
-    let integer = crate::native::pointer_integer_type(context, target);
-
-    context.struct_type(
-        &[
-            integer.into(),
-            integer.into(),
-            integer.into(),
-            context.i64_type().into(),
-            integer.into(),
-        ],
-        false,
-    )
-}
-
+/// The storage of one frame: its size and its alignment.
 pub(crate) fn descriptor_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
     let integer = crate::native::pointer_integer_type(context, target);
 
-    context.struct_type(
-        &[
-            context.i8_type().array_type(32).into(),
-            integer.into(),
-            integer.into(),
-        ],
-        false,
-    )
+    context.struct_type(&[integer.into(), integer.into()], false)
 }
 
 pub(crate) fn descriptor_value<'context>(
     context: &'context Context,
     target: &CodegenTarget,
-    identity: [u8; 32],
     bytes: u64,
     alignment: u32,
 ) -> StructValue<'context> {
     let integer = crate::native::pointer_integer_type(context, target);
 
-    let identity = crate::native::identity_value(context, identity);
-
     descriptor_type(context, target).const_named_struct(&[
-        identity.into(),
         integer.const_int(bytes, false).into(),
         integer.const_int(u64::from(alignment), false).into(),
     ])
 }
 
+/// Returns the address and the number of the descriptors that admit the frames of `requirements`. A synchronous
+/// invocation has no frame.
 pub(crate) fn descriptors<'context>(
     module: &Module<'context>,
     builder: &inkwell::builder::Builder<'context>,
     requirements: &[bray_codegen::CodegenCleanupRequirement],
-    types: &mut super::LlvmTypeMappings<'context, '_>,
-) -> Result<inkwell::values::PointerValue<'context>, bray_codegen::CodegenFailure> {
+    types: &super::LlvmTypeMappings<'context, '_>,
+) -> Result<(inkwell::values::PointerValue<'context>, inkwell::values::IntValue<'context>), bray_codegen::CodegenFailure>
+{
     use bray_codegen::CodegenFailure;
 
     let context = types.context();
     let descriptor = descriptor_type(context, types.target());
 
-    let count = u32::try_from(requirements.len()).expect("cleanup descriptor count fits native array");
+    let globals = requirements
+        .iter()
+        .filter(|requirement| requirement.execution() == bray_symbols::CallableExecution::Asynchronous)
+        .map(|requirement| storage_descriptor(module, types.mappings(), requirement.callable()).as_pointer_value())
+        .collect::<Vec<_>>();
 
-    let ty = descriptor.array_type(count);
+    let count = crate::native::pointer_integer_type(context, types.target())
+        .const_int(u64::try_from(globals.len()).expect("descriptor count fits native ABI"), false);
+
+    // One descriptor is an array of one descriptor.
+    if let [global] = globals[..] {
+        return Ok((global, count));
+    }
+
+    if globals.is_empty() {
+        return Ok((context.ptr_type(inkwell::AddressSpace::default()).const_null(), count));
+    }
+
+    let ty = descriptor.array_type(u32::try_from(globals.len()).expect("cleanup descriptor count fits native array"));
     let mut value = ty.get_undef();
 
-    for (index, requirement) in requirements.iter().enumerate() {
-        let element = if requirement.execution() == bray_symbols::CallableExecution::Asynchronous {
-            let global = storage_descriptor(module, types.mappings(), requirement.callable());
-
-            builder
-                .build_load(descriptor, global.as_pointer_value(), "cleanup.descriptor")
-                .map_err(CodegenFailure::backend_library)?
-                .into_struct_value()
-        } else {
-            let completion = types.map(requirement.completion())?;
-
-            descriptor_value(
-                context,
-                types.target(),
-                requirement.identity(),
-                types.target_data().get_store_size(&completion),
-                types.target_data().get_abi_alignment(&completion),
-            )
-        };
+    for (index, global) in (0..).zip(globals) {
+        let element = builder
+            .build_load(descriptor, global, "cleanup.descriptor")
+            .map_err(CodegenFailure::backend_library)?;
 
         value = builder
-            .build_insert_value(
-                value,
-                element,
-                u32::try_from(index).expect("descriptor index fits its array"),
-                "cleanup.descriptors",
-            )
+            .build_insert_value(value, element, index, "cleanup.descriptors")
             .map_err(CodegenFailure::backend_library)?
             .into_array_value();
     }
@@ -101,7 +75,7 @@ pub(crate) fn descriptors<'context>(
 
     builder.build_store(pointer, value).map_err(CodegenFailure::backend_library)?;
 
-    Ok(pointer)
+    Ok((pointer, count))
 }
 
 pub(crate) fn bundle<'context>(

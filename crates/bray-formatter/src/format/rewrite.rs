@@ -116,7 +116,6 @@ fn contains_comment(node: &ConditionalExpressionSyntax) -> bool {
     syntax_node_view(node).tokens().any(|token| {
         token
             .leading_trivia()
-            .iter()
             .chain(token.trailing_trivia())
             .any(|trivia| trivia.kind() != SyntaxKind::WhitespaceTrivia)
     })

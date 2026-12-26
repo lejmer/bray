@@ -180,11 +180,11 @@ impl InspectionTrivia {
     }
 }
 
-pub(crate) fn trivia_entries(snapshot: &SourceSnapshot, trivia: &[SyntaxTrivia]) -> Vec<InspectionTrivia> {
-    trivia
-        .iter()
-        .map(|trivia| InspectionTrivia::from_trivia(snapshot, trivia))
-        .collect()
+pub(crate) fn trivia_entries(
+    snapshot: &SourceSnapshot,
+    trivia: impl Iterator<Item = SyntaxTrivia>,
+) -> Vec<InspectionTrivia> {
+    trivia.map(|trivia| InspectionTrivia::from_trivia(snapshot, &trivia)).collect()
 }
 
 pub(crate) fn trivia_summary(leading: &[InspectionTrivia], trailing: &[InspectionTrivia]) -> String {
