@@ -61,8 +61,10 @@ fn main() -> ExitCode {
     let target = graph
         .targets()
         .iter()
-        .find(|target| target.name() == cli.target.as_str() || target.identity().as_str() == cli.target.as_str())
-        .map(|target| target.identity().clone());
+        .find(|target| {
+            target.name() == cli.target.as_str() || target.selection().native().as_str() == cli.target.as_str()
+        })
+        .map(|target| target.selection());
 
     let Some(target) = target else {
         return write_failure(

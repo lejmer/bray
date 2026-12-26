@@ -9,6 +9,11 @@ impl DiagnosticArg {
         )
     }
 
+    /// Creates an argument for a CPU name that the selected target does not offer.
+    pub fn unavailable_cpu(cpu: crate::DiagnosticUnavailableCpu) -> Self {
+        Self::new(DiagnosticArgName::UnavailableCpu, DiagnosticArgValue::UnavailableCpu(cpu))
+    }
+
     /// Creates an exact command-selection problem argument.
     pub fn project_selection_problem(problem: crate::DiagnosticProjectSelectionProblem) -> Self {
         Self::new(

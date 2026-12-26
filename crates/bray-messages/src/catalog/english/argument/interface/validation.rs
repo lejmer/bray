@@ -132,6 +132,12 @@ pub(crate) fn format_english_interface_validation_failure(
             format_hex_bytes(actual),
             format_hex_bytes(expected),
         ),
+        Failure::ImplementationCpuMismatch { selected, required } => format!(
+            "the package was built for CPU {required}, but this build must run on CPU {selected}. Build the package for \
+             {selected}, or select {required} for this build",
+            required = format_english_quoted_code(required.as_str()),
+            selected = format_english_quoted_code(selected.as_str()),
+        ),
         Failure::ExecutableTemplateTargetMismatch { expected, actual } => format!(
             "executable template was lowered for target contract 0x{}, but target contract 0x{} is required",
             format_hex_bytes(actual),

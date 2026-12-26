@@ -216,7 +216,11 @@ pub(super) fn build_selected_targets(
 
             build_product_bundle(product, version, source, output, std::slice::from_ref(&target), profile)
         }
-        None => build_product_bundle(product, version, source, output, product.targets(), profile),
+        None => {
+            let targets = product.targets().iter().map(|target| target.identity()).collect::<Vec<_>>();
+
+            build_product_bundle(product, version, source, output, &targets, profile)
+        }
     }
 }
 
@@ -535,8 +539,9 @@ fn build_target(
     let selected = SelectedTarget::for_identity(target).ok_or_else(|| BuildError::UnsupportedTarget(target.clone()))?;
 
     let native = selected
-        .native_target()
-        .ok_or_else(|| BuildError::UnsupportedTarget(target.clone()))?;
+        .build_target()
+        .ok_or_else(|| BuildError::UnsupportedTarget(target.clone()))?
+        .native();
 
     let native_links = crate::standard_library::os_bindings::native_links(selected.profile().identity())
         .map_err(BuildError::OsBindings)?;

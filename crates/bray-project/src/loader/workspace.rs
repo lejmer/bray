@@ -5,7 +5,7 @@ use std::sync::Arc;
 use bray_diagnostics::DiagnosticProjectManifestField as Field;
 use bray_standard_library::{PackageSourceAuthority, is_public_standard_library_package};
 use bray_symbols::{PackageIdentity, PackageVersion, ProductKind};
-use bray_target::{NativeTarget, TargetIdentity};
+use bray_target::{BuildTarget, NativeTarget, TargetIdentity};
 
 use crate::manifest::{ProjectDocumentText, TargetManifest, WorkspacePackageManifest, decode_workspace_manifest};
 use crate::{ProjectGraph, ProjectLoadError, ProjectPackage, ProjectPath, ProjectTarget, WORKSPACE_MANIFEST_FILE_NAME};
@@ -134,7 +134,7 @@ fn load_targets(
                 ));
             };
 
-            let Some(target) = NativeTarget::for_identity(&identity) else {
+            let Some(native) = NativeTarget::for_identity(&identity) else {
                 return Err(ProjectLoadError::unknown_target(
                     workspace_manifest_path.to_path_buf(),
                     Field::TargetIdentity,
@@ -142,7 +142,17 @@ fn load_targets(
                 ));
             };
 
-            Ok(ProjectTarget::new(name, target.profile()))
+            let selection = match &target.cpu {
+                Some(cpu) => BuildTarget::for_cpu_name(native, cpu.as_str()).ok_or_else(|| {
+                    ProjectLoadError::unknown_cpu(
+                        workspace_manifest_path.to_path_buf(),
+                        native.unavailable_cpu(DiagnosticSnippet::of(cpu)),
+                    )
+                })?,
+                None => native.into(),
+            };
+
+            Ok(ProjectTarget::new(name, selection))
         })
         .collect::<Result<Vec<_>, ProjectLoadError>>()?;
 
@@ -159,12 +169,12 @@ fn load_targets(
     for (index, target) in targets.iter().enumerate() {
         if targets[index + 1..]
             .iter()
-            .any(|candidate| candidate.identity() == target.identity())
+            .any(|candidate| candidate.selection() == target.selection())
         {
             return Err(ProjectLoadError::duplicate_selection(
                 workspace_manifest_path.to_path_buf(),
                 Field::TargetIdentity,
-                DiagnosticSnippet::of(target.identity()),
+                DiagnosticSnippet::of(&target.selection()),
             ));
         }
     }

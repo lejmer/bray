@@ -592,8 +592,7 @@ mod tests {
             .iter()
             .find(|target| target.name() == "x86-64-linux")
             .unwrap_or_else(|| panic!("standard library should declare x86-64-linux"))
-            .identity()
-            .clone();
+            .selection();
 
         let source = root.join("std").join("src").join("io.bray");
 

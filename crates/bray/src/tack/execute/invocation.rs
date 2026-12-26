@@ -801,6 +801,54 @@ mod tests {
     }
 
     #[test]
+    fn a_product_is_checked_for_every_cpu_that_its_targets_name() {
+        let workspace = ProjectWorkspace::basic();
+        let executor = RecordingExecutor::default();
+
+        for (path, target, both) in [
+            (
+                "bray-workspace.json",
+                r#""identity": "x86_64-unknown-linux-gnu""#,
+                r#""identity": "x86_64-unknown-linux-gnu"},
+                {"name": "modern", "identity": "x86_64-unknown-linux-gnu", "cpu": "x86-64-v3""#,
+            ),
+            ("app/bray-package.json", r#"["native"]"#, r#"["native", "modern"]"#),
+        ] {
+            let manifest = std::fs::read_to_string(workspace.path().join(path)).expect("the fixture has the manifest");
+
+            assert!(manifest.contains(target), "{manifest}");
+
+            workspace.write(path, &manifest.replace(target, both));
+        }
+
+        let result = run_tack_result_with_input(
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.path().as_os_str().to_os_string(),
+                "check".into(),
+            ],
+            &executor,
+            Cursor::new(Vec::new()),
+        );
+
+        assert_eq!(result.exit_code(), ExitCode::SUCCESS, "{result:#?}");
+
+        let requests = executor.requests();
+
+        assert_eq!(requests.len(), 2);
+
+        for cpu in ["x86-64", "x86-64-v3"] {
+            assert!(
+                requests
+                    .iter()
+                    .any(|request| has_argument_pair(&request.arguments, "--cpu", cpu)),
+                "{cpu}: {requests:#?}"
+            );
+        }
+    }
+
+    #[test]
     fn check_invokes_the_compiler_for_the_selected_project_product() {
         let workspace = ProjectWorkspace::basic();
         let executor = RecordingExecutor::default();

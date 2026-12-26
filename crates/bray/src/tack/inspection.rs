@@ -46,7 +46,8 @@ impl ProjectInspection {
                 .iter()
                 .map(|target| ProjectTargetInspection {
                     name: target.name().to_owned(),
-                    identity: target.identity().as_str().to_owned(),
+                    identity: target.selection().native().as_str().to_owned(),
+                    cpu: target.selection().cpu().as_str(),
                 })
                 .collect(),
             packages: graph
@@ -87,7 +88,7 @@ impl ProjectInspection {
         let mut text = format!("kind: {}\noutput_root: {}\n", self.kind, self.output_root);
 
         for target in &self.targets {
-            text.push_str(&format!("target {}: {}\n", target.name, target.identity));
+            text.push_str(&format!("target {}: {} ({})\n", target.name, target.identity, target.cpu));
         }
 
         for package in &self.packages {
@@ -113,6 +114,7 @@ impl ProjectInspection {
 struct ProjectTargetInspection {
     name: String,
     identity: String,
+    cpu: &'static str,
 }
 
 #[derive(Serialize)]

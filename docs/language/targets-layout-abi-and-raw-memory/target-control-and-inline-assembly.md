@@ -67,8 +67,35 @@ task and does not observe cancellation.
 
 The selected target profile determines its instruction set, guaranteed instruction features, register classes, physical
 registers, supported clobber ABIs, and inline-assembly availability. WebAssembly profiles reject inline assembly.
+
+A target profile has one CPU. The program runs on that CPU and on every CPU that has all of its features. A product that
+selects no CPU gets the oldest one of its target. These are the CPUs:
+
+| CPU         | Targets               | Added features                                                                 |
+|-------------|-----------------------|--------------------------------------------------------------------------------|
+| `x86-64`    | 64-bit x86            | `cmov`, `cx8`, `fxsr`, `mmx`, `sse`, `sse2`, `x87`                             |
+| `x86-64-v2` | 64-bit x86            | `crc32`, `cx16`, `popcnt`, `sahf`, `sse3`, `ssse3`, `sse4.1`, `sse4.2`         |
+| `x86-64-v3` | 64-bit x86            | `avx`, `avx2`, `bmi`, `bmi2`, `f16c`, `fma`, `lzcnt`, `movbe`, `xsave`         |
+| `x86-64-v4` | 64-bit x86            | `avx512bw`, `avx512cd`, `avx512dq`, `avx512f`, `avx512vl`                      |
+| `generic`   | 64-bit Arm, not macOS | `fp-armv8`, `neon`                                                             |
+| `apple-m1`  | 64-bit Arm macOS      | the features of `generic` and the ones listed below                            |
+
+The features that `apple-m1` adds are `aes`, `altnzcv`, `ccdp`, `ccidx`, `ccpp`, `complxnum`, `crc`, `dit`, `dotprod`,
+`flagm`, `fp16fml`, `fptoint`, `fullfp16`, `jsconv`, `lse`, `pauth`, `perfmon`, `predres`, `ras`, `rcpc`, `rdm`, `sb`,
+`sha2`, `sha3`, `specrestrict` and `ssbs`.
+
+Each x86 CPU also has the features of the rows above it. No other CPU can be selected, and a single feature can't be
+selected. The same name therefore always selects the same program.
+
+A package built for one CPU can be used by a product for a newer CPU. Using it in a product for an older CPU is an error.
+
 `core.target.feature_enabled` accepts a string literal and returns whether that feature is guaranteed by the selected
-profile.
+profile. Code in a package that was built earlier gets the answer for the CPU that the package was built for. An instance
+of a generic declaration that the product itself creates gets the answer for the CPU of the product.
+
+Some registers need a CPU feature. On x86, the `ymm` registers need `avx`. The `zmm` registers, `xmm16` to `xmm31`,
+`ymm16` to `ymm31` and the mask registers `k0` to `k7` need `avx512f`. The mask registers are available only as
+clobbers. An assembly operation that uses a register without its feature is rejected.
 
 Assembly feature lists are comma-separated literal feature names. Every named feature must be guaranteed by the selected
 profile. Unsupported or dynamically computed feature requirements are rejected.
@@ -103,7 +130,8 @@ output, `$1` for its tied input, and `$2` for the pure input.
 
 The clobber literal is a comma-separated list of target registers and the portable names `memory`, `cc`, `flags`,
 `dirflag`, and `fpsr`. `abi:C` and `abi:system` request the selected target's exact caller-saved register set when that
-ABI exists. Unknown registers, clobbers, and ABIs are rejected.
+ABI exists. The set includes the registers that the selected CPU adds. Unknown registers, clobbers, and ABIs are
+rejected.
 
 The option value is a literal bit set:
 

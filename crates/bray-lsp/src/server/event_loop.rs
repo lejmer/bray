@@ -7,7 +7,7 @@ use bray_compilation::{CancellationToken, WorkerBudget};
 use bray_messages::DiagnosticRenderer;
 use bray_project::ProjectGraph;
 use bray_standard_library::StandardLibraryRoot;
-use bray_target::TargetIdentity;
+use bray_target::BuildTarget;
 use bray_tooling::MessageCatalogSelection;
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use serde_json::Value;
@@ -36,7 +36,7 @@ pub(super) struct Work {
 pub struct LanguageServer {
     workspace_root: PathBuf,
     graph: Arc<ProjectGraph>,
-    target: TargetIdentity,
+    target: BuildTarget,
     standard_library: Option<StandardLibraryRoot>,
     worker_budget: WorkerBudget,
     messages: MessageCatalogSelection,
@@ -52,7 +52,7 @@ impl LanguageServer {
     pub fn new(
         workspace_root: impl Into<PathBuf>,
         graph: Arc<ProjectGraph>,
-        target: TargetIdentity,
+        target: BuildTarget,
         standard_library: Option<StandardLibraryRoot>,
         worker_budget: WorkerBudget,
         messages: MessageCatalogSelection,

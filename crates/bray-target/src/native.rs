@@ -2,9 +2,9 @@ use std::borrow::Cow;
 use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
 
 use crate::{
-    Endianness, ObjectFormat, TargetArchitecture, TargetAtomicRepresentationSupport, TargetAtomicSupport,
-    TargetCDataModel, TargetIdentity, TargetMachineProperties, TargetNativeSymbolSupport, TargetOperationSupport,
-    TargetProfile, TargetProperties, TargetScalarKind,
+    BuildTarget, Endianness, ObjectFormat, TargetArchitecture, TargetAtomicRepresentationSupport, TargetAtomicSupport,
+    TargetCDataModel, TargetCpu, TargetIdentity, TargetMachineProperties, TargetNativeSymbolSupport,
+    TargetOperationSupport, TargetProfile, TargetProperties, TargetScalarKind,
 };
 
 /// Native target profiles provided by the Bray toolchain.
@@ -96,11 +96,17 @@ impl NativeTarget {
         }
     }
 
-    /// Returns the canonical backend CPU selection.
-    pub const fn cpu(self) -> &'static str {
+    /// Returns the CPUs that a program for this target can require. The first one is the default and the oldest.
+    pub const fn cpus(self) -> &'static [TargetCpu] {
         match self {
-            Self::X86_64LinuxGnu | Self::X86_64WindowsMsvc | Self::X86_64MacOs => "x86-64",
-            Self::Aarch64LinuxGnu | Self::Aarch64WindowsMsvc | Self::Aarch64MacOs => "generic",
+            Self::X86_64LinuxGnu | Self::X86_64WindowsMsvc | Self::X86_64MacOs => &[
+                TargetCpu::X86_64,
+                TargetCpu::X86_64V2,
+                TargetCpu::X86_64V3,
+                TargetCpu::X86_64V4,
+            ],
+            Self::Aarch64LinuxGnu | Self::Aarch64WindowsMsvc => &[TargetCpu::Generic],
+            Self::Aarch64MacOs => &[TargetCpu::AppleM1],
         }
     }
 
@@ -109,8 +115,13 @@ impl NativeTarget {
         TargetIdentity::try_new(self.as_str()).unwrap_or_else(|| panic!("native target identity must be valid"))
     }
 
-    /// Returns the complete language-level target profile.
+    /// Returns the complete language-level target profile for the default CPU.
     pub fn profile(self) -> TargetProfile {
+        BuildTarget::from(self).profile()
+    }
+
+    /// Returns the profile that a CPU selection completes.
+    pub(crate) fn base_profile(self) -> TargetProfile {
         let pointer_width = NonZeroU16::new(64).unwrap_or(NonZeroU16::MIN);
         let pointer_alignment = NonZeroU32::new(8).unwrap_or(NonZeroU32::MIN);
         let stack_alignment = NonZeroU32::new(16).unwrap_or(NonZeroU32::MIN);
@@ -145,11 +156,6 @@ impl NativeTarget {
     /// Returns the native target with the supplied canonical identity.
     pub fn for_identity(identity: &TargetIdentity) -> Option<Self> {
         Self::ALL.into_iter().find(|target| target.as_str() == identity.as_str())
-    }
-
-    /// Returns the native target represented by an exact target profile.
-    pub fn for_profile(profile: &TargetProfile) -> Option<Self> {
-        Self::for_identity(profile.identity()).filter(|target| target.profile() == *profile)
     }
 
     /// Returns the native target matching the compiler host when one is provided.
@@ -253,7 +259,8 @@ mod tests {
 
     use super::NativeTarget;
     use crate::{
-        Endianness, ObjectFormat, TargetArchitecture, TargetAtomicRepresentation, TargetCScalarKind, TargetScalarKind,
+        BuildTarget, Endianness, ObjectFormat, TargetArchitecture, TargetAtomicRepresentation, TargetCScalarKind,
+        TargetScalarKind,
     };
 
     #[test]
@@ -400,7 +407,7 @@ mod tests {
             let profile = target.profile();
 
             assert_eq!(NativeTarget::for_identity(profile.identity()), Some(target));
-            assert_eq!(NativeTarget::for_profile(&profile), Some(target));
+            assert_eq!(BuildTarget::for_profile(&profile), Some(target.into()));
 
             let altered = crate::TargetProfile::try_new(
                 profile.identity().clone(),
@@ -413,7 +420,7 @@ mod tests {
             .expect("a native identity can carry a different operation contract");
 
             assert_eq!(NativeTarget::for_identity(altered.identity()), Some(target));
-            assert_eq!(NativeTarget::for_profile(&altered), None);
+            assert_eq!(BuildTarget::for_profile(&altered), None);
         }
     }
 }

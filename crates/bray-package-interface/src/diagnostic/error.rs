@@ -1,4 +1,5 @@
 use bray_diagnostics::{Diagnostic, DiagnosticBag};
+use bray_target::TargetCpu;
 
 use crate::section::InterfaceSectionTag;
 use crate::{
@@ -202,6 +203,13 @@ pub enum InterfaceValidationError {
         expected: [u8; 32],
         /// Configuration identity retained by the implementation artifact.
         actual: [u8; 32],
+    },
+    /// A package implementation artifact contains code that the selected CPU cannot run.
+    ImplementationCpuMismatch {
+        /// CPU that the consumer has to support.
+        selected: TargetCpu,
+        /// CPU that the implementation artifact was built for.
+        required: TargetCpu,
     },
     /// An executable template was lowered for a different target contract.
     ExecutableTemplateTargetMismatch {

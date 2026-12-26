@@ -1,4 +1,19 @@
-use super::super::source::{format_english_path, format_english_quoted_text};
+use super::super::source::{format_english_path, format_english_quoted_code, format_english_quoted_text};
+
+pub(crate) fn format_english_unavailable_cpu(cpu: &bray_diagnostics::DiagnosticUnavailableCpu) -> String {
+    let available = cpu
+        .available
+        .iter()
+        .map(|name| format_english_quoted_code(name.as_str()))
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    format!(
+        "CPU {} is not available for target {}. Select one of these CPUs: {available}",
+        format_english_quoted_text(cpu.cpu.bounded()),
+        format_english_quoted_code(cpu.target.as_str()),
+    )
+}
 
 pub(crate) fn format_english_project_selection_problem(
     problem: &bray_diagnostics::DiagnosticProjectSelectionProblem,
@@ -86,6 +101,7 @@ pub(crate) fn format_english_project_selection_problem(
         Problem::UnknownTarget(value) => {
             format!("project has no target {}", format_english_quoted_text(value.bounded()))
         }
+        Problem::UnavailableCpu(cpu) => format_english_unavailable_cpu(cpu),
         Problem::ProductTargetUnavailable { product, target } => format!(
             "product {} is not available for target {}",
             format_english_quoted_text(product.as_str()),

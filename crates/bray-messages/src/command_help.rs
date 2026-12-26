@@ -183,6 +183,8 @@ pub const PRODUCT_LIBRARY: &str = "A reusable library product";
 pub const PRODUCT_EXECUTABLE: &str = "An executable application product";
 /// Describes test products.
 pub const PRODUCT_TEST: &str = "A test-host product";
+/// Describes CPU selection.
+pub const CPU: &str = "Require at least this CPU, such as x86-64-v3. The default is the oldest CPU of the target";
 /// Describes Linux GNU x86-64 target selection.
 pub const TARGET_X86_64_LINUX_GNU: &str = "64-bit x86 Linux using the GNU platform ABI";
 /// Describes Linux GNU AArch64 target selection.

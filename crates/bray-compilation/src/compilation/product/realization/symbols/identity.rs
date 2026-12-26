@@ -69,6 +69,7 @@ impl Compilation {
             provider.hash(&mut hasher);
 
             hash_specialization(realization, &mut hasher);
+            realization.key().target().hash(&mut hasher);
 
             return binary_symbol_name(target, linkage, "default", hasher.finalize());
         }
@@ -91,6 +92,7 @@ impl Compilation {
         }
 
         hash_specialization(realization, &mut hasher);
+        realization.key().target().hash(&mut hasher);
 
         binary_symbol_name(target, linkage, "instance", hasher.finalize())
     }
@@ -125,10 +127,12 @@ impl Compilation {
 
         let mut hasher = StableDigestHasher::new();
 
-        // Owners cross package boundaries while their source and imported MIR keys differ.
+        // Owners cross package boundaries while their source and imported MIR keys differ. The packages can be built for
+        // different CPUs.
         hasher.write(b"bray.codegen-cleanup-storage");
         definition.hash(&mut hasher);
         hash_specialization(realization, &mut hasher);
+        hasher.write(&realization.key().target().compatibility_digest());
 
         Ok(hasher.finalize())
     }
@@ -205,5 +209,4 @@ fn hash_specialization(realization: &ConcreteCodegenInstance, hasher: &mut Stabl
     realization.key().contextual_self_witness().hash(hasher);
     realization.key().runs_entry_checks().hash(hasher);
     realization.key().completes_directly().hash(hasher);
-    realization.key().target().hash(hasher);
 }

@@ -354,6 +354,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectSelectionJson {
     UnknownTarget {
         value: String,
     },
+    UnavailableCpu(UnavailableCpuJson),
     ProductTargetUnavailable {
         product: String,
         target: String,
@@ -379,6 +380,24 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectSelectionJson {
     InvalidLocale {
         value: String,
     },
+}
+
+/// A CPU name that a target does not offer, with the names that it does.
+#[derive(Debug, Serialize)]
+pub(in crate::output::diagnostic::json) struct UnavailableCpuJson {
+    cpu: String,
+    target: String,
+    available: Vec<String>,
+}
+
+impl UnavailableCpuJson {
+    pub(in crate::output::diagnostic::json) fn from_cpu(cpu: &bray_diagnostics::DiagnosticUnavailableCpu) -> Self {
+        Self {
+            cpu: cpu.cpu.structured_output_source().to_owned(),
+            target: cpu.target.as_str().to_owned(),
+            available: cpu.available.iter().map(|name| name.as_str().to_owned()).collect(),
+        }
+    }
 }
 
 impl DiagnosticProjectSelectionJson {
@@ -434,6 +453,7 @@ impl DiagnosticProjectSelectionJson {
                 Self::UnknownPackage { value: value.structured_output_source().to_owned() }
             }
             Problem::UnknownTarget(value) => Self::UnknownTarget { value: value.structured_output_source().to_owned() },
+            Problem::UnavailableCpu(cpu) => Self::UnavailableCpu(UnavailableCpuJson::from_cpu(cpu)),
             Problem::ProductTargetUnavailable { product, target } => Self::ProductTargetUnavailable {
                 product: product.as_str().to_owned(),
                 target: target.as_str().to_owned(),

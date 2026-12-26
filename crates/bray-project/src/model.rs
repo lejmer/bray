@@ -4,7 +4,7 @@ use bray_runtime_interface::PlatformServiceBinding;
 use bray_standard_library::PackageSourceAuthority;
 
 use bray_symbols::{PackageIdentity, PackageVersion, ProductIdentity, ProductKind};
-use bray_target::{TargetIdentity, TargetOutputKind, TargetProfile, TargetPropertyKind};
+use bray_target::{BuildTarget, TargetOutputKind, TargetPropertyKind};
 
 use crate::{GeneratedSource, GeneratorIdentity, ProjectBuildNode, ProjectGenerator, ProjectPath, TargetPredicate};
 
@@ -42,7 +42,7 @@ pub enum PackageRole {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ProjectTarget {
     name: Arc<str>,
-    profile: TargetProfile,
+    selection: BuildTarget,
 }
 
 /// Source roots are named by their manifest name.
@@ -60,8 +60,8 @@ impl bray_diagnostics::DiagnosticNameSource for ProjectTarget {
 }
 
 impl ProjectTarget {
-    pub(crate) fn new(name: Arc<str>, profile: TargetProfile) -> Self {
-        Self { name, profile }
+    pub(crate) const fn new(name: Arc<str>, selection: BuildTarget) -> Self {
+        Self { name, selection }
     }
 
     /// Returns the workspace-local target name.
@@ -69,14 +69,9 @@ impl ProjectTarget {
         &self.name
     }
 
-    /// Returns the compiler-facing target identity selected by this configuration.
-    pub const fn identity(&self) -> &TargetIdentity {
-        self.profile.identity()
-    }
-
-    /// Returns the complete language-defined profile selected by this target.
-    pub const fn profile(&self) -> &TargetProfile {
-        &self.profile
+    /// Returns the native target and CPU that this configuration selects.
+    pub const fn selection(&self) -> BuildTarget {
+        self.selection
     }
 }
 
@@ -115,7 +110,7 @@ pub struct ProjectDependency {
     product: ProductIdentity,
     predicate: Option<TargetPredicate>,
     property_dependencies: Arc<[TargetPropertyKind]>,
-    active_targets: Arc<[TargetIdentity]>,
+    active_targets: Arc<[BuildTarget]>,
 }
 
 impl ProjectDependency {
@@ -123,7 +118,7 @@ impl ProjectDependency {
         product: ProductIdentity,
         predicate: Option<TargetPredicate>,
         property_dependencies: Arc<[TargetPropertyKind]>,
-        active_targets: Arc<[TargetIdentity]>,
+        active_targets: Arc<[BuildTarget]>,
     ) -> Self {
         Self {
             product,
@@ -149,13 +144,13 @@ impl ProjectDependency {
     }
 
     /// Returns the product targets for which this dependency edge is active.
-    pub fn active_targets(&self) -> &[TargetIdentity] {
+    pub fn active_targets(&self) -> &[BuildTarget] {
         &self.active_targets
     }
 
     /// Returns whether this dependency edge is active for the supplied target.
-    pub fn is_active_for(&self, target: &TargetIdentity) -> bool {
-        self.active_targets.binary_search(target).is_ok()
+    pub fn is_active_for(&self, target: BuildTarget) -> bool {
+        self.active_targets.binary_search(&target).is_ok()
     }
 }
 
@@ -167,7 +162,7 @@ pub struct ProjectProduct {
     tested_library: Option<ProductIdentity>,
     dependencies: Arc<[ProjectDependency]>,
     sources: Arc<[ProjectPath]>,
-    targets: Arc<[TargetIdentity]>,
+    targets: Arc<[BuildTarget]>,
     outputs: Arc<[TargetOutputKind]>,
     platform_services: Arc<[PlatformServiceBinding]>,
     generated_sources: Arc<[GeneratorIdentity]>,
@@ -184,7 +179,7 @@ impl ProjectProduct {
         tested_library: Option<ProductIdentity>,
         dependencies: Arc<[ProjectDependency]>,
         sources: Arc<[ProjectPath]>,
-        targets: Arc<[TargetIdentity]>,
+        targets: Arc<[BuildTarget]>,
         outputs: Arc<[TargetOutputKind]>,
         platform_services: Arc<[PlatformServiceBinding]>,
         generated_sources: Arc<[GeneratorIdentity]>,
@@ -232,8 +227,8 @@ impl ProjectProduct {
         &self.generated_sources
     }
 
-    /// Returns selected compiler target identities in canonical order.
-    pub fn targets(&self) -> &[TargetIdentity] {
+    /// Returns selected targets in canonical order.
+    pub fn targets(&self) -> &[BuildTarget] {
         &self.targets
     }
 
@@ -265,14 +260,14 @@ pub struct ProjectPackage {
 /// Canonical dependency-first package and product order for one workspace target.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ProjectTargetBuildPlan {
-    target: TargetIdentity,
+    target: BuildTarget,
     packages: Arc<[PackageIdentity]>,
     products: Arc<[ProductIdentity]>,
 }
 
 impl ProjectTargetBuildPlan {
     pub(crate) const fn new(
-        target: TargetIdentity,
+        target: BuildTarget,
         packages: Arc<[PackageIdentity]>,
         products: Arc<[ProductIdentity]>,
     ) -> Self {
@@ -280,8 +275,8 @@ impl ProjectTargetBuildPlan {
     }
 
     /// Returns the target whose active dependency graph this plan orders.
-    pub const fn target(&self) -> &TargetIdentity {
-        &self.target
+    pub const fn target(&self) -> BuildTarget {
+        self.target
     }
 
     /// Returns active packages in deterministic dependency-first order.
@@ -443,7 +438,7 @@ impl ProjectGraph {
     pub fn product_generated_sources<'graph>(
         &'graph self,
         product: &'graph ProjectProduct,
-        target: &'graph TargetIdentity,
+        target: BuildTarget,
     ) -> impl Iterator<Item = &'graph GeneratedSource> {
         self.generated_sources
             .iter()
@@ -456,7 +451,7 @@ impl ProjectGraph {
     }
 
     /// Finds the dependency-first build plan for one target.
-    pub fn build_plan(&self, target: &TargetIdentity) -> Option<&ProjectTargetBuildPlan> {
+    pub fn build_plan(&self, target: BuildTarget) -> Option<&ProjectTargetBuildPlan> {
         self.build_plans.iter().find(|plan| plan.target() == target)
     }
 

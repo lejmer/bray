@@ -106,7 +106,7 @@ func main() -> i32
         let tool = GeneratorTool::new(
             ProductIdentity::try_new(PackageIdentity::try_new("test.tool").expect("valid package"), "generator")
                 .expect("valid product"),
-            NativeTarget::current().expect("supported host").identity(),
+            NativeTarget::current().expect("supported host").into(),
         );
 
         let executables = BTreeMap::from([(tool, GeneratorExecutable::new(artifact.into(), toolchain_identity))]);
@@ -618,7 +618,7 @@ fn reproducibility_verification_catches_changed_outputs_for_equal_inputs() {
     let tool = GeneratorTool::new(
         ProductIdentity::try_new(PackageIdentity::try_new("test.tool").expect("valid package"), "generator")
             .expect("valid product"),
-        NativeTarget::current().expect("supported host").identity(),
+        NativeTarget::current().expect("supported host").into(),
     );
 
     let executables = BTreeMap::from([(tool, GeneratorExecutable::new(Arc::from(b"tool".as_slice()), [1; 32]))]);
@@ -711,7 +711,7 @@ fn products_select_only_their_declared_generated_outputs() {
 
     assert_eq!(
         graph
-            .product_generated_sources(product, &NativeTarget::current().expect("host").identity())
+            .product_generated_sources(product, NativeTarget::current().expect("host").into())
             .map(|source| source.generator().name())
             .collect::<Vec<_>>(),
         ["consumer"]
@@ -764,7 +764,7 @@ fn standard_library_generators_use_the_same_sandbox_boundary() {
     let tool = GeneratorTool::new(
         ProductIdentity::try_new(PackageIdentity::try_new("std.tool").expect("valid package"), "generator")
             .expect("valid product"),
-        NativeTarget::current().expect("supported host").identity(),
+        NativeTarget::current().expect("supported host").into(),
     );
 
     let executables = BTreeMap::from([(tool, GeneratorExecutable::new(Arc::from(b"tool".as_slice()), [1; 32]))]);
@@ -889,7 +889,7 @@ fn host_tool_edges_order_target_package_and_product_plans() {
         .expect("graph");
 
     let plan = graph
-        .build_plan(&NativeTarget::current().expect("host").identity())
+        .build_plan(NativeTarget::current().expect("host").into())
         .expect("native build plan");
 
     assert_eq!(

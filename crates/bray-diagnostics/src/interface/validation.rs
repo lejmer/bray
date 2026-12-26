@@ -5,7 +5,7 @@ use super::inventory::{DiagnosticInterfaceLimit, DiagnosticInterfaceSection};
 use super::native_artifact::DiagnosticNativeArtifactCause;
 use super::problem::DiagnosticInterfaceSymbolGraphProblem;
 use super::template::DiagnosticExecutableTemplateField;
-use crate::DiagnosticArtifactDigest;
+use crate::{DiagnosticArtifactDigest, DiagnosticName};
 
 macro_rules! define_interface_validation_fields {
     ($($variant:ident => $key:literal, $documentation:literal;)+) => {
@@ -119,6 +119,7 @@ define_interface_validation_fields! {
     TargetPropertyValueKind => "target_property_value_kind", "Value kind tag of a target property.";
     TargetPropertyBoolean => "target_property_boolean", "Boolean value of a target property.";
     Architecture => "architecture", "Target architecture tag.";
+    Cpu => "cpu", "Target CPU tag.";
     ObjectFormat => "object_format", "Target object format tag.";
     Endianness => "endianness", "Target endianness tag.";
     FrameAbi => "frame_abi", "Frame calling convention tag.";
@@ -614,6 +615,13 @@ pub enum DiagnosticInterfaceValidationFailure {
         /// Configuration digest declared by the implementation artifact.
         actual: [u8; 32],
     },
+    /// An implementation artifact contains code that the selected CPU cannot run.
+    ImplementationCpuMismatch {
+        /// CPU that the consumer has to support.
+        selected: DiagnosticName,
+        /// CPU that the implementation artifact was built for.
+        required: DiagnosticName,
+    },
     /// An executable template was lowered for a different target contract.
     ExecutableTemplateTargetMismatch {
         /// Target compatibility digest required by the consumer.
@@ -700,6 +708,7 @@ impl DiagnosticInterfaceValidationFailure {
             Self::PayloadContentHashMismatch { .. } => "payload_content_hash_mismatch",
             Self::SpecializationKeyMismatch { .. } => "specialization_key_mismatch",
             Self::ImplementationConfigurationMismatch { .. } => "implementation_configuration_mismatch",
+            Self::ImplementationCpuMismatch { .. } => "implementation_cpu_mismatch",
             Self::ExecutableTemplateTargetMismatch { .. } => "executable_template_target_mismatch",
             Self::InvalidPackageVersion { .. } => "invalid_package_version",
             Self::ImplementationInterfaceIdentityMismatch { .. } => "implementation_interface_identity_mismatch",

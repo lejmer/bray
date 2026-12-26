@@ -95,7 +95,7 @@ fn storage_selection(graph: &ProjectGraph, options: TackStorageOptions) -> Resul
                 .targets()
                 .iter()
                 .find(|target| target.name() == value.as_str())
-                .map(|target| target.identity().clone())
+                .map(|target| target.selection().identity())
                 .or_else(|| TargetIdentity::try_new(value.as_str()))
                 .ok_or_else(|| {
                     selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(

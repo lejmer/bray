@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod control;
+mod cpu;
 mod identity;
 mod layout;
 mod machine;
@@ -15,6 +16,7 @@ mod properties;
 pub mod test_support;
 
 pub use control::{InlineAssemblyOptions, InlineAssemblyUnknownOptions, TargetControlSupport};
+pub use cpu::{BuildTarget, TargetCpu};
 pub use identity::TargetIdentity;
 pub use layout::{TargetLayoutContract, TargetValueLayout, allocation_count_limit};
 pub use machine::{

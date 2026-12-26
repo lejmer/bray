@@ -259,8 +259,9 @@ manifests.
 
 ## Target selection
 
-Bray Tack selects targets only by workspace-local manifest name and passes the declared exact target identity to the
-compiler. It does not infer a target from the host or substitute another manifest target.
+Bray Tack selects targets only by workspace-local manifest name and passes the declared exact target identity and
+[CPU](project-manifests.md#workspace-manifest) to the compiler. It does not infer a target from the host or substitute
+another manifest target. When `brayc` is run directly, `--cpu` selects the CPU.
 
 A command requiring compiler target properties proceeds only when the toolchain provides the declared target capability.
 Otherwise it reports that target capability as unavailable without changing the project graph or falling back to ambient

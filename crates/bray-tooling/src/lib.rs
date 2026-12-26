@@ -55,9 +55,7 @@ pub use output::{
 #[cfg(feature = "compiler")]
 pub use product::{LlvmCompilationLoadError, NativeLinker, NativeLinkerBuildError, native_linker};
 #[cfg(feature = "analysis")]
-pub use product::{
-    package_interface_export_request, project_interface_path, project_output_directory, selected_target,
-};
+pub use product::{package_interface_export_request, project_interface_path, project_output_directory};
 #[cfg(feature = "compiler")]
 pub use runtime::{RuntimeArtifactLoadError, load_runtime_artifact};
 #[cfg(feature = "analysis")]

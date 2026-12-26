@@ -1,7 +1,7 @@
 use bray_diagnostics::{DiagnosticBag, DiagnosticProjectSelectionProblem};
 use bray_project::{ProjectPackage, ProjectProduct};
 use bray_symbols::{PackageIdentity, ProductIdentity};
-use bray_target::TargetIdentity;
+use bray_target::BuildTarget;
 use bray_tooling::product_dependencies;
 
 use super::traversal::ProjectCompiler;
@@ -12,7 +12,7 @@ impl<'project> ProjectCompiler<'project> {
     pub(super) fn reusable_test_products(
         &self,
         product: &ProjectProduct,
-        target: &TargetIdentity,
+        target: BuildTarget,
     ) -> Result<Vec<ProjectProduct>, DiagnosticBag> {
         let mut identities = product_dependencies(self.graph, product, target);
 

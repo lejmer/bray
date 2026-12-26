@@ -436,7 +436,7 @@ fn string_variable(parameter: &str) -> String {
 }
 
 /// Compiles the prelude with `statement` in the body of `main`.
-fn compile_main(target: bray_target::NativeTarget, statement: &str) -> bray_compilation::Compilation {
+fn compile_main(target: impl Into<bray_target::BuildTarget>, statement: &str) -> bray_compilation::Compilation {
     let source = format!("{TARGET_CONTROL_PRELUDE}{statement}\nreturn;\n}}\n");
 
     let options = bray_compilation::CompilationOptions::new(
@@ -649,6 +649,60 @@ fn label_row(labels_type: &str, labels: &str) -> String {
     format!(
         "let ignored = core.target.branching_assembly<(i32,), (i32,), {labels_type}>(\n    template = \"\",\n    constraints = \"=reg,reg,[[label]]\",\n    clobbers = \"\",\n    features = \"\",\n    options = 0,\n    inputs = (number,),\n    labels = {labels},\n);"
     )
+}
+
+/// Each row needs something that only newer CPUs have. The checks for its CPU and all newer ones accept it, and older
+/// ones reject it and name that CPU.
+#[test]
+fn assembly_requirements_follow_the_selected_cpu() {
+    use bray_target::TargetCpu::{X86_64, X86_64V2, X86_64V3, X86_64V4};
+
+    let rows = [
+        (X86_64V2, literal("", "", "popcnt", "0")),
+        (X86_64V3, literal("", "", "avx2", "0")),
+        (X86_64V3, literal("", "ymm3", "", "0")),
+        (X86_64V4, literal("", "zmm3", "", "0")),
+        (X86_64V4, literal("", "k1", "", "0")),
+    ];
+
+    for (needed, statement) in rows {
+        for cpu in [X86_64, X86_64V2, X86_64V3, X86_64V4] {
+            let target = bray_target::BuildTarget::try_new(bray_target::NativeTarget::X86_64LinuxGnu, cpu)
+                .expect("the target has every x86-64 CPU");
+
+            let compilation = compile_main(target, &statement);
+
+            let operations = compilation
+                .memory_operations(source_function_body_key(&compilation, "main"))
+                .unwrap_or_else(|error| panic!("memory operations must publish: {error:?}"));
+
+            let notes = operations
+                .diagnostics()
+                .iter()
+                .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTargetControlUnsupported)
+                .map(|diagnostic| {
+                    let rendered = DiagnosticRenderer::english().render(diagnostic);
+
+                    rendered
+                        .notes()
+                        .iter()
+                        .map(|note| note.message().to_owned())
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>();
+
+            let expected = if cpu.runs_code_for(needed) {
+                Vec::new()
+            } else {
+                vec![vec![format!(
+                    "CPU '{}' and newer ones provide it. Select that CPU for the target if the program doesn't have to run on older machines.",
+                    needed.as_str()
+                )]]
+            };
+
+            assert_eq!(notes, expected, "{cpu:?}\n{statement}");
+        }
+    }
 }
 
 /// Each statement has a literal or element that an earlier pass rejects with its own diagnostic, so the memory pass

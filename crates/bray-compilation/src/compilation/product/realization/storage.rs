@@ -41,7 +41,7 @@ impl CallableEffects {
 
             self.accesses.insert(CodegenStaticInstanceKey::new(
                 Arc::from(entry.order_key()),
-                target.clone(),
+                target,
                 entry.duration(),
             ));
         }
@@ -164,7 +164,7 @@ impl Compilation {
 
                     effects.accesses.insert(CodegenStaticInstanceKey::new(
                         self.static_cleanup_order_key(&instance, cancellation)?,
-                        key.target().clone(),
+                        key.target(),
                         template.value().duration(),
                     ));
                 }

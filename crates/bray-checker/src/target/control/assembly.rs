@@ -143,7 +143,7 @@ where
     }
 
     if option_set.intel_dialect() && !control.intel_assembly_dialect() {
-        return Err(Rejection::Unsupported(options_span, Requirement::IntelDialect));
+        return Err(Rejection::Unsupported(options_span, Requirement::IntelDialect, None));
     }
 
     let constraint_ranges = constraint_ranges(&constraints)?;
@@ -197,8 +197,9 @@ fn check_clobbers(
 ) -> Result<(), Rejection> {
     for (start, length) in list_ranges(clobbers, Parameter::Clobbers)? {
         let source = clobbers.part((start, length));
+        let clobber = &clobbers.text()[start..start + length];
 
-        let rejection = match check_clobber(control, &clobbers.text()[start..start + length], options) {
+        let rejection = match check_clobber(control, clobber, options) {
             Ok(()) => continue,
             Err(ClobberRejection::PureMemory) => {
                 Rejection::Problem(source.span(), Problem::PureMemoryClobber { clobber: source.snippet() })
@@ -210,11 +211,13 @@ fn check_clobbers(
                 let prefix = "abi:".len();
                 let abi = clobbers.part((start + prefix, length - prefix));
 
-                Rejection::Unsupported(abi.span(), Requirement::ClobberAbi { abi: abi.snippet() })
+                Rejection::Unsupported(abi.span(), Requirement::ClobberAbi { abi: abi.snippet() }, None)
             }
-            Err(ClobberRejection::Unknown) => {
-                Rejection::Unsupported(source.span(), Requirement::Clobber { clobber: source.snippet() })
-            }
+            Err(ClobberRejection::Unknown) => Rejection::Unsupported(
+                source.span(),
+                Requirement::Clobber { clobber: source.snippet() },
+                control.oldest_cpu_with(|control| control.supports_clobber(clobber)),
+            ),
         };
 
         return Err(rejection);
@@ -239,6 +242,7 @@ fn check_features(control: TargetControlSupport, features: &LiteralText<'_>) -> 
             return Err(Rejection::Unsupported(
                 source.span(),
                 Requirement::Feature { feature: source.snippet() },
+                control.oldest_cpu_with(|control| control.supports_feature(feature)),
             ));
         }
     }

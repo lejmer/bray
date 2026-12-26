@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use bray_diagnostics::DiagnosticProjectGeneratorFailure as Failure;
 use bray_symbols::ProductKind;
-use bray_target::{NativeTarget, TargetIdentity, TargetOutputKind};
+use bray_target::{BuildTarget, NativeTarget, TargetOutputKind};
 
 use crate::{GeneratorIdentity, ProjectBuildNode as Node, ProjectGenerator, ProjectGraph, ProjectLoadError};
 
@@ -19,7 +19,7 @@ pub(in super::super) fn plan_project(graph: &ProjectGraph) -> Result<ProjectPlan
         .flat_map(|product| {
             product.targets().iter().map(|target| Node::Product {
                 product: product.identity().clone(),
-                target: target.clone(),
+                target: *target,
             })
         })
         .collect::<Vec<_>>();
@@ -43,7 +43,7 @@ pub(in super::super) fn plan_project(graph: &ProjectGraph) -> Result<ProjectPlan
     let plans = graph
         .targets()
         .iter()
-        .map(|target| target_plan(graph, target.identity(), &order))
+        .map(|target| target_plan(graph, target.selection(), &order))
         .collect::<Result<Arc<[_]>, _>>()?;
 
     Ok((order.into(), plans))
@@ -98,13 +98,13 @@ fn cycle_failure(graph: &ProjectGraph, remaining: &[Node]) -> ProjectLoadError {
 
 fn target_plan(
     graph: &ProjectGraph,
-    target: &TargetIdentity,
+    target: BuildTarget,
     order: &[Node],
 ) -> Result<crate::ProjectTargetBuildPlan, ProjectLoadError> {
     let products = order
         .iter()
         .filter_map(|node| match node {
-            Node::Product { product, target: selected } if selected == target => Some(product.clone()),
+            Node::Product { product, target: selected } if *selected == target => Some(product.clone()),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -138,7 +138,7 @@ fn target_plan(
 
         let generator = selected_generator(graph, identity);
 
-        if selected == target
+        if *selected == target
             && generator.tool().target() == target
             && identity.package() != generator.tool().product().package()
         {
@@ -166,11 +166,7 @@ fn target_plan(
         )
     })?;
 
-    Ok(crate::ProjectTargetBuildPlan::new(
-        target.clone(),
-        packages.into(),
-        products.into(),
-    ))
+    Ok(crate::ProjectTargetBuildPlan::new(target, packages.into(), products.into()))
 }
 
 fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
@@ -217,7 +213,7 @@ fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
                 ));
             }
 
-            if !product.targets().contains(tool.target()) {
+            if !product.targets().contains(&tool.target()) {
                 let path = package
                     .path()
                     .beneath(std::path::Path::new(""))
@@ -227,13 +223,13 @@ fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
                     path,
                     bray_diagnostics::DiagnosticProjectManifestField::GeneratorTool,
                     tool.product().clone(),
-                    tool.target().clone(),
+                    tool.target(),
                 ));
             }
 
             let host = NativeTarget::current();
 
-            if host.is_none_or(|host| host.identity() != *tool.target()) {
+            if host.is_none_or(|host| host != tool.target().native()) {
                 return Err(failure(
                     graph,
                     package.identity(),
@@ -266,15 +262,15 @@ fn node_dependencies(graph: &ProjectGraph, node: &Node) -> Result<Vec<Node>, Pro
             let mut edges = product
                 .dependencies()
                 .iter()
-                .filter(|dependency| dependency.is_active_for(target))
+                .filter(|dependency| dependency.is_active_for(*target))
                 .map(|dependency| Node::Product {
                     product: dependency.product().clone(),
-                    target: target.clone(),
+                    target: *target,
                 })
                 .collect::<Vec<_>>();
 
             if let Some(library) = product.tested_library() {
-                edges.push(Node::Product { product: library.clone(), target: target.clone() });
+                edges.push(Node::Product { product: library.clone(), target: *target });
             }
 
             for identity in product.generated_sources() {
@@ -289,10 +285,7 @@ fn node_dependencies(graph: &ProjectGraph, node: &Node) -> Result<Vec<Node>, Pro
                     ));
                 }
 
-                edges.push(Node::Generator {
-                    generator: identity.clone(),
-                    target: target.clone(),
-                });
+                edges.push(Node::Generator { generator: identity.clone(), target: *target });
             }
 
             Ok(edges)
@@ -302,13 +295,15 @@ fn node_dependencies(graph: &ProjectGraph, node: &Node) -> Result<Vec<Node>, Pro
 
             let mut edges = vec![Node::Product {
                 product: generator.tool().product().clone(),
-                target: generator.tool().target().clone(),
+                target: generator.tool().target(),
             }];
 
-            edges.extend(generator.generated_inputs().iter().map(|(generator, _)| Node::Generator {
-                generator: generator.clone(),
-                target: target.clone(),
-            }));
+            edges.extend(
+                generator
+                    .generated_inputs()
+                    .iter()
+                    .map(|(generator, _)| Node::Generator { generator: generator.clone(), target: *target }),
+            );
 
             Ok(edges)
         }
@@ -345,13 +340,4 @@ pub(super) fn failure(
         },
         failure,
     }
-}
-
-pub(super) fn target_profile<'a>(graph: &'a ProjectGraph, identity: &TargetIdentity) -> &'a bray_target::TargetProfile {
-    graph
-        .targets()
-        .iter()
-        .find(|target| target.identity() == identity)
-        .expect("generator work target must be declared")
-        .profile()
 }

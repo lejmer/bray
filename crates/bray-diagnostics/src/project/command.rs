@@ -1,3 +1,14 @@
+/// A CPU name that a target does not offer.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct DiagnosticUnavailableCpu {
+    /// CPU name as written.
+    pub cpu: crate::DiagnosticSnippet,
+    /// Target that the CPU was selected for.
+    pub target: crate::DiagnosticName,
+    /// CPUs of the target, oldest first.
+    pub available: Box<[crate::DiagnosticName]>,
+}
+
 /// Exact user selection or command contract rejected before project execution.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticProjectSelectionProblem {
@@ -52,6 +63,8 @@ pub enum DiagnosticProjectSelectionProblem {
     UnknownPackage(crate::DiagnosticSnippet),
     /// A target selector does not name a project target.
     UnknownTarget(crate::DiagnosticSnippet),
+    /// The selected target has no CPU of the selected name.
+    UnavailableCpu(DiagnosticUnavailableCpu),
     /// A selected product is not available for the selected target.
     ProductTargetUnavailable {
         product: crate::DiagnosticName,

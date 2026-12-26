@@ -118,7 +118,7 @@ impl DiagnosticKind {
             SelectionKind, SelectionRejections, SourceCount, SourceInput, StandardLibraryManifestProblem,
             StorageAccess, StoredTypeProblem, TargetControlProblem, TargetControlRequirement, TargetDependency,
             TargetRepresentation, TargetTriple, TextOffset, TokenText, TraitFulfillmentMismatch, TraitMemberName,
-            UnionTagProblem, UnsupportedEmissionReason, WorkerCount,
+            UnavailableCpu, UnionTagProblem, UnsupportedEmissionReason, WorkerCount,
         };
 
         use DiagnosticNoteKind::{
@@ -315,6 +315,9 @@ impl DiagnosticKind {
                 &[FilePath, ProjectManifestField, TargetTriple],
                 primary_components!(&[FilePath, ProjectManifestField, TargetTriple]),
             ),
+            Self::ProjectManifestUnknownCpu => {
+                Self::quality_external(&[FilePath, UnavailableCpu], primary_components!(&[FilePath, UnavailableCpu]))
+            }
             Self::ProjectManifestUnexpectedTestedLibrary => Self::quality_external(
                 &[FilePath, ProjectManifestField, ActualProductIdentity],
                 primary_components!(&[FilePath, ProjectManifestField, ActualProductIdentity]),

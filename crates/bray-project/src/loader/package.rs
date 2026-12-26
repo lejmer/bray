@@ -7,7 +7,7 @@ use bray_diagnostics::DiagnosticProjectManifestField as Field;
 use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole};
 use bray_standard_library::PackageSourceAuthority;
 use bray_symbols::{PackageIdentity, PackageVersion, ProductIdentity, ProductKind};
-use bray_target::{TargetIdentity, TargetOutputKind};
+use bray_target::{BuildTarget, TargetOutputKind};
 
 use crate::manifest::{
     DependencyManifest, OutputKindManifest, PackageRoleManifest, PackageVersionManifest, ProductKindManifest,
@@ -337,13 +337,7 @@ fn load_product(
     let sources = select_sources(&manifest.source_roots, source_roots, manifest_path)?;
     let selected_targets = select_targets(&manifest.targets, targets, manifest_path)?;
 
-    let dependencies = load_dependencies(
-        manifest.dependencies,
-        &selected_targets,
-        targets,
-        manifest_path,
-        source_authority,
-    )?;
+    let dependencies = load_dependencies(manifest.dependencies, &selected_targets, manifest_path, source_authority)?;
 
     let outputs = select_outputs(manifest.outputs, manifest_path)?;
     let platform_services = select_platform_services(manifest.platform_services, manifest_path)?;
@@ -433,9 +427,9 @@ fn select_targets(
     selections: &[ProjectDocumentText],
     targets: &[ProjectTarget],
     manifest_path: &Path,
-) -> Result<Arc<[TargetIdentity]>, ProjectLoadError> {
+) -> Result<Arc<[BuildTarget]>, ProjectLoadError> {
     let names = require_names(selections, manifest_path, Field::ProductTargets)?;
-    let mut identities = Vec::with_capacity(names.len());
+    let mut selected = Vec::with_capacity(names.len());
 
     for name in names {
         let target = select_named(
@@ -447,13 +441,12 @@ fn select_targets(
             ProjectLoadError::unknown_target,
         )?;
 
-        // Product selections retain immutable Arc-backed target identities.
-        identities.push(target.identity().clone());
+        selected.push(target.selection());
     }
 
-    identities.sort_unstable();
+    selected.sort_unstable();
 
-    Ok(identities.into())
+    Ok(selected.into())
 }
 
 fn select_named<'a, T>(
@@ -495,8 +488,7 @@ fn select_outputs(
 
 fn load_dependencies(
     manifests: Vec<DependencyManifest>,
-    selected_targets: &[TargetIdentity],
-    targets: &[ProjectTarget],
+    selected_targets: &[BuildTarget],
     manifest_path: &Path,
     source_authority: PackageSourceAuthority,
 ) -> Result<Arc<[ProjectDependency]>, ProjectLoadError> {
@@ -518,7 +510,7 @@ fn load_dependencies(
 
             let predicate = dependency
                 .when
-                .map(|predicate| normalize_target_predicate(predicate, selected_targets, targets, manifest_path))
+                .map(|predicate| normalize_target_predicate(predicate, selected_targets, manifest_path))
                 .transpose()?;
 
             let mut property_dependencies = Vec::new();
@@ -531,15 +523,8 @@ fn load_dependencies(
 
             let active_targets = selected_targets
                 .iter()
-                .filter(|target| {
-                    predicate.as_ref().is_none_or(|predicate| {
-                        targets
-                            .iter()
-                            .find(|candidate| candidate.identity() == *target)
-                            .is_some_and(|target| predicate.evaluate(target.profile()))
-                    })
-                })
-                .cloned()
+                .filter(|target| predicate.as_ref().is_none_or(|predicate| predicate.evaluate(&target.profile())))
+                .copied()
                 .collect::<Vec<_>>()
                 .into();
 

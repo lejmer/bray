@@ -7,7 +7,7 @@ use bray_project::ProjectGraph;
 use bray_source::{SourceId, SourceIdentity, SourceSnapshot};
 use bray_standard_library::StandardLibraryRoot;
 use bray_symbols::ProductIdentity;
-use bray_target::TargetIdentity;
+use bray_target::BuildTarget;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -25,7 +25,7 @@ pub(crate) struct DocumentSnapshot {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) struct CompilationRevision {
     pub(crate) product: ProductIdentity,
-    pub(crate) target: TargetIdentity,
+    pub(crate) target: BuildTarget,
     pub(crate) generation: u64,
 }
 
@@ -36,7 +36,7 @@ pub(crate) struct CompilationRevision {
 pub(crate) struct Workspace {
     pub(super) root: PathBuf,
     pub(super) graph: Arc<ProjectGraph>,
-    pub(super) target: TargetIdentity,
+    pub(super) target: BuildTarget,
     pub(super) standard_library: Option<StandardLibraryRoot>,
     pub(super) worker_budget: WorkerBudget,
     pub(super) products: BTreeMap<ProductIdentity, ProductState>,
@@ -84,7 +84,7 @@ impl Workspace {
     pub(crate) fn new(
         root: impl Into<PathBuf>,
         graph: Arc<ProjectGraph>,
-        target: TargetIdentity,
+        target: BuildTarget,
         standard_library: Option<StandardLibraryRoot>,
         worker_budget: WorkerBudget,
     ) -> Self {
@@ -113,7 +113,7 @@ impl Workspace {
             source.version.raw(),
             CompilationRevision {
                 product: owner.product.clone(),
-                target: self.target.clone(),
+                target: self.target,
                 generation: state.generation,
             },
         )

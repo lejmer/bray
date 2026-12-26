@@ -201,6 +201,8 @@ define_diagnostic_categories! {
     ArrayGeneratorNeedsCountedSource,
     /// Establish that the range of an array generator has as many elements as the array.
     ArrayGeneratorSourceMustMatchLength,
+    /// Select the named CPU, which provides what the selected one lacks.
+    SelectNewerCpu,
     /// Source contract required for callback-state access.
     CallbackStateRequirements,
     /// Recovery guidance for a refutable pattern used in an irrefutable context.
@@ -528,6 +530,7 @@ impl DiagnosticNoteKind {
             Self::NameStaticContentsInBorrows => "name_static_contents_in_borrows",
             Self::ArrayGeneratorNeedsCountedSource => "array_generator_needs_counted_source",
             Self::ArrayGeneratorSourceMustMatchLength => "array_generator_source_must_match_length",
+            Self::SelectNewerCpu => "select_newer_cpu",
             Self::CallbackStateRequirements => "callback_state_requirements",
             Self::RefutablePatternRequiresConditionalContext => "refutable_pattern_requires_conditional_context",
             Self::PatternTestMustNotBind => "pattern_test_must_not_bind",

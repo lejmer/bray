@@ -22,10 +22,8 @@ pub(in crate::compilation::product::realization) fn is_aggregate(kind: &CodegenT
 
 fn windows_x64_abi(abi: CallableAbi, target: &CodegenTarget) -> bool {
     abi != CallableAbi::Bray
-        && matches!(
-            bray_target::NativeTarget::for_profile(target.profile()),
-            Some(bray_target::NativeTarget::X86_64WindowsMsvc)
-        )
+        && bray_target::NativeTarget::for_identity(target.profile().identity())
+            == Some(bray_target::NativeTarget::X86_64WindowsMsvc)
 }
 
 // Called after direct classification. Win64 packs the entire aggregate into one

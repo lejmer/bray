@@ -430,6 +430,8 @@ In `bray-workspace.json`, replace the `packages` property with:
 
 Leave the generated target and other fields unchanged, so `native` still refers to your host target.
 
+Like `-C target-cpu` in Rust, a target can name a newer [CPU](../../tools/project-manifests.md#workspace-manifest). The compiler then uses instructions that older machines don't have. Without it, your program runs on every machine of the target.
+
 The workspace now owns two package directories. The `vendored` role identifies `stock` as a workspace dependency.
 
 ### Configure the library package

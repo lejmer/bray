@@ -43,8 +43,9 @@ impl LlvmTargetMachine {
 
         let Some(machine) = llvm_target.create_target_machine(
             &triple,
-            target.cpu(),
-            session.features(),
+            target.profile().cpu().as_str(),
+            // The CPU name selects every feature.
+            "",
             llvm_optimization_level(session.optimization()),
             relocation,
             code_model,
