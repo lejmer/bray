@@ -52,16 +52,16 @@ trusted internal func exiting_attachment_idle(pos identity: u64) -> bool
     // This needs no lock. A thread that the end of the process has stopped can still hold the one of the host.
     let bound = current();
 
-    if bound.status == 0
+    if bound.status == 0 && !trusted driver_idle(&bound)
     {
-        return trusted driver_idle(&bound);
+        return false;
     }
 
     match bray.runtime.bootstrap.host.recorded_execution(identity)
     {
         case Absent { return true; }
-        // A worker leaves its attachment before its thread returns, so this one still runs a task.
-        case Worker
+        // Both leave this state before their thread returns, so `exit` was called while they run.
+        case Busy
         {
             return false;
         }
