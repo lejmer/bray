@@ -4,8 +4,8 @@ use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{ConstantValueId, TypeId};
 
 use super::checks::{unread_comparisons, unread_predicates};
-use super::merge::merge_blocks;
-use crate::unit::reconstruction::reaches_every_block;
+use super::merge::join_blocks;
+use crate::unit::reconstruction::{Edits, retained_blocks};
 use crate::walk::{for_each_operation_storage, for_each_terminator_storage};
 use crate::{
     MirBlockId, MirBlockKind, MirCapacityError, MirEdge, MirOperand, MirOperationId, MirOperationKind, MirPlace,
@@ -51,7 +51,13 @@ pub fn prune_cleanup(
 
     unread.extend(unread_comparisons(&unit));
 
-    let unit = edited(capability, unit, &routes, &unread)?;
+    let reaches_every_block = || retained_blocks(Edits::none(&unit)).len() == unit.blocks().len();
+
+    let unit = if routes.is_empty() && unread.is_empty() && reaches_every_block() {
+        unit
+    } else {
+        reconstruct_with_edits(capability, &unit, &routes, &unread, &BTreeMap::new())?.0
+    };
 
     let mut omitted = unobservable_shields(&unit, |_| false);
 
@@ -59,7 +65,13 @@ pub fn prune_cleanup(
 
     let joined = joined_exits(&unit, &omitted);
 
-    merge_blocks(edited(capability, unit, &joined, &omitted)?)
+    let joined = join_blocks(Edits {
+        unit: &unit,
+        terminators: &joined,
+        omitted: &omitted,
+    })?;
+
+    Ok(joined.unwrap_or(unit))
 }
 
 /// Returns the terminators of a body that lose a route when its operations report no more than `reported` says.
@@ -68,23 +80,6 @@ pub fn possible_routes(
     reported: &dyn Fn(MirOperationId, &MirOperationKind) -> MirCleanupReport,
 ) -> BTreeMap<MirBlockId, MirTerminatorKind> {
     CollectionStates::new(unit, reported).possible_routes()
-}
-
-/// Returns a body with new terminators and without some operations or unreachable blocks, or the same body when nothing
-/// changes.
-fn edited(
-    capability: MirConstructionCapability,
-    unit: MirUnit,
-    terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
-    omitted: &BTreeSet<MirOperationId>,
-) -> Result<MirUnit, MirCapacityError> {
-    if terminators.is_empty() && omitted.is_empty() && reaches_every_block(&unit) {
-        return Ok(unit);
-    }
-
-    let (reduced, _) = reconstruct_with_edits(capability, &unit, terminators, omitted, &BTreeMap::new())?;
-
-    Ok(reduced)
 }
 
 /// The temporaries that hold a cleanup state: only constants are stored to them, only switches read them, and only
