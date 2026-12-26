@@ -43,7 +43,8 @@ impl Compilation {
                 }
             };
 
-            let mut parameter = self.classify_codegen_parameter(ty, signature.abi(), signature.is_variadic(), realization)?;
+            let mut parameter =
+                self.classify_codegen_parameter(ty, signature.abi(), signature.is_variadic(), realization)?;
 
             if let Some(registers) = registers.as_mut()
                 && !registers.consume(&parameter, realization.mappings)
@@ -89,25 +90,20 @@ impl Compilation {
             if let Some(coercion) = sysv::coercion(ty, realization.mappings)? {
                 return Ok(CodegenParameterMapping::coerced(ty, coercion));
             }
-        } else if !indirect_abi_value(
-            abi,
-            variadic,
-            mapping.kind(),
-            layout,
-            realization.target,
-            realization.mappings,
-        ) {
-            return Ok(match direct_abi_coercion(
-                abi,
-                variadic,
-                mapping.kind(),
-                layout,
-                realization.target,
-                realization.mappings,
-            ) {
-                Some(coercion) => CodegenParameterMapping::coerced(ty, coercion),
-                None => CodegenParameterMapping::direct(ty, None, []),
-            });
+        } else if !indirect_abi_value(abi, variadic, mapping.kind(), layout, realization.target, realization.mappings) {
+            return Ok(
+                match direct_abi_coercion(
+                    abi,
+                    variadic,
+                    mapping.kind(),
+                    layout,
+                    realization.target,
+                    realization.mappings,
+                ) {
+                    Some(coercion) => CodegenParameterMapping::coerced(ty, coercion),
+                    None => CodegenParameterMapping::direct(ty, None, []),
+                },
+            );
         }
 
         self.indirect_codegen_parameter(ty, abi, realization)
@@ -166,25 +162,14 @@ impl Compilation {
             if let Some(coercion) = sysv::coercion(ty, realization.mappings)? {
                 return Ok(CodegenResultMapping::coerced(ty, coercion));
             }
-        } else if !indirect_abi_value(
-            abi,
-            false,
-            mapping.kind(),
-            layout,
-            realization.target,
-            realization.mappings,
-        ) {
-            return Ok(match direct_abi_coercion(
-                abi,
-                false,
-                mapping.kind(),
-                layout,
-                realization.target,
-                realization.mappings,
-            ) {
-                Some(coercion) => CodegenResultMapping::coerced(ty, coercion),
-                None => CodegenResultMapping::direct(ty, None, []),
-            });
+        } else if !indirect_abi_value(abi, false, mapping.kind(), layout, realization.target, realization.mappings) {
+            return Ok(
+                match direct_abi_coercion(abi, false, mapping.kind(), layout, realization.target, realization.mappings)
+                {
+                    Some(coercion) => CodegenResultMapping::coerced(ty, coercion),
+                    None => CodegenResultMapping::direct(ty, None, []),
+                },
+            );
         }
 
         let pointer = self.indirection_metadata_pointer(ty, BorrowKind::Mutable)?;
