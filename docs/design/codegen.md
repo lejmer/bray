@@ -43,6 +43,8 @@ wherever the unit boundaries fall. Exported functions stay selectable on their o
 
 An optimized unit also receives copies of the small functions that it calls in other units. The backend uses a copy only
 to inline it. A function that no other unit refers to is local to its unit, so the backend can remove it after inlining.
+The units of a library are small, so that a product links only what it uses. They receive more copies, because a product
+can link their native code without optimizing it again.
 
 A rare large part, such as the growth of a buffer, stays apart from the short function that calls it. The backend can
 then still copy the short function into its callers. A longer function takes in a part that nothing else calls.
