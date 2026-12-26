@@ -1,13 +1,11 @@
 use std::fmt::Write;
 
 use super::super::model::{
-    AggregateDescription, BitfieldDescription, CallbackDescription, DynamicSymbolDescription, FlexibleDescription,
-    FunctionDescription, LinkDescription, OpaqueDescription, OverrideAuthority, ParameterDescription,
-    StaticDescription, SymbolDescription, TargetDescription, TypeDescription,
+    AggregateDescription, CallbackDescription, FunctionDescription, LinkDescription, OpaqueDescription,
+    OverrideAuthority, ParameterDescription, StaticDescription, SymbolDescription, TargetDescription, TypeDescription,
 };
 
 // Formatting through String's fmt::Write implementation has no failure path.
-use super::bits::bit_mask;
 
 pub(super) fn bray(target: &TargetDescription, digest: &str) -> String {
     let mut source = String::new();
@@ -72,10 +70,6 @@ pub(super) fn bray(target: &TargetDescription, digest: &str) -> String {
         render_static(&mut source, target, static_);
     }
 
-    for symbol in &target.dynamic_symbols {
-        render_dynamic_symbol(&mut source, symbol);
-    }
-
     bray_formatter::format_text(&source, &bray_formatter::FormatterConfiguration::default())
         .unwrap_or_else(|error| panic!("generated {} OS bindings must format: {error:?}", target.target))
         .into_text()
@@ -104,8 +98,6 @@ fn render_type(source: &mut String, ty: &TypeDescription) {
             writeln!(source, "struct {};", incomplete.name).expect("writing to a string must succeed");
         }
         TypeDescription::Opaque(opaque) => render_opaque(source, opaque),
-        TypeDescription::Flexible(flexible) => render_flexible(source, flexible),
-        TypeDescription::Bitfields(bitfields) => render_bitfields(source, bitfields),
     }
 }
 
@@ -179,121 +171,6 @@ fn render_opaque(source: &mut String, opaque: &OpaqueDescription) {
     writeln!(source, "struct {};", opaque.name).expect("writing to a string must succeed");
 }
 
-fn render_flexible(source: &mut String, flexible: &FlexibleDescription) {
-    source.push('\n');
-
-    writeln!(
-        source,
-        "// Native `{}` has alignment {}, {} ABI classification, and trailing storage at offset {}.",
-        flexible.native,
-        flexible.align,
-        flexible.classification.as_str(),
-        flexible.tail.offset
-    )
-    .expect("writing to a string must succeed");
-
-    writeln!(source, "@layout(c)").expect("writing to a string must succeed");
-    writeln!(source, "struct {}", flexible.name).expect("writing to a string must succeed");
-    writeln!(source, "{{").expect("writing to a string must succeed");
-
-    for field in &flexible.fields {
-        writeln!(source, "    {}: {};", field.name, field.ty).expect("writing to a string must succeed");
-    }
-
-    writeln!(source, "    {}: [{}; ..];", flexible.tail.name, flexible.tail.ty)
-        .expect("writing to a string must succeed");
-
-    writeln!(source, "}}").expect("writing to a string must succeed");
-}
-
-fn render_bitfields(source: &mut String, bitfields: &BitfieldDescription) {
-    source.push('\n');
-
-    writeln!(
-        source,
-        "// Native `{}` has size {}, alignment {}, and {} ABI classification.",
-        bitfields.native,
-        bitfields.size,
-        bitfields.align,
-        bitfields.classification.as_str()
-    )
-    .expect("writing to a string must succeed");
-
-    render_override_authority(source, &bitfields.override_);
-
-    writeln!(source, "@copy").expect("writing to a string must succeed");
-    writeln!(source, "@layout(c)").expect("writing to a string must succeed");
-    writeln!(source, "struct {}", bitfields.name).expect("writing to a string must succeed");
-    writeln!(source, "{{").expect("writing to a string must succeed");
-
-    writeln!(
-        source,
-        "    internal mut {}: {};",
-        bitfields.backing_name, bitfields.backing_type
-    )
-    .expect("writing to a string must succeed");
-
-    for field in &bitfields.fields {
-        writeln!(source, "    {}: {};", field.name, field.ty).expect("writing to a string must succeed");
-    }
-
-    for field in &bitfields.bitfields {
-        let mask = bit_mask(field.width);
-        let maximum = mask;
-
-        source.push('\n');
-
-        writeln!(source, "    func {}() -> {}", field.name, bitfields.backing_type)
-            .expect("writing to a string must succeed");
-
-        writeln!(source, "    {{").expect("writing to a string must succeed");
-
-        writeln!(
-            source,
-            "        return self.{} >> {} & {};",
-            bitfields.backing_name, field.shift, mask
-        )
-        .expect("writing to a string must succeed");
-
-        writeln!(source, "    }}").expect("writing to a string must succeed");
-
-        source.push('\n');
-
-        writeln!(
-            source,
-            "    mut func set_{}(pos value: {}) -> bool",
-            field.name, bitfields.backing_type
-        )
-        .expect("writing to a string must succeed");
-
-        writeln!(source, "    {{").expect("writing to a string must succeed");
-
-        writeln!(source, "        if value > {maximum}").expect("writing to a string must succeed");
-
-        writeln!(source, "        {{").expect("writing to a string must succeed");
-
-        writeln!(source, "            return false;").expect("writing to a string must succeed");
-
-        writeln!(source, "        }}").expect("writing to a string must succeed");
-
-        source.push('\n');
-
-        writeln!(
-            source,
-            "        self.{} = self.{} & ~({} << {}) | value << {};",
-            bitfields.backing_name, bitfields.backing_name, mask, field.shift, field.shift
-        )
-        .expect("writing to a string must succeed");
-
-        source.push('\n');
-
-        writeln!(source, "        return true;").expect("writing to a string must succeed");
-        writeln!(source, "    }}").expect("writing to a string must succeed");
-    }
-
-    writeln!(source, "}}").expect("writing to a string must succeed");
-}
-
 fn render_callback(source: &mut String, callback: &CallbackDescription) {
     source.push('\n');
 
@@ -313,11 +190,6 @@ fn render_callback(source: &mut String, callback: &CallbackDescription) {
     render_parameters(source, &callback.parameters);
 
     write!(source, ") -> {}", callback.result).expect("writing to a string must succeed");
-
-    if !callback.requires.is_empty() {
-        source.push('\n');
-        render_predicate_clause(source, "requires", &callback.requires);
-    }
 
     writeln!(source, ";").expect("writing to a string must succeed");
 }
@@ -398,10 +270,6 @@ fn render_static(source: &mut String, target: &TargetDescription, static_: &Stat
     render_link(source, link);
     render_symbol(source, Some(&static_.symbol), &static_.native);
 
-    if static_.thread_local {
-        writeln!(source, "@thread_local").expect("writing to a string must succeed");
-    }
-
     write!(source, "extern trusted static ").expect("writing to a string must succeed");
 
     if static_.mutable {
@@ -409,45 +277,6 @@ fn render_static(source: &mut String, target: &TargetDescription, static_: &Stat
     }
 
     writeln!(source, "{}: {};", static_.name, static_.ty).expect("writing to a string must succeed");
-}
-
-fn render_dynamic_symbol(source: &mut String, symbol: &DynamicSymbolDescription) {
-    source.push('\n');
-
-    writeln!(
-        source,
-        "// Dynamic {} symbol `{}` comes from `{}`.",
-        symbol.target.as_str(),
-        symbol.symbol,
-        symbol.library
-    )
-    .expect("writing to a string must succeed");
-
-    if let Some(ownership) = &symbol.ownership {
-        writeln!(source, "// Ownership contract: {ownership}.").expect("writing to a string must succeed");
-    }
-
-    if !symbol.dependencies.is_empty() {
-        writeln!(source, "// Dependencies: {}.", symbol.dependencies.join(", "))
-            .expect("writing to a string must succeed");
-    }
-
-    writeln!(
-        source,
-        "trusted func {}(pos library: &std.dynamic.DynamicLibrary) -> Result<std.dynamic.DynamicSymbol<{}>, std.ffi.ForeignError>",
-        symbol.name, symbol.ty
-    )
-    .expect("writing to a string must succeed");
-
-    writeln!(source, "{{").expect("writing to a string must succeed");
-
-    writeln!(source, "    let name: bytes = b{:?};", symbol.symbol).expect("writing to a string must succeed");
-
-    source.push('\n');
-
-    writeln!(source, "    return library.symbol<{}>(&name[..]);", symbol.ty).expect("writing to a string must succeed");
-
-    writeln!(source, "}}").expect("writing to a string must succeed");
 }
 
 fn render_contract_metadata(
@@ -486,27 +315,12 @@ fn render_symbol(source: &mut String, symbol: Option<&SymbolDescription>, fallba
         return;
     };
 
-    let identity = match (&symbol.name, symbol.ordinal) {
-        (Some(name), None) => format!("name = \"{name}\""),
-        (None, Some(ordinal)) => format!("ordinal = {ordinal}"),
-        _ => unreachable!("validated symbols select one identity"),
-    };
+    let version = symbol
+        .version
+        .as_ref()
+        .map_or_else(String::new, |version| format!(", version = \"{version}\""));
 
-    let mut options = vec![identity];
-
-    if let Some(version) = &symbol.version {
-        options.push(format!("version = \"{version}\""));
-    }
-
-    if symbol.binding.as_str() != "strong" {
-        options.push(format!("binding = {}", symbol.binding.as_str()));
-    }
-
-    if symbol.presence.as_str() != "required" {
-        options.push(format!("presence = {}", symbol.presence.as_str()));
-    }
-
-    writeln!(source, "@symbol({})", options.join(", ")).expect("writing to a string must succeed");
+    writeln!(source, "@symbol(name = \"{}\"{version})", symbol.name).expect("writing to a string must succeed");
 }
 
 fn render_parameters(source: &mut String, parameters: &[ParameterDescription]) {
@@ -546,30 +360,10 @@ fn pascal_case(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{pascal_case, render_symbol};
-    use crate::standard_library::os_bindings::model::{SymbolBinding, SymbolDescription, SymbolPresence};
+    use super::pascal_case;
 
     #[test]
     fn union_variants_use_pascal_case() {
         assert_eq!(pascal_case("signed_value"), "SignedValue");
-    }
-
-    #[test]
-    fn symbol_directives_preserve_orthogonal_identity_options() {
-        let mut source = String::new();
-
-        render_symbol(
-            &mut source,
-            Some(&SymbolDescription {
-                name: None,
-                ordinal: Some(17),
-                version: None,
-                binding: SymbolBinding::Weak,
-                presence: SymbolPresence::Optional,
-            }),
-            "unused",
-        );
-
-        assert_eq!(source, "@symbol(ordinal = 17, binding = weak, presence = optional)\n");
     }
 }

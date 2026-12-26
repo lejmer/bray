@@ -154,8 +154,6 @@ pub(super) struct TargetDescription {
     pub(super) functions: Vec<FunctionDescription>,
     #[serde(default)]
     pub(super) statics: Vec<StaticDescription>,
-    #[serde(default)]
-    pub(super) dynamic_symbols: Vec<DynamicSymbolDescription>,
 }
 
 impl TargetDescription {
@@ -172,13 +170,7 @@ impl TargetDescription {
                     )
                 })?;
 
-            function.symbol = Some(SymbolDescription {
-                name: Some(name.clone()),
-                ordinal: None,
-                version: None,
-                binding: default_binding(),
-                presence: default_presence(),
-            });
+            function.symbol = Some(SymbolDescription { name: name.clone(), version: None });
         }
 
         Ok(())
@@ -244,8 +236,6 @@ pub(super) struct LinkDescription {
 #[serde(rename_all = "snake_case")]
 pub(super) enum LinkKind {
     Dynamic,
-    Framework,
-    Static,
     System,
 }
 
@@ -253,8 +243,6 @@ impl LinkKind {
     pub(super) const fn as_str(self) -> &'static str {
         match self {
             Self::Dynamic => "dynamic",
-            Self::Framework => "framework",
-            Self::Static => "static",
             Self::System => "system",
         }
     }
@@ -287,8 +275,6 @@ pub(super) enum TypeDescription {
     Union(AggregateDescription),
     Incomplete(IncompleteDescription),
     Opaque(OpaqueDescription),
-    Flexible(FlexibleDescription),
-    Bitfields(BitfieldDescription),
 }
 
 impl TypeDescription {
@@ -297,8 +283,6 @@ impl TypeDescription {
             Self::Structure(description) | Self::Union(description) => &description.name,
             Self::Incomplete(description) => &description.name,
             Self::Opaque(description) => &description.name,
-            Self::Flexible(description) => &description.name,
-            Self::Bitfields(description) => &description.name,
         }
     }
 }
@@ -368,56 +352,6 @@ pub(super) struct OpaqueDescription {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct FlexibleDescription {
-    pub(super) name: String,
-    pub(super) native: String,
-    pub(super) align: u64,
-    pub(super) classification: AggregateClassification,
-    pub(super) fields: Vec<FieldDescription>,
-    pub(super) tail: FlexibleTailDescription,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct FlexibleTailDescription {
-    pub(super) name: String,
-    pub(super) native: String,
-    #[serde(rename = "type")]
-    pub(super) ty: String,
-    pub(super) native_type: String,
-    pub(super) offset: u64,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct BitfieldDescription {
-    pub(super) name: String,
-    pub(super) native: String,
-    pub(super) size: u64,
-    pub(super) align: u64,
-    #[serde(default, rename = "override")]
-    pub(super) override_: Option<OverrideAuthority>,
-    pub(super) classification: AggregateClassification,
-    pub(super) backing_name: String,
-    pub(super) backing_type: String,
-    pub(super) native_backing_type: String,
-    pub(super) backing_offset: u64,
-    pub(super) bitfields: Vec<BitfieldMemberDescription>,
-    #[serde(default)]
-    pub(super) fields: Vec<FieldDescription>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct BitfieldMemberDescription {
-    pub(super) name: String,
-    pub(super) native: String,
-    pub(super) shift: u8,
-    pub(super) width: u8,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(super) struct CallbackDescription {
     pub(super) name: String,
     pub(super) native: String,
@@ -427,8 +361,6 @@ pub(super) struct CallbackDescription {
     pub(super) native_result: String,
     #[serde(default)]
     pub(super) trusted: bool,
-    #[serde(default)]
-    pub(super) requires: Vec<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -501,8 +433,6 @@ pub(super) struct StaticDescription {
     pub(super) link: String,
     #[serde(default)]
     pub(super) mutable: bool,
-    #[serde(default)]
-    pub(super) thread_local: bool,
     pub(super) symbol: SymbolDescription,
     #[serde(default)]
     pub(super) ownership: Option<String>,
@@ -513,87 +443,9 @@ pub(super) struct StaticDescription {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SymbolDescription {
-    #[serde(default)]
-    pub(super) name: Option<String>,
-    #[serde(default)]
-    pub(super) ordinal: Option<u32>,
+    pub(super) name: String,
     #[serde(default)]
     pub(super) version: Option<String>,
-    #[serde(default = "default_binding")]
-    pub(super) binding: SymbolBinding,
-    #[serde(default = "default_presence")]
-    pub(super) presence: SymbolPresence,
-}
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum SymbolBinding {
-    Strong,
-    Weak,
-}
-
-impl SymbolBinding {
-    pub(super) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Strong => "strong",
-            Self::Weak => "weak",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum SymbolPresence {
-    Optional,
-    Required,
-}
-
-impl SymbolPresence {
-    pub(super) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Optional => "optional",
-            Self::Required => "required",
-        }
-    }
-}
-
-const fn default_binding() -> SymbolBinding {
-    SymbolBinding::Strong
-}
-
-const fn default_presence() -> SymbolPresence {
-    SymbolPresence::Required
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct DynamicSymbolDescription {
-    pub(super) name: String,
-    pub(super) library: String,
-    pub(super) symbol: String,
-    pub(super) target: DynamicSymbolTarget,
-    #[serde(rename = "type")]
-    pub(super) ty: String,
-    #[serde(default)]
-    pub(super) ownership: Option<String>,
-    #[serde(default)]
-    pub(super) dependencies: Vec<String>,
-}
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum DynamicSymbolTarget {
-    Code,
-    Data,
-}
-
-impl DynamicSymbolTarget {
-    pub(super) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Code => "code",
-            Self::Data => "data",
-        }
-    }
 }
 
 #[derive(Deserialize)]

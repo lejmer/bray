@@ -12,7 +12,6 @@
         },
         "headers": [
           "Availability.h",
-          "CoreFoundation/CoreFoundation.h",
           "crt_externs.h",
           "dirent.h",
           "dlfcn.h",
@@ -24,7 +23,6 @@
           "spawn.h",
           "stdio.h",
           "stdlib.h",
-          "sys/mman.h",
           "sys/socket.h",
           "sys/stat.h",
           "sys/sysctl.h",
@@ -34,10 +32,6 @@
         ]
       },
       "links": [
-        {
-          "name": "CoreFoundation",
-          "kind": "framework"
-        },
         {
           "name": "c",
           "kind": "system"
@@ -83,30 +77,6 @@
           "native": "AT_FDCWD",
           "type": "i32",
           "value": -2
-        },
-        {
-          "name": "CLOCK_MONOTONIC",
-          "native": "CLOCK_MONOTONIC",
-          "type": "u32",
-          "value": 6
-        },
-        {
-          "name": "MAP_ANONYMOUS",
-          "native": "MAP_ANON",
-          "type": "i32",
-          "value": 4096
-        },
-        {
-          "name": "MAP_PRIVATE",
-          "native": "MAP_PRIVATE",
-          "type": "i32",
-          "value": 2
-        },
-        {
-          "name": "MAP_SHARED",
-          "native": "MAP_SHARED",
-          "type": "i32",
-          "value": 1
         },
         {
           "name": "OS_CLOCK_MACH_ABSOLUTE_TIME",
@@ -155,30 +125,6 @@
           "native": "O_WRONLY",
           "type": "i32",
           "value": 1
-        },
-        {
-          "name": "PROT_EXEC",
-          "native": "PROT_EXEC",
-          "type": "i32",
-          "value": 4
-        },
-        {
-          "name": "PROT_NONE",
-          "native": "PROT_NONE",
-          "type": "i32",
-          "value": 0
-        },
-        {
-          "name": "PROT_READ",
-          "native": "PROT_READ",
-          "type": "i32",
-          "value": 1
-        },
-        {
-          "name": "PROT_WRITE",
-          "native": "PROT_WRITE",
-          "type": "i32",
-          "value": 2
         },
         {
           "name": "RTLD_GLOBAL",
@@ -255,18 +201,6 @@
         },
         {
           "kind": "opaque",
-          "name": "PThreadMutex",
-          "native": "pthread_mutex_t",
-          "size": 64,
-          "align": 8,
-          "override": {
-            "authority": "macOS SDK 15.5 AArch64 pthread headers",
-            "reason": "opaque native storage exposes no stable named field layout"
-          },
-          "classification": "memory"
-        },
-        {
-          "kind": "opaque",
           "name": "PosixSpawnFileActions",
           "native": "posix_spawn_file_actions_t",
           "size": 8,
@@ -276,31 +210,6 @@
             "reason": "opaque native storage exposes no stable named field layout"
           },
           "classification": "memory"
-        },
-        {
-          "kind": "union",
-          "name": "SignalValue",
-          "native": "union sigval",
-          "size": 8,
-          "align": 8,
-          "classification": "integer",
-          "active_variant_contract": "the native API contract identifies the initialized payload",
-          "fields": [
-            {
-              "name": "integer",
-              "native": "sival_int",
-              "type": "i32",
-              "native_type": "int",
-              "offset": 0
-            },
-            {
-              "name": "pointer",
-              "native": "sival_ptr",
-              "type": "DataPointer<u8>",
-              "native_type": "void *",
-              "offset": 0
-            }
-          ]
         },
         {
           "kind": "structure",
@@ -328,25 +237,6 @@
         }
       ],
       "callbacks": [
-        {
-          "name": "ClockGetTime",
-          "native": "int (*)(clockid_t, struct timespec *)",
-          "abi": "c",
-          "parameters": [
-            {
-              "name": "clock",
-              "type": "u32",
-              "native_type": "clockid_t"
-            },
-            {
-              "name": "time",
-              "type": "DataPointer<Timespec>",
-              "native_type": "struct timespec *"
-            }
-          ],
-          "result": "i32",
-          "native_result": "int"
-        },
         {
           "name": "ThreadStartRoutine",
           "native": "void *(*)(void *)",
@@ -378,21 +268,6 @@
         }
       ],
       "functions": [
-        {
-          "name": "cf_absolute_time_get_current",
-          "native": "CFAbsoluteTimeGetCurrent",
-          "abi": "c",
-          "parameters": [],
-          "result": "r64",
-          "native_result": "CFAbsoluteTime",
-          "link": "CoreFoundation",
-          "error_state": "returns the current absolute time without a separate error channel",
-          "ownership": "no resource transfer",
-          "initialization": "no output storage",
-          "dependencies": [
-            "foreign_call"
-          ]
-        },
         {
           "name": "clock_gettime",
           "native": "clock_gettime",
@@ -529,80 +404,6 @@
           "error_state": "returns null and records dynamic loader state when lookup fails",
           "ownership": "the returned address remains valid while the module is retained",
           "initialization": "name points to a terminated byte string",
-          "dependencies": [
-            "foreign_call",
-            "raw_memory"
-          ]
-        },
-        {
-          "name": "mmap",
-          "native": "mmap",
-          "abi": "c",
-          "parameters": [
-            {
-              "name": "address",
-              "type": "DataPointer<u8>",
-              "native_type": "void *"
-            },
-            {
-              "name": "length",
-              "type": "usize",
-              "native_type": "size_t"
-            },
-            {
-              "name": "protection",
-              "type": "i32",
-              "native_type": "int"
-            },
-            {
-              "name": "flags",
-              "type": "i32",
-              "native_type": "int"
-            },
-            {
-              "name": "descriptor",
-              "type": "i32",
-              "native_type": "int"
-            },
-            {
-              "name": "offset",
-              "type": "i64",
-              "native_type": "off_t"
-            }
-          ],
-          "result": "DataPointer<u8>",
-          "native_result": "void *",
-          "link": "c",
-          "error_state": "returns MAP_FAILED and sets the C runtime error state",
-          "ownership": "success creates one mapping owned by the caller",
-          "initialization": "the selected mapping contract determines byte initialization",
-          "dependencies": [
-            "foreign_call",
-            "raw_memory"
-          ]
-        },
-        {
-          "name": "munmap",
-          "native": "munmap",
-          "abi": "c",
-          "parameters": [
-            {
-              "name": "address",
-              "type": "DataPointer<u8>",
-              "native_type": "void *"
-            },
-            {
-              "name": "length",
-              "type": "usize",
-              "native_type": "size_t"
-            }
-          ],
-          "result": "i32",
-          "native_result": "int",
-          "link": "c",
-          "error_state": "returns minus one and sets the C runtime error state",
-          "ownership": "success releases the mapped range",
-          "initialization": "released storage becomes unavailable",
           "dependencies": [
             "foreign_call",
             "raw_memory"
@@ -968,33 +769,6 @@
           "ownership": "the C runtime owns the pointer table",
           "dependencies": [
             "foreign_call",
-            "raw_memory"
-          ]
-        }
-      ],
-      "dynamic_symbols": [
-        {
-          "name": "dynamic_clock_gettime",
-          "library": "/usr/lib/libSystem.B.dylib",
-          "symbol": "clock_gettime",
-          "target": "code",
-          "type": "ClockGetTime",
-          "ownership": "the returned owner retains libSystem",
-          "dependencies": [
-            "foreign_call",
-            "layout_reinterpret"
-          ]
-        },
-        {
-          "name": "dynamic_environ",
-          "library": "/usr/lib/libSystem.B.dylib",
-          "symbol": "environ",
-          "target": "data",
-          "type": "DataPointer<DataPointer<u8>>",
-          "ownership": "the returned owner retains libSystem",
-          "dependencies": [
-            "foreign_call",
-            "layout_reinterpret",
             "raw_memory"
           ]
         }

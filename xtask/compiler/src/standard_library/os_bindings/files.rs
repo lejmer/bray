@@ -38,8 +38,6 @@ pub(crate) fn native_links(
 
             let kind = match link.kind {
                 LinkKind::Dynamic => bray_symbols::NativeLinkKind::Dynamic,
-                LinkKind::Framework => bray_symbols::NativeLinkKind::Framework,
-                LinkKind::Static => bray_symbols::NativeLinkKind::Static,
                 LinkKind::System => bray_symbols::NativeLinkKind::System,
             };
 
@@ -298,8 +296,6 @@ mod tests {
         for (target, rendered) in loaded.description.targets.iter().zip(&loaded.rendered) {
             assert_eq!(target.target, rendered.target);
             assert!(target.usings.contains("core.memory"));
-            assert!(target.usings.contains("std.dynamic"));
-            assert!(target.usings.contains("std.ffi"));
 
             assert_eq!(target.usings.contains("std.numeric"), target.system != "windows");
 

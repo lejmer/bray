@@ -6,39 +6,50 @@ use bray_target::NativeTarget;
 use super::model::{SdkRevision, TargetDescription};
 use xtask::command::require_success;
 
+/// The headers and libraries that a probe uses. A probe that is only compiled accepts other revisions than the pinned
+/// ones, because the declarations that it checks are the same in all of them.
+pub(super) struct SdkSelection<'a> {
+    pub(super) root: &'a Path,
+    pub(super) compiler_root: Option<&'a Path>,
+    pub(super) compile_only: bool,
+}
+
 pub(super) fn configure(
     command: &mut Command,
     compiler: &Path,
     target: NativeTarget,
     description: &TargetDescription,
-    root: &Path,
-    compiler_root: Option<&Path>,
+    sdk: &SdkSelection<'_>,
 ) -> Result<(), String> {
-    let root = root
+    let root = sdk
+        .root
         .canonicalize()
-        .map_err(|error| format!("could not resolve SDK root {}: {error}", root.display()))?;
+        .map_err(|error| format!("could not resolve SDK root {}: {error}", sdk.root.display()))?;
 
     match &description.sdk.revision {
         SdkRevision::Linux { distribution, release, .. } => {
-            configure_linux(command, compiler, target, &root, distribution, release)
+            if !sdk.compile_only {
+                verify_linux_release(&root, distribution, release)?;
+            }
+
+            configure_linux(command, compiler, target, &root)
         }
-        SdkRevision::MacOs { version } => configure_macos(command, &root, version),
+        SdkRevision::MacOs { version } => {
+            if !sdk.compile_only {
+                verify_macos_version(&root, version)?;
+            }
+
+            command.arg("-isysroot").arg(root);
+
+            Ok(())
+        }
         SdkRevision::Windows { version } => {
-            configure_windows(command, compiler, target, &root, version, compiler_root, description)
+            configure_windows(command, compiler, target, &root, version, sdk, description)
         }
     }
 }
 
-fn configure_linux(
-    command: &mut Command,
-    compiler: &Path,
-    target: NativeTarget,
-    root: &Path,
-    distribution: &str,
-    release: &str,
-) -> Result<(), String> {
-    verify_linux_release(root, distribution, release)?;
-
+fn configure_linux(command: &mut Command, compiler: &Path, target: NativeTarget, root: &Path) -> Result<(), String> {
     let resource_include = compiler_resource_include(compiler)?;
     let system_include = required_directory(root.join("usr/include"), "Linux SDK include root")?;
 
@@ -88,7 +99,7 @@ fn release_field(contents: &str, name: &str) -> Option<String> {
     })
 }
 
-fn configure_macos(command: &mut Command, root: &Path, version: &str) -> Result<(), String> {
+fn verify_macos_version(root: &Path, version: &str) -> Result<(), String> {
     let settings = root.join("SDKSettings.json");
 
     let bytes = std::fs::read(&settings).map_err(|error| format!("could not read {}: {error}", settings.display()))?;
@@ -100,8 +111,6 @@ fn configure_macos(command: &mut Command, root: &Path, version: &str) -> Result<
         return Err(format!("{} is not macOS SDK revision {version}", root.display()));
     }
 
-    command.arg("-isysroot").arg(root);
-
     Ok(())
 }
 
@@ -111,7 +120,7 @@ fn configure_windows(
     target: NativeTarget,
     root: &Path,
     version: &str,
-    compiler_root: Option<&Path>,
+    sdk: &SdkSelection<'_>,
     description: &TargetDescription,
 ) -> Result<(), String> {
     let architecture = match target {
@@ -121,7 +130,6 @@ fn configure_windows(
     };
 
     let include = root.join("Include").join(version);
-    let library = root.join("Lib").join(version);
 
     // Model validation requires one compiler runtime for every Windows SDK.
     let runtime = description
@@ -130,12 +138,13 @@ fn configure_windows(
         .as_ref()
         .expect("validated Windows SDKs identify a compiler runtime");
 
-    let compiler_root = compiler_root
+    let compiler_root = sdk
+        .compiler_root
         .ok_or_else(|| "Windows SDK probes require --compiler-root".to_owned())?
         .canonicalize()
         .map_err(|error| format!("could not resolve compiler root: {error}"))?;
 
-    if compiler_root.file_name().and_then(|name| name.to_str()) != Some(&runtime.revision) {
+    if !sdk.compile_only && compiler_root.file_name().and_then(|name| name.to_str()) != Some(&runtime.revision) {
         return Err(format!(
             "{} is not compiler runtime revision {}",
             compiler_root.display(),
@@ -152,12 +161,6 @@ fn configure_windows(
     let um = required_directory(include.join("um"), "Windows UM include root")?;
     let winrt = required_directory(include.join("winrt"), "Windows WinRT include root")?;
 
-    let ucrt_library = required_directory(library.join("ucrt").join(architecture), "Windows UCRT library root")?;
-
-    let um_library = required_directory(library.join("um").join(architecture), "Windows UM library root")?;
-
-    let runtime_library = required_directory(compiler_root.join("lib").join(architecture), "Visual C++ library root")?;
-
     command
         .arg(crate::windows_crt::CLANG_DYNAMIC_RUNTIME)
         .arg("-nostdinc")
@@ -172,7 +175,18 @@ fn configure_windows(
         .arg("-isystem")
         .arg(um)
         .arg("-isystem")
-        .arg(winrt)
+        .arg(winrt);
+
+    if sdk.compile_only {
+        return Ok(());
+    }
+
+    let library = root.join("Lib").join(version);
+    let ucrt_library = required_directory(library.join("ucrt").join(architecture), "Windows UCRT library root")?;
+    let um_library = required_directory(library.join("um").join(architecture), "Windows UM library root")?;
+    let runtime_library = required_directory(compiler_root.join("lib").join(architecture), "Visual C++ library root")?;
+
+    command
         .arg("-L")
         .arg(runtime_library)
         .arg("-L")

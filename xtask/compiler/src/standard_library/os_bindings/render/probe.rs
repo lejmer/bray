@@ -1,13 +1,11 @@
 use std::fmt::Write;
 
 use super::super::model::{
-    BitfieldDescription, CallbackDescription, DynamicSymbolDescription, FieldDescription, FunctionDescription,
-    ParameterDescription, SdkRevision, StaticDescription, SymbolBinding, SymbolDescription, SymbolPresence,
-    TargetDescription, TypeDescription,
+    CallbackDescription, FieldDescription, FunctionDescription, ParameterDescription, SdkRevision, StaticDescription,
+    SymbolDescription, TargetDescription, TypeDescription,
 };
 
 // Formatting through String's fmt::Write implementation has no failure path.
-use super::bits::bit_mask;
 use super::types::render_abi_type_contracts;
 
 pub(super) fn probe(target: &TargetDescription, digest: &str) -> String {
@@ -113,12 +111,6 @@ pub(super) fn probe(target: &TargetDescription, digest: &str) -> String {
 
     let mut failure = 1;
 
-    for ty in &target.types {
-        if let TypeDescription::Bitfields(bitfields) = ty {
-            render_bitfield_probe_body(&mut source, bitfields, &mut failure);
-        }
-    }
-
     for function in &target.functions {
         writeln!(source, "    (void)&{};", probe_function_name(target, function))
             .expect("writing to a string must succeed");
@@ -134,10 +126,6 @@ pub(super) fn probe(target: &TargetDescription, digest: &str) -> String {
         render_symbol_lookup(&mut source, target, &static_.link, Some(&static_.symbol), &mut failure);
     }
 
-    for symbol in &target.dynamic_symbols {
-        render_dynamic_probe_body(&mut source, target, symbol, &mut failure);
-    }
-
     writeln!(source, "    return 0;").expect("writing to a string must succeed");
     writeln!(source, "}}").expect("writing to a string must succeed");
 
@@ -145,6 +133,13 @@ pub(super) fn probe(target: &TargetDescription, digest: &str) -> String {
 }
 
 fn render_sdk_revision_contract(source: &mut String, revision: &SdkRevision) {
+    if matches!(revision, SdkRevision::Windows { .. }) {
+        return;
+    }
+
+    // A probe that is only compiled accepts the headers of other revisions.
+    writeln!(source, "#ifndef BRAY_PROBE_COMPILE_ONLY").expect("writing to a string must succeed");
+
     match revision {
         SdkRevision::Linux { kernel, glibc, .. } => {
             let (kernel_major, kernel_minor) = revision_pair(kernel);
@@ -177,6 +172,10 @@ fn render_sdk_revision_contract(source: &mut String, revision: &SdkRevision) {
         }
         SdkRevision::Windows { .. } => {}
     }
+
+    writeln!(source, "#endif").expect("writing to a string must succeed");
+
+    source.push('\n');
 }
 
 fn revision_pair(revision: &str) -> (u32, u32) {
@@ -215,39 +214,6 @@ fn render_probe_type(source: &mut String, ty: &TypeDescription) {
         }
         TypeDescription::Opaque(opaque) => {
             render_probe_layout(source, &opaque.native, opaque.size, opaque.align);
-        }
-        TypeDescription::Flexible(flexible) => {
-            writeln!(
-                source,
-                "_Static_assert(_Alignof({}) == {}, \"{} alignment\");",
-                flexible.native, flexible.align, flexible.native
-            )
-            .expect("writing to a string must succeed");
-
-            for field in &flexible.fields {
-                render_probe_field(source, &flexible.native, field);
-            }
-
-            writeln!(
-                source,
-                "_Static_assert(offsetof({}, {}) == {}, \"{}.{} offset\");",
-                flexible.native, flexible.tail.native, flexible.tail.offset, flexible.native, flexible.tail.native
-            )
-            .expect("writing to a string must succeed");
-
-            writeln!(
-                source,
-                "_Static_assert(sizeof((({} *)0)->{}[0]) == sizeof({}), \"{}.{} element\");",
-                flexible.native, flexible.tail.native, flexible.tail.native_type, flexible.native, flexible.tail.native
-            )
-            .expect("writing to a string must succeed");
-        }
-        TypeDescription::Bitfields(bitfields) => {
-            render_probe_layout(source, &bitfields.native, bitfields.size, bitfields.align);
-
-            for field in &bitfields.fields {
-                render_probe_field(source, &bitfields.native, field);
-            }
         }
     }
 }
@@ -362,10 +328,7 @@ fn aliases_function_symbol(
 }
 
 fn plain_native_symbol(native: &str, symbol: &SymbolDescription) -> bool {
-    symbol.name.as_deref() == Some(native)
-        && symbol.version.is_none()
-        && matches!(symbol.binding, SymbolBinding::Strong)
-        && matches!(symbol.presence, SymbolPresence::Required)
+    symbol.name == native && symbol.version.is_none()
 }
 
 fn render_function_symbol(source: &mut String, target: &TargetDescription, function: &FunctionDescription) {
@@ -381,7 +344,6 @@ fn render_function_symbol(source: &mut String, target: &TargetDescription, funct
         source,
         &format!("bray_probe_{}_symbol", function.name),
         &format!("__typeof__({})", function.native),
-        false,
         symbol,
     );
 }
@@ -396,91 +358,19 @@ fn render_static_symbol(
         return;
     }
 
-    render_symbol_alias(source, probe_name, &static_.native_type, static_.thread_local, &static_.symbol);
+    render_symbol_alias(source, probe_name, &static_.native_type, &static_.symbol);
 }
 
-fn render_symbol_alias(
-    source: &mut String,
-    alias: &str,
-    native_type: &str,
-    thread_local: bool,
-    symbol: &SymbolDescription,
-) {
-    let storage = if thread_local {
-        "_Thread_local "
-    } else {
-        ""
-    };
-
-    let weak = if matches!(symbol.binding, SymbolBinding::Weak) || matches!(symbol.presence, SymbolPresence::Optional) {
-        " __attribute__((weak))"
-    } else {
-        ""
-    };
+fn render_symbol_alias(source: &mut String, alias: &str, native_type: &str, symbol: &SymbolDescription) {
+    let name = &symbol.name;
 
     if let Some(version) = &symbol.version {
-        // Model validation permits versions only for named symbols.
-        let name = symbol.name.as_deref().expect("validated versioned symbols have names");
-
-        writeln!(source, "extern {storage}{native_type} {alias}{weak};").expect("writing to a string must succeed");
+        writeln!(source, "extern {native_type} {alias};").expect("writing to a string must succeed");
 
         writeln!(source, "__asm__(\".symver {alias},{name}@{version}\");").expect("writing to a string must succeed");
-
-        return;
-    }
-
-    if let Some(name) = &symbol.name {
-        writeln!(source, "extern {storage}{native_type} {alias} __asm__(\"{name}\"){weak};")
-            .expect("writing to a string must succeed");
-    }
-}
-
-fn render_dynamic_probe_body(
-    source: &mut String,
-    target: &TargetDescription,
-    symbol: &DynamicSymbolDescription,
-    failure: &mut u32,
-) {
-    let library = c_string(&symbol.library);
-    let native_symbol = c_string(&symbol.symbol);
-
-    if target.system == "windows" {
-        writeln!(
-            source,
-            "    HMODULE bray_probe_{}_library = LoadLibraryA(\"{}\");",
-            symbol.name, library
-        )
-        .expect("writing to a string must succeed");
-
-        render_failure_check(source, &format!("bray_probe_{}_library == NULL", symbol.name), failure);
-
-        render_failure_check(
-            source,
-            &format!(
-                "GetProcAddress(bray_probe_{}_library, \"{}\") == NULL",
-                symbol.name, native_symbol
-            ),
-            failure,
-        );
-
-        render_failure_check(source, &format!("!FreeLibrary(bray_probe_{}_library)", symbol.name), failure);
     } else {
-        writeln!(
-            source,
-            "    void *bray_probe_{}_library = dlopen(\"{}\", RTLD_NOW | RTLD_LOCAL);",
-            symbol.name, library
-        )
-        .expect("writing to a string must succeed");
-
-        render_failure_check(source, &format!("bray_probe_{}_library == NULL", symbol.name), failure);
-
-        render_failure_check(
-            source,
-            &format!("dlsym(bray_probe_{}_library, \"{}\") == NULL", symbol.name, native_symbol),
-            failure,
-        );
-
-        render_failure_check(source, &format!("dlclose(bray_probe_{}_library) != 0", symbol.name), failure);
+        writeln!(source, "extern {native_type} {alias} __asm__(\"{name}\");")
+            .expect("writing to a string must succeed");
     }
 }
 
@@ -496,11 +386,7 @@ fn render_header_symbol_check(
         return;
     }
 
-    let symbol = function
-        .symbol
-        .as_ref()
-        .and_then(|symbol| symbol.name.as_deref())
-        .unwrap_or(&function.native);
+    let symbol = function.symbol.as_ref().map_or(&function.native, |symbol| &symbol.name);
 
     render_failure_check(
         source,
@@ -535,21 +421,14 @@ fn render_symbol_lookup(
 
     render_failure_check(source, &format!("bray_probe_symbol_library_{identifier} == NULL"), failure);
 
-    let identity = match (&symbol.name, symbol.ordinal) {
-        (Some(name), None) => format!("\"{}\"", c_string(name)),
-        (None, Some(ordinal)) => format!("(const char *)(uintptr_t){ordinal}"),
-        _ => unreachable!("validated symbols select one identity"),
-    };
-
     writeln!(
         source,
-        "    FARPROC bray_probe_symbol_{identifier} = GetProcAddress(bray_probe_symbol_library_{identifier}, {identity});"
+        "    FARPROC bray_probe_symbol_{identifier} = GetProcAddress(bray_probe_symbol_library_{identifier}, \"{}\");",
+        c_string(&symbol.name)
     )
     .expect("writing to a string must succeed");
 
-    if matches!(symbol.presence, SymbolPresence::Required) {
-        render_failure_check(source, &format!("bray_probe_symbol_{identifier} == NULL"), failure);
-    }
+    render_failure_check(source, &format!("bray_probe_symbol_{identifier} == NULL"), failure);
 
     render_failure_check(
         source,
@@ -589,42 +468,6 @@ fn render_failure_check(source: &mut String, condition: &str, failure: &mut u32)
     writeln!(source, "        return {failure};").expect("writing to a string must succeed");
 
     *failure += 1;
-}
-
-fn render_bitfield_probe_body(source: &mut String, bitfields: &BitfieldDescription, failure: &mut u32) {
-    writeln!(source, "    {} bray_probe_{} = {{0}};", bitfields.native, bitfields.name)
-        .expect("writing to a string must succeed");
-
-    for field in &bitfields.bitfields {
-        let maximum = bit_mask(field.width);
-        let mask = maximum << field.shift;
-
-        writeln!(source, "    bray_probe_{}.{} = {};", bitfields.name, field.native, maximum)
-            .expect("writing to a string must succeed");
-
-        writeln!(
-            source,
-            "    {} bray_probe_{}_backing = 0;",
-            bitfields.native_backing_type, field.name
-        )
-        .expect("writing to a string must succeed");
-
-        writeln!(
-            source,
-            "    memcpy(&bray_probe_{}_backing, (unsigned char *)&bray_probe_{} + {}, sizeof(bray_probe_{}_backing));",
-            field.name, bitfields.name, bitfields.backing_offset, field.name
-        )
-        .expect("writing to a string must succeed");
-
-        render_failure_check(
-            source,
-            &format!(
-                "(bray_probe_{}_backing & {}) >> {} != {}",
-                field.name, mask, field.shift, maximum
-            ),
-            failure,
-        );
-    }
 }
 
 #[cfg(test)]
