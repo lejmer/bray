@@ -8,7 +8,19 @@ trusted internal func allocate(pos bytes: usize, align: usize) -> DataPointer<u8
     executes(total)
     uses(foreign_call)
 {
+    if has_ordinary_alignment(align)
+    {
+        return trusted allocate_ordinary(bytes);
+    }
+
     return trusted aligned_allocate(alignment = align, bytes = bytes);
+}
+
+// Tells whether the C library gives the alignment to every allocation.
+internal func has_ordinary_alignment(pos align: usize) -> bool
+    executes(pure, total)
+{
+    return align / 2 <= std.memory.align_of<DataPointer<u8>>();
 }
 
 // Moves an allocation when it can't grow where it is, with its first `kept` bytes. A null pointer asks for a new
@@ -26,8 +38,8 @@ trusted internal func reallocate(
     executes(total)
     uses(foreign_call, raw_memory, unchecked_init)
 {
-    // The C library keeps only the alignment that it gives every allocation.
-    if align / 2 <= std.memory.align_of<DataPointer<u8>>()
+    // The C library keeps no other alignment when it moves an allocation.
+    if has_ordinary_alignment(align)
     {
         return trusted resize(allocation, bytes = bytes);
     }
@@ -66,6 +78,13 @@ trusted internal func deallocate(pos allocation: DataPointer<u8>) -> unit
 {
     trusted release(allocation);
 }
+
+@link(name = "c", kind = system)
+@symbol(name = "malloc")
+@abi(c)
+extern trusted func allocate_ordinary(pos bytes: usize) -> DataPointer<u8>
+    executes(total)
+    uses(foreign_call);
 
 @link(name = "c", kind = system)
 @symbol(name = "aligned_alloc")

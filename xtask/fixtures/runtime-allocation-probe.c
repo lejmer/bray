@@ -1,3 +1,7 @@
+#ifdef __linux__
+#define _GNU_SOURCE
+#endif
+
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -7,8 +11,12 @@
 #if defined(__APPLE__)
 #include <malloc/malloc.h>
 #elif defined(__linux__) && defined(__GLIBC__)
+#include <dlfcn.h>
+#include <link.h>
+
 // Bray's Linux native targets use glibc. Bypass our symbols without a dlsym
 // initialization path that could itself free memory and reenter us.
+extern void* __libc_malloc(size_t bytes);
 extern void __libc_free(void* memory);
 extern void* __libc_realloc(void* memory, size_t bytes);
 #elif !defined(_WIN32)
@@ -45,6 +53,17 @@ static void lock_allocations(void)
 static void unlock_allocations(void)
 {
     atomic_flag_clear_explicit(&allocation_lock, memory_order_release);
+}
+
+static void* allocate_heap_memory(size_t bytes)
+{
+#ifdef _WIN32
+    return malloc(bytes);
+#elif defined(__APPLE__)
+    return malloc_zone_malloc(malloc_default_zone(), bytes);
+#else
+    return __libc_malloc(bytes);
+#endif
 }
 
 static void free_heap_memory(void* memory)
@@ -217,7 +236,7 @@ static void* allocate_report_memory(size_t bytes, size_t alignment)
         bytes > SIZE_MAX - sizeof(ReportAllocation) - (alignment - 1))
         return NULL;
 
-    ReportAllocation* allocation = malloc(sizeof(*allocation) + alignment - 1 + bytes);
+    ReportAllocation* allocation = allocate_heap_memory(sizeof(*allocation) + alignment - 1 + bytes);
 
     if (allocation != NULL)
     {
@@ -319,6 +338,36 @@ void _aligned_free(void* memory)
     release_report_memory(memory);
 }
 #else
+// The C library aligns every allocation to 16 bytes on the supported targets.
+#define ORDINARY_ALIGNMENT 16
+
+// Tells whether the C library or its loader allocates for itself.
+static int is_library_caller(void* caller)
+{
+#ifdef __APPLE__
+    // Libraries on Darwin don't reach the replaced entry point.
+    (void)caller;
+    return 0;
+#else
+    struct dl_find_object object;
+
+    if (_dl_find_object(caller, &object) != 0)
+        return 0;
+
+    const char* name = object.dlfo_link_map->l_name;
+
+    return strstr(name, "/libc.so.") != NULL || strstr(name, "/ld-linux") != NULL;
+#endif
+}
+
+void* malloc(size_t bytes)
+{
+    if (is_library_caller(__builtin_return_address(0)))
+        return allocate_heap_memory(bytes);
+
+    return allocate_report_memory(bytes, ORDINARY_ALIGNMENT);
+}
+
 void* aligned_alloc(size_t alignment, size_t bytes)
 {
     return allocate_report_memory(bytes, alignment);
@@ -326,8 +375,7 @@ void* aligned_alloc(size_t alignment, size_t bytes)
 
 void* realloc(void* memory, size_t bytes)
 {
-    // The C library aligns every allocation to 16 bytes on the supported targets.
-    return resize_report_memory(memory, bytes, 16);
+    return resize_report_memory(memory, bytes, ORDINARY_ALIGNMENT);
 }
 
 void free(void* memory)
