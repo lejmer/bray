@@ -112,8 +112,9 @@ trusted internal func waiting_partner(pos address: usize) -> Reference
 trusted internal func finish_registration(
     pos owner: &Reference,
     pos control: &mut Control,
-    pos follower: bray.runtime.bootstrap.scheduler.Follower
-) -> bray.runtime.bootstrap.scheduler.Audience
+    pos follower: bray.runtime.bootstrap.scheduler.Follower,
+    pos takes: bool
+) -> bray.runtime.bootstrap.scheduler.Handover
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
@@ -131,20 +132,18 @@ trusted internal func finish_registration(
 
         if registration == 0
         {
-            _ = trusted bray.runtime.bootstrap.execution.wake_reference(
-                &waiter,
-                bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT
-            );
+            _ = trusted bray.runtime.bootstrap.execution.wake_reference(&waiter);
         }
 
         yield registration;
     };
 
-    let (audience, vacated) = trusted bray.runtime.bootstrap.scheduler.finish_registration(
+    let (handover, vacated) = trusted bray.runtime.bootstrap.scheduler.finish_registration(
         trusted bray.runtime.bootstrap.execution.scheduler_reference(trusted execution_reference(owner)),
         trusted registration_of(owner),
         registration,
-        follower
+        follower,
+        takes
     );
 
     if address > WAITS_FOR_EVENT
@@ -165,7 +164,7 @@ trusted internal func finish_registration(
         }
     }
 
-    return audience;
+    return handover;
 }
 
 trusted internal func take_optional_registration(pos owner: WaitRegistration?) -> WaitRegistration

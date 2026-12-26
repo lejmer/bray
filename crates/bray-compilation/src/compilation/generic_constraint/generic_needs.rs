@@ -5,16 +5,19 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundBlockItem, BoundUnit, BoundUnitKey};
-use bray_checker::ConstantReferenceResolution;
+use bray_bound_tree::{BoundBlockItem, BoundUnit, BoundUnitKey, MemoryLayoutQueryKind};
+use bray_checker::{CheckerRequestContext, ConstantReferenceResolution};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
-use bray_symbols::{CallableDefinitionId, GenericNeed, SemanticValueStore, TypeData, TypeId};
+use bray_symbols::{
+    CallableDefinitionId, CallableInstanceData, GenericArgument, GenericNeed, SemanticValueStore, TypeData, TypeId,
+};
 
 use super::failed_uses::selected_callables;
 use super::instantiation::span_of;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{binding_query_error, imported_generic_needs};
+use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::constant::block_constant_key;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -91,6 +94,8 @@ impl Compilation {
             needs.add(constant, written_at);
         }
 
+        let checker = self.checker_context(cancellation)?;
+
         for (template, written_at) in self.written_types(bound, declared.result().value()) {
             if let Some(ty) = self.resolve_declared_type(template, cancellation)? {
                 needs.add_type(ty, written_at, GenericNeed::FixedSize);
@@ -112,6 +117,10 @@ impl Compilation {
                 // A call that gives concrete arguments was checked where it is written.
                 if dispatch.is_none() && needs.values.substitution_is_concrete(callable.substitution()) {
                     continue;
+                }
+
+                if let Some(measured) = measured_type(&checker, needs.values, callable)? {
+                    needs.add_type(measured, written_at, GenericNeed::FixedSize);
                 }
 
                 let callable = needs
@@ -180,6 +189,34 @@ impl Compilation {
 
         Ok(Some(open))
     }
+}
+
+/// Returns the type whose layout a call such as `size_of<T>()` asks for.
+fn measured_type(
+    checker: &CompilationCheckerContext<'_>,
+    values: &SemanticValueStore,
+    callable: CallableInstanceData,
+) -> Result<Option<TypeId>, FactQueryError> {
+    let query = checker
+        .implementation_hook(callable.definition().symbol())
+        .map_err(FactQueryError::from)?
+        .and_then(|query| MemoryLayoutQueryKind::for_implementation_hook(query.hook()));
+
+    if query.is_none() {
+        return Ok(None);
+    }
+
+    let arguments = values.generic_substitution_data(callable.substitution()).bindings();
+
+    let [argument] = arguments else {
+        panic!("a layout query has one generic argument: {arguments:?}");
+    };
+
+    let GenericArgument::Type(ty) = argument.argument() else {
+        panic!("a layout query takes a type: {argument:?}");
+    };
+
+    Ok(Some(ty))
 }
 
 /// Collects each need once, at the first code that has it.

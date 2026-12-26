@@ -32,7 +32,7 @@ trusted func an_ended_execution_starts_no_worker()
 @test
 trusted func the_report_of_a_failed_start_names_its_cause()
 {
-    for code in[std.numeric.I64_MIN, std.numeric.I64_MAX]
+    for code in [std.numeric.I64_MIN, std.numeric.I64_MAX]
     {
         let failure: bray_runtime_bootstrap.bray.runtime.bootstrap.worker.Failure =
         {

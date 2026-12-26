@@ -63,6 +63,31 @@ impl ProjectWorkspace {
         workspace
     }
 
+    /// The basic workspace with a second target for a newer CPU, which its product also selects.
+    pub(crate) fn with_two_cpus() -> Self {
+        let workspace = Self::basic();
+
+        workspace.replace(
+            "bray-workspace.json",
+            r#""identity": "x86_64-unknown-linux-gnu""#,
+            r#""identity": "x86_64-unknown-linux-gnu"},
+                {"name": "modern", "identity": "x86_64-unknown-linux-gnu", "cpu": "x86-64-v3""#,
+        );
+
+        workspace.replace("app/bray-package.json", r#"["native"]"#, r#"["native", "modern"]"#);
+
+        workspace
+    }
+
+    /// Replaces the only occurrence of `from` in one file.
+    pub(crate) fn replace(&self, path: &str, from: &str, to: &str) {
+        let content = std::fs::read_to_string(self.path().join(path)).expect("the fixture has the file");
+
+        assert_eq!(content.matches(from).count(), 1, "{content}");
+
+        self.write(path, &content.replace(from, to));
+    }
+
     pub(crate) fn with_vendor() -> Self {
         let workspace = Self::basic();
 

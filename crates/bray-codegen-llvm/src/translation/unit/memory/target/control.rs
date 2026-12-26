@@ -1,8 +1,7 @@
 use bray_bound_tree::{MemoryOrder, PointerAddressComparison, VolatileAddressSpace};
 use bray_codegen::CodegenFailure;
 use bray_ir::{MirMemoryOperation, MirOperation};
-use bray_symbols::ConstantValueId;
-use bray_target::{TargetArchitecture, TargetControlSupport};
+use bray_target::TargetArchitecture;
 use inkwell::values::{BasicValue, BasicValueEnum};
 
 use super::super::super::core::UnitTranslator;
@@ -199,21 +198,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | TargetArchitecture::Wasm32
             | TargetArchitecture::Wasm64 => self.translate_empty_assembly("", "", true),
         }
-    }
-
-    pub(in crate::translation::unit::memory) fn translate_target_feature(
-        &self,
-        feature: ConstantValueId,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let feature = self.constant_string(feature);
-        let control = TargetControlSupport::for_profile(self.request.target().profile());
-
-        Ok(self
-            .types
-            .context()
-            .bool_type()
-            .const_int(u64::from(control.supports_feature(feature)), false)
-            .into())
     }
 }
 

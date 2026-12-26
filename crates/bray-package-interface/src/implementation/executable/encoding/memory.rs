@@ -243,10 +243,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             Kind::DebuggerTrap => self.wire.write_u32(35),
             Kind::UnreachableTermination => self.wire.write_u32(36),
             Kind::SpinLoopHint => self.wire.write_u32(37),
-            Kind::TargetFeatureEnabled { feature } => {
-                self.wire.write_u32(38);
-                self.constant_value(feature)?;
-            }
+            Kind::TargetFeatureEnabled { .. } => panic!("lowering answers target feature queries: {kind:?}"),
             Kind::InlineAssembly { inputs, output, labels, ref contract } => {
                 self.inline_assembly_kind(inputs, output, labels, **contract)?
             }

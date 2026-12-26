@@ -357,15 +357,26 @@ impl PackageImplementationArtifact {
     }
 
     /// Rejects use under any target, runtime, or panic configuration other than the encoded one.
+    ///
+    /// The selected CPU may be newer than the encoded one, because it runs the same code.
     pub fn validate_configuration(
         &self,
         configuration: &PackageImplementationConfiguration,
     ) -> Result<(), InterfaceValidationError> {
-        if self.identity.configuration() != configuration {
+        let encoded = self.identity.configuration();
+
+        if !encoded.matches_except_cpu(configuration) {
             return Err(InterfaceValidationError::ImplementationConfigurationMismatch {
                 expected: configuration_identity(configuration),
-                actual: configuration_identity(self.identity.configuration()),
+                actual: configuration_identity(encoded),
             });
+        }
+
+        let selected = configuration.target_properties().cpu();
+        let required = encoded.target_properties().cpu();
+
+        if !selected.runs_code_for(required) {
+            return Err(InterfaceValidationError::ImplementationCpuMismatch { selected, required });
         }
 
         Ok(())

@@ -400,6 +400,7 @@ mod tests {
                 package: crate::profile_fixture::text("package"),
                 product: crate::profile_fixture::text("product"),
                 target: crate::profile_fixture::text("target"),
+                cpu: crate::profile_fixture::text("cpu"),
             },
             trace_event_limit: None,
             elapsed_nanoseconds: 0,

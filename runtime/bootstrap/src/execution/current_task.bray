@@ -102,7 +102,8 @@ trusted internal func dispatch_task(
     pos selected: &Current,
     pos reference: &bray.runtime.bootstrap.task.Reference,
     pos registration: u64,
-    pos lane: bray.runtime.bootstrap.scheduler.Lane
+    pos lane: bray.runtime.bootstrap.scheduler.Lane,
+    pos takes: bool
 ) -> (bray.runtime.bootstrap.task.Turn, bool)
     requires(
         trusted view_owned(owner = &selected.acquisition),
@@ -129,7 +130,8 @@ trusted internal func dispatch_task(
     let (claim, mut failure) = trusted bray.runtime.bootstrap.task.acquire_dispatch(
         reference,
         trusted core.target.expose_address<Context>(std.memory.address_of<Context>(value)),
-        trusted follower(selected)
+        trusted follower(selected),
+        takes
     );
 
     if !claim.active
@@ -226,7 +228,7 @@ trusted internal func task_control(pos operation: u32) -> u32
 
     if trusted bray.runtime.bootstrap.task.cancellation_change(reference, 3) != 0
     {
-        _ = trusted wake_reference(reference, bray.runtime.bootstrap.scheduler.WAKE_CANCELLATION);
+        _ = trusted wake_reference(reference);
     }
 
     return 0;

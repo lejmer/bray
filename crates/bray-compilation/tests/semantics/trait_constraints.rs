@@ -50,6 +50,36 @@ fn an_implementing_type_meets_the_constraints_on_self() {
 }
 
 #[test]
+fn an_implementation_replaces_a_default_member_with_a_constraint_on_self() {
+    let declarations = "trait Counted<T> {
+            func count() -> i32 with(Self: Counted<T>) { return 0; }
+            func first() -> i32 with(Self: Source, Self(Source).Item == T) { return 0; }
+        }
+        impl Wrap<T>(Source) { type Item = T; } ";
+
+    let implementation = |count: &str| {
+        format!(
+            "{declarations} impl Wrap<T>(Counted<T>) {{
+                func count() -> i32 with({count}) {{ return 1; }}
+                func first() -> i32 with(Self: Source, Self(Source).Item == T) {{ return 1; }}
+            }}"
+        )
+    };
+
+    assert_errors(&implementation("Self: Counted<T>"), &[]);
+    assert_errors(&implementation("Wrap<T>: Counted<T>"), &[]);
+
+    let source = implementation("Self: Holds<T>");
+
+    let kinds = source_errors(&format!("{DECLARATIONS}{source}"))
+        .into_iter()
+        .map(|(kind, _)| kind)
+        .collect::<Vec<_>>();
+
+    assert_eq!(kinds, [DiagnosticKind::CheckingIncompatibleTraitFulfillment]);
+}
+
+#[test]
 fn an_implementing_type_that_misses_a_constraint_on_self_is_rejected() {
     let unmet = DiagnosticKind::CheckingTraitConstraintUnsatisfied;
     let condition = DiagnosticKind::CheckingTypeConditionNotSatisfied;

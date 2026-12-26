@@ -46,8 +46,9 @@ pub fn run_build_request(
 ) -> DriverRunResult {
     let output_format = options.output_format();
     let compilation_configuration = options.compilation();
-    let native_target = compilation_configuration.target();
-    let selected_target = bray_compilation::SelectedTarget::for_native(native_target);
+    let build_target = compilation_configuration.target();
+    let native_target = build_target.native();
+    let selected_target = bray_compilation::SelectedTarget::for_native(build_target);
     let product = compilation_configuration.product().clone();
     let product_kind = compilation_configuration.product_kind();
     let artifacts = required_artifacts(product_kind, native_target, &configuration);
@@ -469,6 +470,11 @@ fn emission_request(
     )
     .unwrap_or_else(|error| panic!("validated build emission request must be valid: {error:?}"))
     .with_storage_profile(configuration.build().as_str());
+
+    let request = match selected.build_target() {
+        Some(target) => request.with_storage_cpu(target.cpu()),
+        None => request,
+    };
 
     match configuration.build_identity().cloned() {
         Some(identity) => request.with_build_identity(identity),

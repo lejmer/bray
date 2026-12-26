@@ -427,7 +427,7 @@ mod tests {
     use bray_diagnostics::DiagnosticKind;
     use bray_runtime_interface::{PlatformServiceRole, RuntimeCapability};
     use bray_symbols::{NativeLinkKind, ProductKind};
-    use bray_target::{NativeTarget, TargetOutputKind};
+    use bray_target::{BuildTarget, NativeTarget, TargetCpu, TargetOutputKind};
     use bray_tooling::OutputFormat;
     use clap::CommandFactory;
 
@@ -520,7 +520,7 @@ mod tests {
 
         assert_eq!(invocation.options().compilation().product_kind(), ProductKind::Executable);
 
-        assert_eq!(invocation.options().compilation().target(), NativeTarget::X86_64LinuxGnu);
+        assert_eq!(invocation.options().compilation().target(), NativeTarget::X86_64LinuxGnu.into());
 
         assert_eq!(configuration.backend(), DriverBackend::Llvm);
 
@@ -582,7 +582,45 @@ mod tests {
             ])
             .unwrap_or_else(|error| panic!("native target invocation should parse for {target:?}: {error:?}"));
 
-            assert_eq!(invocation.options().compilation().target(), target);
+            assert_eq!(invocation.options().compilation().target(), target.into());
+        }
+    }
+
+    #[test]
+    fn parses_the_cpus_of_the_selected_target() {
+        let invocation = DriverInvocation::try_from_arguments([
+            "brayc",
+            "check",
+            "--target",
+            "x86_64-pc-windows-msvc",
+            "--cpu",
+            "x86-64-v3",
+            "main.bray",
+        ])
+        .unwrap_or_else(|error| panic!("CPU invocation should parse: {error:?}"));
+
+        assert_eq!(
+            Some(invocation.options().compilation().target()),
+            BuildTarget::try_new(NativeTarget::X86_64WindowsMsvc, TargetCpu::X86_64V3)
+        );
+
+        for (target, cpu) in [
+            ("x86_64-unknown-linux-gnu", "native"),
+            ("aarch64-unknown-linux-gnu", "x86-64-v3"),
+        ] {
+            assert!(
+                DriverInvocation::try_from_arguments([
+                    "brayc",
+                    "check",
+                    "--target",
+                    target,
+                    "--cpu",
+                    cpu,
+                    "main.bray"
+                ])
+                .is_err(),
+                "{target} must not offer {cpu}"
+            );
         }
     }
 

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bray_base::{NonEmptySharedStr, shared_slice};
 use bray_diagnostics::DiagnosticTargetPredicateValueKind as ValueKind;
 use bray_runtime_interface::{PanicAbiIdentity, RuntimeAbiVersion, RuntimeIdentity, RuntimeRequirements};
-use bray_target::{TargetIdentity, TargetMachineProperties, TargetPropertyKind, TargetPropertyValue};
+use bray_target::{TargetCpu, TargetIdentity, TargetMachineProperties, TargetPropertyKind, TargetPropertyValue};
 
 use crate::{InterfaceContentHash, InterfaceDependency, InterfaceLanguageRevision, PackageInterfaceIdentity};
 
@@ -61,6 +61,13 @@ impl PackageImplementationConfiguration {
             target.runtime_abi(),
             panic_abi,
         )
+    }
+
+    pub(super) fn matches_except_cpu(&self, other: &Self) -> bool {
+        self.target.matches_except_cpu(&other.target)
+            && self.runtime == other.runtime
+            && self.runtime_abi == other.runtime_abi
+            && self.panic_abi == other.panic_abi
     }
 
     /// Returns the exact target identity.
@@ -127,6 +134,7 @@ impl PackageImplementationTargetProperty {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct PackageImplementationTargetProperties {
     identity: TargetIdentity,
+    cpu: TargetCpu,
     machine: TargetMachineProperties,
     properties: Arc<[PackageImplementationTargetProperty]>,
 }
@@ -150,6 +158,7 @@ impl PackageImplementationTargetProperties {
         // Target identities and machine properties are immutable values retained by the bundle.
         Self {
             identity: profile.identity().clone(),
+            cpu: profile.cpu(),
             machine: profile.machine().clone(),
             properties: shared_slice(properties),
         }
@@ -157,6 +166,7 @@ impl PackageImplementationTargetProperties {
 
     pub(crate) fn try_from_parts(
         identity: TargetIdentity,
+        cpu: TargetCpu,
         machine: TargetMachineProperties,
         properties: impl IntoIterator<Item = PackageImplementationTargetProperty>,
     ) -> Result<Self, TargetPropertiesError> {
@@ -183,12 +193,21 @@ impl PackageImplementationTargetProperties {
             return Err(TargetPropertiesError::MachineMismatch(kind));
         }
 
-        Ok(Self { identity, machine, properties })
+        Ok(Self { identity, cpu, machine, properties })
     }
 
     /// Returns the exact compilation target identity.
     pub const fn identity(&self) -> &TargetIdentity {
         &self.identity
+    }
+
+    /// Returns the oldest CPU that runs the implementation.
+    pub const fn cpu(&self) -> TargetCpu {
+        self.cpu
+    }
+
+    fn matches_except_cpu(&self, other: &Self) -> bool {
+        self.identity == other.identity && self.machine == other.machine && self.properties == other.properties
     }
 
     /// Returns the exact target machine representation properties.

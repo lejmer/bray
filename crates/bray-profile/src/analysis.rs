@@ -631,6 +631,15 @@ mod tests {
             CompilationProfileComparison::new(&before, &other_target),
             Err(CompilationProfileComparisonError::Context { .. })
         ));
+
+        let mut other_cpu = report(1_500_000);
+
+        other_cpu.context.cpu = crate::test_support::text("x86-64-v3");
+
+        assert!(matches!(
+            CompilationProfileComparison::new(&before, &other_cpu),
+            Err(CompilationProfileComparisonError::Context { .. })
+        ));
     }
 
     #[test]

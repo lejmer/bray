@@ -72,6 +72,8 @@ pub(crate) struct WorkspacePackageMetadataManifest {
 pub(crate) struct TargetManifest {
     pub name: ProjectDocumentText,
     pub identity: ProjectDocumentText,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<ProjectDocumentText>,
 }
 
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]

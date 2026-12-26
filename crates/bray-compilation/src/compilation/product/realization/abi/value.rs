@@ -176,7 +176,7 @@ fn one_piece(scalar: CodegenAbiScalar) -> CodegenAggregateCoercion {
 fn windows_x64_abi(abi: CallableAbi, target: &CodegenTarget) -> bool {
     abi != CallableAbi::Bray
         && matches!(
-            NativeTarget::for_profile(target.profile()),
+            NativeTarget::for_identity(target.profile().identity()),
             Some(NativeTarget::X86_64WindowsMsvc)
         )
 }

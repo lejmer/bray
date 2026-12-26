@@ -50,7 +50,7 @@ trusted internal func select_lane(
     return (lane, status);
 }
 
-trusted internal func wake_reference(pos reference: &bray.runtime.bootstrap.task.Reference, pos cause: u32) -> u32
+trusted internal func wake_reference(pos reference: &bray.runtime.bootstrap.task.Reference) -> u32
     requires(trusted bray.runtime.bootstrap.task.retained(owner = reference))
     ensures(trusted bray.runtime.bootstrap.task.retained(owner = reference))
     when(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
@@ -67,7 +67,6 @@ trusted internal func wake_reference(pos reference: &bray.runtime.bootstrap.task
     return trusted bray.runtime.bootstrap.scheduler.wake_registration(
         trusted scheduler_reference(execution),
         trusted bray.runtime.bootstrap.task.registration_of(reference),
-        cause,
         trusted current_follower(execution)
     );
 }

@@ -171,7 +171,7 @@ impl Workspace {
         let mut reopened = Self::new(
             self.root.clone(),
             Arc::new(graph),
-            self.target.clone(),
+            self.target,
             self.standard_library.clone(),
             self.worker_budget,
         );

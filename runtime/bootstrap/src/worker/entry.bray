@@ -162,8 +162,20 @@ trusted internal func run(
     let pool = &row.pool;
     let lanes = trusted bray.runtime.bootstrap.execution.worker_lanes(scope);
 
+    let mut next: bray.runtime.bootstrap.scheduler.Observation? = none;
+
     loop
     {
+        if let ?ready = next
+        {
+            // A detaching product or the end of the pool can wait for this thread. It then handles that first.
+            let takes = core.atomic.load<u32, 0>(&row.detach) == 0 && !trusted stopping(pool);
+
+            next = trusted bray.runtime.bootstrap.execution.run_worker_task(scope, ready, takes = takes);
+
+            continue;
+        }
+
         let seen = trusted bray.runtime.bootstrap.scheduler.changes(trusted scheduler_reference(pool), lanes);
 
         if core.atomic.load<u32, 0>(&row.detach) != 0 && core.atomic.exchange<u32, 3>(&row.detach, 0) != 0
@@ -176,10 +188,10 @@ trusted internal func run(
             return attachment;
         }
 
-        if let ?ready = trusted bray.runtime.bootstrap.execution.take_worker_task(scope)
-        {
-            trusted bray.runtime.bootstrap.execution.run_worker_task(scope, ready);
+        next = trusted bray.runtime.bootstrap.execution.take_worker_task(scope);
 
+        if next matches ?_
+        {
             continue;
         }
 

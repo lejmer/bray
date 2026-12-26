@@ -304,7 +304,7 @@ async func cancelling_all_ends_every_computation()
 
 func failing_owners(pos counts: &Counts) -> [Future<i32>; 2]
 {
-    return[
+    return [
         endless_owner(
             {
                 counts = counts,

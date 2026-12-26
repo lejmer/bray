@@ -8,11 +8,12 @@ use bray_bound_tree::{
 use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticTargetControlParameter as Parameter, DiagnosticTargetControlProblem as Problem,
-    DiagnosticTargetControlRequirement as Requirement, SeverityKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticTargetControlParameter as Parameter,
+    DiagnosticTargetControlProblem as Problem, DiagnosticTargetControlRequirement as Requirement, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{ConstantValueId, ConstantValueKind, TypeId};
+use bray_target::TargetCpu;
 
 use crate::diagnostic::expression_span;
 use crate::{
@@ -32,7 +33,8 @@ pub(crate) enum TargetControlCheck {
 /// One rule that a target-control call in source breaks, with the most specific source that shows it.
 pub(super) enum Rejection {
     Problem(SourceSpan, Problem),
-    Unsupported(SourceSpan, Requirement),
+    /// The selected CPU lacks a requirement. The last field is the oldest CPU of the target that has it.
+    Unsupported(SourceSpan, Requirement, Option<TargetCpu>),
     /// The selected target has no inline assembly.
     InlineAssemblyUnavailable,
     /// An earlier pass rejected a value the call needs and reported why, so the call is not checked further.
@@ -221,15 +223,23 @@ fn report<C>(
                 .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::TargetControlContractBreak, span))
                 .with_arg(DiagnosticArg::target_control_problem(problem))
         }
-        Rejection::Unsupported(span, requirement) => {
-            Diagnostic::new(DiagnosticKind::CheckingTargetControlUnsupported, SeverityKind::Error)
+        Rejection::Unsupported(span, requirement, cpu) => {
+            let diagnostic = Diagnostic::new(DiagnosticKind::CheckingTargetControlUnsupported, SeverityKind::Error)
                 .with_primary_span(span)
                 .with_label(DiagnosticLabel::primary(
                     DiagnosticLabelKind::UnsupportedTargetRequirement,
                     span,
                 ))
                 .with_arg(DiagnosticArg::target_triple(target))
-                .with_arg(DiagnosticArg::target_control_requirement(requirement))
+                .with_arg(DiagnosticArg::target_control_requirement(requirement));
+
+            match cpu {
+                Some(cpu) => diagnostic.with_note(
+                    DiagnosticNote::new(DiagnosticNoteKind::SelectNewerCpu)
+                        .with_arg(DiagnosticArg::referenced_name(DiagnosticName::of(&cpu))),
+                ),
+                None => diagnostic,
+            }
         }
     };
 

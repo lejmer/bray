@@ -41,21 +41,21 @@ bray --profile=summary --profile-output profiles/current build
 ```
 
 The value is a directory. Relative paths are resolved from the selected workspace root. Bray creates the directory and
-writes one compact JSON report for each compiler invocation. Report names identify the package, product, target, and
-action:
+writes one compact JSON report for each compiler invocation. Report names identify the package, product, target, CPU,
+and action:
 
 ```text
-profiles/current/hello_world-application-x86_64-pc-windows-msvc-build.json
+profiles/current/hello_world-application-x86_64-pc-windows-msvc-x86-64-build.json
 ```
 
 A command that compiles dependencies, multiple products, or multiple targets can create several reports. Repeating the
-same action for the same package, product, and target in the same output directory replaces that report, so use separate
-directories for baseline and candidate runs. The repository ignores the `profiles/` directory.
+same action for the same package, product, target, and CPU in the same output directory replaces that report, so use
+separate directories for baseline and candidate runs. The repository ignores the `profiles/` directory.
 
 The JSON artifact is a compact interchange format. Use Bray to read it rather than opening it manually:
 
 ```text
-bray profile show profiles/current/hello_world-application-x86_64-pc-windows-msvc-build.json
+bray profile show profiles/current/hello_world-application-x86_64-pc-windows-msvc-x86-64-build.json
 ```
 
 `profile show` validates the schema and descriptor references, then renders the same bounded human report used during
@@ -78,7 +78,7 @@ needed.
 Every report begins with its compilation identity:
 
 ```text
-Compiler profile: hello_world/application (x86_64-pc-windows-msvc)
+Compiler profile: hello_world/application (x86_64-pc-windows-msvc, x86-64)
 ```
 
 Only compare results with the same package, product, target, action, build configuration, toolchain, and worker count.
@@ -222,16 +222,16 @@ bray --profile=summary --profile-output profiles/candidate build
 Compare the matching report files:
 
 ```text
-bray profile compare profiles/baseline/hello_world-application-x86_64-pc-windows-msvc-build.json profiles/candidate/hello_world-application-x86_64-pc-windows-msvc-build.json
+bray profile compare profiles/baseline/hello_world-application-x86_64-pc-windows-msvc-x86-64-build.json profiles/candidate/hello_world-application-x86_64-pc-windows-msvc-x86-64-build.json
 ```
 
 The comparison reports before, after, absolute change, and percentage change for elapsed, worker-time, scheduled worker
 activity, critical-path, and ready-value categories. It also ranks the largest operation and query self-time changes,
 then lists changed unit and artifact measurements.
 
-Bray rejects incompatible reports. Package, product, target, schema, and shared descriptor meanings must agree. Reports
-should also come from equivalent actions and build environments even where that context is controlled outside the report
-schema.
+Bray rejects incompatible reports. Package, product, target, CPU, schema, and shared descriptor meanings must agree.
+Reports should also come from equivalent actions and build environments even where that context is controlled outside
+the report schema.
 
 Timing is noisy. Run each case several times, compare representative runs, and investigate changes that remain larger
 than normal variation. Keep these inputs fixed:

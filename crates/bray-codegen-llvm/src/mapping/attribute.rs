@@ -1,6 +1,7 @@
-use bray_codegen::{CodegenFailure, CodegenValueAttribute};
-use inkwell::attributes::Attribute;
+use bray_codegen::{CodegenFailure, CodegenTarget, CodegenValueAttribute};
+use inkwell::attributes::{Attribute, AttributeLoc};
 use inkwell::context::Context;
+use inkwell::module::Module;
 use inkwell::types::AnyType;
 
 use super::LlvmTypeMappings;
@@ -9,6 +10,20 @@ pub(crate) fn enum_attribute(name: &str, value: u64, context: &Context) -> Resul
     let kind = attribute_kind(name)?;
 
     Ok(context.create_enum_attribute(kind, value))
+}
+
+/// Records the selected CPU on every function that the module defines.
+///
+/// A link-time optimizer has no other source for it, and it must not inline code for a newer CPU into code for an
+/// older one.
+pub(crate) fn set_function_cpus(module: &Module<'_>, target: &CodegenTarget) {
+    let attribute = module
+        .get_context()
+        .create_string_attribute("target-cpu", target.profile().cpu().as_str());
+
+    for function in module.get_functions().filter(|function| function.count_basic_blocks() > 0) {
+        function.add_attribute(AttributeLoc::Function, attribute);
+    }
 }
 
 pub(crate) fn read_only_memory_attribute(context: &Context) -> Result<Attribute, CodegenFailure> {

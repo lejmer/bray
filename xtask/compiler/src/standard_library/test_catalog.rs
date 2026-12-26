@@ -55,7 +55,7 @@ pub(super) struct VerifiedTestCatalog {
 
 impl SourceTestInventory {
     pub(super) fn load(workspace: &Path, product: &ProjectProduct, target: NativeTarget) -> Result<Self, BuildError> {
-        if !product.targets().contains(&target.identity()) {
+        if !product.targets().contains(&target.into()) {
             return Err(failure(format!(
                 "{} is unavailable for {}",
                 product.identity().name(),
@@ -200,8 +200,9 @@ impl SourceTestInventory {
                 product,
                 compilation
                     .selected_target()
-                    .native_target()
+                    .build_target()
                     .expect("test inventory selects a native target")
+                    .native()
                     .as_str(),
                 excluded
                     .iter()

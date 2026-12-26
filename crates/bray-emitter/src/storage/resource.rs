@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use bray_base::{Cancellation, StableDigestHasher, lowercase_hex};
 use bray_symbols::ProductIdentity;
-use bray_target::TargetIdentity;
+use bray_target::{BuildTarget, TargetIdentity};
 
 use super::error::{StorageError, StorageOperation};
 use super::index::ManagedStore;
@@ -27,13 +27,14 @@ impl ManagedOperation {
     pub fn begin(
         root: &Path,
         product: &ProductIdentity,
-        target: &TargetIdentity,
+        target: BuildTarget,
         cancellation: &dyn Cancellation,
     ) -> Result<Self, StorageError> {
         let owner = StorageOwner {
             product: Some(StorageProduct::new(product)),
             context: StorageContext {
-                target: Some(target.as_str().to_owned()),
+                target: Some(target.identity().as_str().to_owned()),
+                cpu: Some(target.cpu().as_str().to_owned()),
                 ..StorageContext::default()
             },
         };
@@ -93,6 +94,7 @@ impl ManagedCache {
             product: None,
             context: StorageContext {
                 target: Some(target.as_str().to_owned()),
+                cpu: None,
                 profile: None,
                 toolchain: Some(toolchain.to_owned()),
             },

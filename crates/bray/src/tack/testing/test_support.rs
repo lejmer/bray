@@ -12,10 +12,9 @@ pub(super) fn product() -> ProductIdentity {
 
 /// Begins a managed operation for the fixture product beneath `root`.
 pub(super) fn scratch_operation(root: &Path) -> bray_emitter::ManagedOperation {
-    let target = bray_target::TargetIdentity::try_new("x86_64-unknown-linux-gnu")
-        .unwrap_or_else(|| panic!("test target identity must be valid"));
+    let target = bray_target::NativeTarget::X86_64LinuxGnu.into();
 
-    bray_emitter::ManagedOperation::begin(&root.join("build"), &product(), &target, &|| false)
+    bray_emitter::ManagedOperation::begin(&root.join("build"), &product(), target, &|| false)
         .unwrap_or_else(|error| panic!("test scratch operation must begin: {error:?}"))
 }
 

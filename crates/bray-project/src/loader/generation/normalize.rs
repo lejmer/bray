@@ -136,7 +136,7 @@ pub(in super::super) fn normalize_generators(
 
         generators.push(ProjectGenerator {
             identity,
-            tool: GeneratorTool::new(product, target.identity().clone()),
+            tool: GeneratorTool::new(product, target.selection()),
             inputs: inputs.into(),
             generated_inputs,
             outputs: outputs.into(),

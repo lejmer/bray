@@ -48,7 +48,7 @@ func convert_plain(signed: i32, real: r32, complex: c64, port: Port)
 func convert_structures(sources: ConversionSources)
 {
     let converted_pair: (i64, r64) = sources.pair as(i64, r64);
-    let converted_values: [i64; 4] = sources.values as[i64; 4];
+    let converted_values: [i64; 4] = sources.values as [i64; 4];
     let converted_optional: i64? = sources.optional as i64?;
     let constructed_complex: c128 = sources.complex_parts as c128;
 }

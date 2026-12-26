@@ -9,7 +9,7 @@ use crate::CodegenInstanceKey;
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CodegenStaticInstanceKey {
     structural_key: Arc<[u8]>,
-    target: bray_ir::MirTargetContract,
+    target: [u8; 32],
     duration: StaticStorageDuration,
 }
 
@@ -45,18 +45,23 @@ impl CodegenStaticRelocation {
 
 impl CodegenStaticInstanceKey {
     /// Creates one canonical target realization identity.
-    pub fn new(structural_key: Arc<[u8]>, target: bray_ir::MirTargetContract, duration: StaticStorageDuration) -> Self {
-        Self { structural_key, target, duration }
+    ///
+    /// Packages built for different CPUs share their statics, so the CPU is not part of the identity.
+    pub fn new(
+        structural_key: Arc<[u8]>,
+        target: &bray_ir::MirTargetContract,
+        duration: StaticStorageDuration,
+    ) -> Self {
+        Self {
+            structural_key,
+            target: target.compatibility_digest(),
+            duration,
+        }
     }
 
     /// Returns the stable structural identity and cleanup ordering key.
     pub fn order_key(&self) -> &[u8] {
         &self.structural_key
-    }
-
-    /// Returns the target profile participating in identity.
-    pub const fn target(&self) -> &bray_ir::MirTargetContract {
-        &self.target
     }
 
     /// Returns the storage owner domain.
@@ -230,5 +235,32 @@ impl CodegenStaticStorageMapping {
     /// Returns the exact-thread detach entry paired with this storage symbol.
     pub fn detach_name(&self) -> String {
         format!("{}.detach", self.symbol.as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_ir::MirTargetContract;
+    use bray_runtime_interface::RuntimeAbiVersion;
+    use bray_symbols::StaticStorageDuration;
+    use bray_target::{BuildTarget, NativeTarget, TargetCpu};
+
+    use super::CodegenStaticInstanceKey;
+
+    #[test]
+    fn packages_for_different_cpus_share_their_statics() {
+        let key = |target: BuildTarget| {
+            CodegenStaticInstanceKey::new(
+                [1].into(),
+                &MirTargetContract::new(target.profile(), RuntimeAbiVersion::new(1, 0)),
+                StaticStorageDuration::Product,
+            )
+        };
+
+        let linux = NativeTarget::X86_64LinuxGnu;
+        let newer = BuildTarget::try_new(linux, TargetCpu::X86_64V3).expect("x86-64 has a newer CPU");
+
+        assert_eq!(key(linux.into()), key(newer));
+        assert_ne!(key(linux.into()), key(NativeTarget::X86_64WindowsMsvc.into()));
     }
 }

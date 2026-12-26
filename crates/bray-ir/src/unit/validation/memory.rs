@@ -100,9 +100,10 @@ pub(super) fn validate_memory_operation(
             | CheckedMemoryOperationKind::DebuggerTrap
             | CheckedMemoryOperationKind::UnreachableTermination
             | CheckedMemoryOperationKind::SpinLoopHint
-            | CheckedMemoryOperationKind::TargetFeatureEnabled { .. }
             | CheckedMemoryOperationKind::AtomicInitialize { .. }
             | CheckedMemoryOperationKind::AtomicNotify { .. } => (true, true),
+            // Lowering replaces a target feature query with its answer.
+            CheckedMemoryOperationKind::TargetFeatureEnabled { .. } => (false, false),
             CheckedMemoryOperationKind::UninitFrom { element } => (types[0] == element, true),
             CheckedMemoryOperationKind::UninitWrite { element }
             | CheckedMemoryOperationKind::RawBufferPush { element } => (types[1] == element, true),

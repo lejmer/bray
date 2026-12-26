@@ -5,7 +5,7 @@ use bray_ir::MirTargetContract;
 use bray_runtime_interface::{BinarySymbolName, EXECUTION_ABI_VERSION, PanicAbiIdentity};
 use bray_symbols::{CallableAbi, PackageIdentity};
 use bray_target::test_support::test_target_profile;
-use bray_target::{CodeModel, NativeTarget, RelocationModel, TargetLayoutContract, TargetProfile, TargetValueLayout};
+use bray_target::{BuildTarget, CodeModel, RelocationModel, TargetLayoutContract, TargetProfile, TargetValueLayout};
 use bray_testing::{test_mir_type, test_mir_unit_for_target};
 
 use crate::mapping::demanded_debug_sources;
@@ -172,7 +172,10 @@ pub fn codegen_request_for_seed_and_backend(seed: u8, backend: BackendIdentity) 
 }
 
 /// Creates a complete request fixture for one native target and backend.
-pub fn codegen_request_for_target_and_backend(target: NativeTarget, backend: BackendIdentity) -> CodegenRequestFixture {
+pub fn codegen_request_for_target_and_backend(
+    target: impl Into<BuildTarget>,
+    backend: BackendIdentity,
+) -> CodegenRequestFixture {
     codegen_request_for_seed_target_and_backend(1, CodegenTarget::for_native(target), backend)
 }
 
@@ -463,14 +466,7 @@ pub fn codegen_target() -> CodegenTarget {
 pub fn codegen_target_with_profile(profile: TargetProfile, triple: &str) -> CodegenTarget {
     let contract = target_contract();
 
-    let Ok(selection) = TargetMachineSelection::try_new(
-        RelocationModel::PositionIndependent,
-        CodeModel::Small,
-        "x86-64-v3",
-        ["avx", "sse4.2"],
-    ) else {
-        panic!("test target machine selection must be valid");
-    };
+    let selection = TargetMachineSelection::new(RelocationModel::PositionIndependent, CodeModel::Small);
 
     let Ok(target) = CodegenTarget::try_new(profile, triple, contract, selection) else {
         panic!("test target must be valid");

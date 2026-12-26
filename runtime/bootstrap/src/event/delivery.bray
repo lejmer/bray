@@ -9,7 +9,6 @@ using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.task;
 using internal bray.runtime.bootstrap.execution;
-using internal bray.runtime.bootstrap.scheduler;
 
 // Closes the event and wakes its waiters. A closed event has none.
 trusted internal func close(pos owner: &Reference)
@@ -106,7 +105,6 @@ trusted internal func wake_waiter(pos owner: &bray.runtime.bootstrap.task.WaitRe
     ensures(trusted bray.runtime.bootstrap.task.registration_owned(owner = &owner.resources))
 {
     _ = trusted bray.runtime.bootstrap.execution.wake_reference(
-        trusted bray.runtime.bootstrap.task.registration_waiter(owner),
-        bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT
+        trusted bray.runtime.bootstrap.task.registration_waiter(owner)
     );
 }

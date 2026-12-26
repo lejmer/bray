@@ -72,8 +72,8 @@ work. A thread without a worker attachment has no movable tasks to hand over, so
 A thread that finds no task looks for changes for a few microseconds before it sleeps, because waking a sleeping thread
 takes longer than most short waits. A change wakes only the threads that can act on it. A movable task wakes the
 workers. A task that is bound to the thread which made it ready wakes nobody, because that thread takes the task as soon
-as its current one pauses. The end of a task wakes other threads only if one of them waits for that task or for a free
-slot.
+as its current one pauses. A worker takes its next task in the same scheduler step that ends its current turn. The end
+of a task wakes other threads only if one of them waits for that task or for a free slot.
 
 A failed start for a blocked worker rolls back and leaves the pool open, because the blocked worker continues when its
 operation ends. A failed start for the first demand closes worker admission, because movable tasks would have no thread.

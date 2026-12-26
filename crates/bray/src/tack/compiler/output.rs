@@ -2,14 +2,13 @@ use std::path::{Path, PathBuf};
 
 use bray_diagnostics::{
     DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
-    DiagnosticProjectSelectionProblem,
 };
 use bray_project::ProjectProduct;
 use bray_symbols::ProductIdentity;
-use bray_target::{NativeTarget, TargetIdentity, TargetOutputKind, TargetOutputName};
+use bray_target::{BuildTarget, TargetOutputKind, TargetOutputName};
 
 use super::traversal::ProjectCompiler;
-use crate::tack::error::{operation_diagnostics, selection_diagnostics};
+use crate::tack::error::operation_diagnostics;
 use crate::tack::model::TackBuildConfiguration;
 use crate::tack::project::PlannedProduct;
 
@@ -107,19 +106,13 @@ impl<'project> ProjectCompiler<'project> {
         &self,
         output_directory: &Path,
         product: &ProjectProduct,
-        target: &TargetIdentity,
+        target: BuildTarget,
     ) -> Result<Option<PathBuf>, DiagnosticBag> {
         if !product.outputs().contains(&TargetOutputKind::Executable) {
             return Ok(None);
         }
 
-        let native = NativeTarget::for_identity(target).ok_or_else(|| {
-            selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
-                bray_diagnostics::DiagnosticSnippet::of(target),
-            ))
-        })?;
-
-        let name = TargetOutputName::for_native(native.object_format(), TargetOutputKind::Executable)
+        let name = TargetOutputName::for_native(target.native().object_format(), TargetOutputKind::Executable)
             .file_name(product.identity().name())
             .unwrap_or_else(|| {
                 panic!(

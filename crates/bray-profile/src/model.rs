@@ -132,6 +132,8 @@ pub struct CompilationProfileContext {
     pub product: ProfileText,
     /// Canonical target identity.
     pub target: ProfileText,
+    /// Name of the CPU that the product is built for.
+    pub cpu: ProfileText,
 }
 
 /// Stable subject attached to one detailed event.

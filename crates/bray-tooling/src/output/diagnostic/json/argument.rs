@@ -17,11 +17,11 @@ use super::{
     DiagnosticProjectDependencyCycleMemberJson, DiagnosticProjectSelectionJson, DiagnosticRuntimeAbiVersionJson,
     DiagnosticRuntimeArtifactProblemJson, DiagnosticSelectionCandidatesJson, DiagnosticSelectionRejectionsJson,
     DiagnosticSourceInputJson, DiagnosticStorageAccessJson, DiagnosticTraitFulfillmentMismatchJson, DiagnosticTypeJson,
-    DiagnosticUnsupportedEmissionReasonJson, array_generator_problem_json, callback_state_problem_json,
-    copy_contract_problem_json, interface_semantic_problem_json, interface_symbol_graph_problem_json,
-    interface_validation_failure_json, layout_problem_json, native_link_directive_problem_json,
-    native_symbol_directive_problem_json, platform_service_signature_problem_json, propagation_problem_json,
-    target_control_problem_json, target_control_requirement_json, union_tag_problem_json,
+    DiagnosticUnsupportedEmissionReasonJson, UnavailableCpuJson, array_generator_problem_json,
+    callback_state_problem_json, copy_contract_problem_json, interface_semantic_problem_json,
+    interface_symbol_graph_problem_json, interface_validation_failure_json, layout_problem_json,
+    native_link_directive_problem_json, native_symbol_directive_problem_json, platform_service_signature_problem_json,
+    propagation_problem_json, target_control_problem_json, target_control_requirement_json, union_tag_problem_json,
 };
 use crate::output::path_to_output_string;
 
@@ -87,6 +87,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     InterfaceSemanticProblem(DiagnosticProblemJson),
     InterfaceValidationFailure(DiagnosticProblemJson),
     ProjectSelectionProblem(DiagnosticProjectSelectionJson),
+    UnavailableCpu(UnavailableCpuJson),
     ProjectCommandFailure(DiagnosticProjectCommandFailureJson),
     ProjectGeneratorFailure(super::DiagnosticProjectGeneratorFailureJson),
     ProjectManifestField(&'static str),
@@ -218,6 +219,7 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::InterfaceValidationFailure(failure) => {
                 Self::InterfaceValidationFailure(interface_validation_failure_json(failure))
             }
+            DiagnosticArgValue::UnavailableCpu(cpu) => Self::UnavailableCpu(UnavailableCpuJson::from_cpu(cpu)),
             DiagnosticArgValue::ProjectSelectionProblem(problem) => {
                 Self::ProjectSelectionProblem(DiagnosticProjectSelectionJson::from_problem(problem))
             }

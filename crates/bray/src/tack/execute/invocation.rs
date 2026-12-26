@@ -385,6 +385,7 @@ fn execute_invocation_with_progress(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::ffi::{OsStr, OsString};
     use std::io::{Cursor, Read, Write};
     use std::path::{Path, PathBuf};
@@ -798,6 +799,74 @@ mod tests {
         }
 
         assert!(executor.requests().is_empty());
+    }
+
+    #[test]
+    fn a_product_is_built_apart_for_every_cpu_that_its_targets_name() {
+        let workspace = ProjectWorkspace::with_two_cpus();
+        let executor = RecordingExecutor::default();
+
+        let result = run_tack_result_with_input(
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.path().as_os_str().to_os_string(),
+                "build".into(),
+            ],
+            &executor,
+            Cursor::new(Vec::new()),
+        );
+
+        assert_eq!(result.exit_code(), ExitCode::SUCCESS, "{result:#?}");
+
+        let requests = executor.requests();
+
+        let builds = requests
+            .iter()
+            .map(|request| {
+                (
+                    argument_value(&request.arguments, "--cpu"),
+                    argument_value(&request.arguments, "--managed-output-directory"),
+                )
+            })
+            .collect::<BTreeSet<_>>();
+
+        let expected = [
+            ("x86-64", "native/debug/example.application"),
+            ("x86-64-v3", "modern/debug/example.application"),
+        ]
+        .map(|(cpu, directory)| (Some(OsStr::new(cpu)), Some(OsStr::new(directory))));
+
+        assert_eq!(builds, expected.into());
+    }
+
+    #[test]
+    fn a_test_run_takes_one_target_of_each_test_product() {
+        let workspace = ProjectWorkspace::with_two_cpus();
+        let executor = RecordingExecutor::default();
+
+        workspace.replace("app/bray-package.json", r#""kind": "executable""#, r#""kind": "test""#);
+
+        let result = run_tack_result_with_input(
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.path().as_os_str().to_os_string(),
+                "test".into(),
+            ],
+            &executor,
+            Cursor::new(Vec::new()),
+        );
+
+        assert_eq!(result.exit_code(), ExitCode::FAILURE);
+        assert!(executor.requests().is_empty());
+
+        let rendered = super::DiagnosticRenderer::english().render_bag(result.diagnostics());
+
+        assert!(
+            format!("{rendered:?}").contains("Select one of them with `--target`"),
+            "{rendered:#?}"
+        );
     }
 
     #[test]

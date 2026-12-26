@@ -171,6 +171,8 @@ pub enum InterfaceValidationField {
     TargetPropertyBoolean,
     /// Target architecture tag.
     Architecture,
+    /// Target CPU tag.
+    Cpu,
     /// Target object format tag.
     ObjectFormat,
     /// Target endianness tag.

@@ -25,6 +25,7 @@ test hosts. Bray Tack owns cross-product filtering, resource budgets, scheduling
 Each generated host owns entry invocation, per-test capture, timeout delivery, and cleanup completion through the shared
 [testing protocol](../design/testing.md). `bray test --no-build` requires a verified retained generation for every
 selected test product and runs those generations without invoking compilation, emission, or linking.
+One run takes one target of each test product. If a product has several targets, select one with `--target`.
 - `bray storage` reports managed build storage, including retained products, active operations, shared content, and
 optional caches.
 - `bray clean` removes selected managed state. `--dry-run` reports the same selection without removing files.
@@ -136,12 +137,13 @@ Cleanup is incremental and resumes after interruption. Active builds can tempora
 `bray storage` and `bray clean` accept `--product <package/product>`, `--target <workspace-name-or-identity>`,
 `--build-profile <profile>`, `--toolchain-revision <revision>`, and `--kind products|caches|intermediates`. Omitting
 filters selects all managed state under the workspace output root, including entries no longer present in the workspace
-graph. Normal build profiles are `debug` and `release`. Semantic check intermediates are independent of build profile
-and LLVM revision.
+graph. A workspace target name also selects its CPU and the caches that every CPU of the identity shares. An identity
+selects all CPUs. Normal build profiles are `debug` and `release`. Semantic check intermediates are independent of build
+profile and LLVM revision.
 
-Reports use each retained generation's recorded target, profile, and toolchain. Cleaning the selected current product
-removes its complete publication group, including older generations. Selecting only an older generation removes that
-history while preserving current outputs. Intermediates include abandoned product staging and completed operation
+Reports use each retained generation's recorded target, CPU, profile, and toolchain. Cleaning the selected current
+product removes its complete publication group, including older generations. Selecting only an older generation removes
+that history while preserving current outputs. Intermediates include abandoned product staging and completed operation
 directories. Dry runs report the full group that an actual clean would remove. Active ownership always prevents removal,
 including explicit clean, and appears as active work with an unknown byte count because a writer may still be changing
 the files.
@@ -260,8 +262,9 @@ manifests.
 
 ## Target selection
 
-Bray Tack selects targets only by workspace-local manifest name and passes the declared exact target identity to the
-compiler. It does not infer a target from the host or substitute another manifest target.
+Bray Tack selects targets only by workspace-local manifest name and passes the declared exact target identity and
+[CPU](project-manifests.md#workspace-manifest) to the compiler. It does not infer a target from the host or substitute
+another manifest target. When `brayc` is run directly, `--cpu` selects the CPU.
 
 A command requiring compiler target properties proceeds only when the toolchain provides the declared target capability.
 Otherwise it reports that target capability as unavailable without changing the project graph or falling back to ambient

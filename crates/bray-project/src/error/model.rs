@@ -6,7 +6,7 @@ use bray_diagnostics::{
     DiagnosticProjectManifestField, SeverityKind,
 };
 use bray_symbols::{PackageIdentity, ProductIdentity};
-use bray_target::{TargetIdentity, TargetPropertyKind};
+use bray_target::{BuildTarget, TargetPropertyKind};
 
 use super::diagnostic::invalid_manifest_diagnostic;
 use crate::TargetPredicateValueKind;
@@ -73,6 +73,9 @@ pub(super) enum ProjectManifestViolation {
         field: DiagnosticProjectManifestField,
         target: bray_diagnostics::DiagnosticSnippet,
     },
+    UnknownCpu {
+        cpu: bray_diagnostics::DiagnosticUnavailableCpu,
+    },
     UnknownTargetPredicateProperty {
         field: DiagnosticProjectManifestField,
         property: bray_diagnostics::DiagnosticSnippet,
@@ -98,7 +101,7 @@ pub(super) enum ProjectManifestViolation {
     DependencyTargetUnavailable {
         field: DiagnosticProjectManifestField,
         product: ProductIdentity,
-        target: TargetIdentity,
+        target: BuildTarget,
     },
     TestedLibraryOnNonTestProduct {
         field: DiagnosticProjectManifestField,
@@ -167,6 +170,8 @@ pub enum ProjectManifestProblemKind {
     UnknownSourceRoot,
     /// A product selects a target its workspace does not declare.
     UnknownTarget,
+    /// A target selects a CPU that it does not offer.
+    UnknownCpu,
     /// A target predicate names a property outside the language-defined target profile.
     UnknownTargetPredicateProperty,
     /// A target predicate supplies a literal category its property does not accept.
@@ -225,6 +230,7 @@ impl ProjectManifestProblem {
             ProjectManifestViolation::UndeclaredFeature { .. } => ProjectManifestProblemKind::UndeclaredFeature,
             ProjectManifestViolation::UnknownSourceRoot { .. } => ProjectManifestProblemKind::UnknownSourceRoot,
             ProjectManifestViolation::UnknownTarget { .. } => ProjectManifestProblemKind::UnknownTarget,
+            ProjectManifestViolation::UnknownCpu { .. } => ProjectManifestProblemKind::UnknownCpu,
             ProjectManifestViolation::UnknownTargetPredicateProperty { .. } => {
                 ProjectManifestProblemKind::UnknownTargetPredicateProperty
             }
@@ -407,6 +413,10 @@ impl ProjectLoadError {
         Self::manifest_problem(path, ProjectManifestViolation::UnknownTarget { field, target })
     }
 
+    pub(crate) fn unknown_cpu(path: PathBuf, cpu: bray_diagnostics::DiagnosticUnavailableCpu) -> Self {
+        Self::manifest_problem(path, ProjectManifestViolation::UnknownCpu { cpu })
+    }
+
     pub(crate) fn unknown_target_predicate_property(
         path: PathBuf,
         field: DiagnosticProjectManifestField,
@@ -459,7 +469,7 @@ impl ProjectLoadError {
         path: PathBuf,
         field: DiagnosticProjectManifestField,
         product: ProductIdentity,
-        target: TargetIdentity,
+        target: BuildTarget,
     ) -> Self {
         Self::manifest_problem(
             path,
