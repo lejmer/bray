@@ -93,6 +93,28 @@ func has_nullable_elements(known: i32, absent: i32?) -> bool
     ) && has_value(FILLED[1], value = 7);
 }
 
+const UNKNOWN: bool? = none;
+
+const OFF: bool? = false;
+
+func has_inner_value(pos flag: bool??) -> bool
+{
+    match flag
+    {
+        case ??_ { return true; }
+        case _ { return false; }
+    }
+}
+
+func has_only_outer_value(pos flag: bool??) -> bool
+{
+    match flag
+    {
+        case ?none { return true; }
+        case _ { return false; }
+    }
+}
+
 func main() -> i32
 {
     if !has_nullable_elements(known = 5, absent = none)
@@ -179,6 +201,16 @@ func main() -> i32
     if !integer_present || integer_absent
     {
         return 9;
+    }
+
+    if has_inner_value(none) || has_inner_value(UNKNOWN) || !has_inner_value(OFF)
+    {
+        return 12;
+    }
+
+    if has_only_outer_value(none) || !has_only_outer_value(UNKNOWN) || has_only_outer_value(OFF)
+    {
+        return 13;
     }
 
     return 0;
