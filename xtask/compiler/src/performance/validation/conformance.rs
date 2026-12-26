@@ -50,8 +50,14 @@ pub(in crate::performance) fn conformance_failures(report: &PerformanceReport) -
             let allocated = measured_value(&workload.observations.allocated_bytes);
             let copied = measured_value(&workload.observations.copied_bytes);
 
+            // Joined paths contain the start directory, whose length depends on the machine.
+            let bytes_match = |measured: Option<u64>, expected: u64| {
+                measured == Some(expected) || joins != 0 && measured > Some(expected)
+            };
+
             if allocations != Some(expected.allocation_count + joins)
-                || joins == 0 && (allocated != Some(expected.allocated_bytes) || copied != Some(expected.copied_bytes))
+                || !bytes_match(allocated, expected.allocated_bytes)
+                || !bytes_match(copied, expected.copied_bytes)
             {
                 failures.push(format!("workload {} storage work differs from the corpus contract: expected {expected:?} and {joins} joined paths, measured allocations {allocations:?}, allocated bytes {allocated:?}, copied bytes {copied:?}", workload.id));
             }
