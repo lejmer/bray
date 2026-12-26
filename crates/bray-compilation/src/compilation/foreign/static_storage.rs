@@ -371,8 +371,11 @@ mod tests {
             DiagnosticKind::CheckingIncompatibleExpressionType,
         );
 
-        // Naming the static inside its own initializer still gives a pointer, not the stored type.
-        assert!(mutable("EXPORTED_FLAGS").check_diagnostics().has_errors());
+        // Naming the static inside its own initializer gives a pointer, not the stored type.
+        assert_goal_state_diagnostic_kind(
+            mutable("EXPORTED_FLAGS").check_diagnostics(),
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+        );
     }
 
     #[test]

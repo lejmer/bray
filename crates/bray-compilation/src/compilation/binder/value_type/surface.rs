@@ -347,14 +347,14 @@ impl DeclaredValueTypeBinding<'_> {
             ));
         };
 
-        let value = surface_value(self.owner);
-
-        self.add_evidence(value, template);
+        // A reference to an externally mutable static inside its own initializer has the type of a pointer, so the
+        // initializer can't share the term of such references.
+        self.add_evidence(DeclaredValueTypeTerm::ConstantResult, template);
 
         self.add_constraint(
             DeclaredValueTypeConstraintKind::Initializer,
             DeclaredValueTypeTerm::Expression(initializer),
-            value,
+            DeclaredValueTypeTerm::ConstantResult,
         );
 
         Ok(())
