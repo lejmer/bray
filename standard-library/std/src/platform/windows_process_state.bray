@@ -27,7 +27,7 @@ internal struct EnvironmentBlock
 {
     identity: NativeTextOwner;
     pointer: DataPointer<u16>;
-    mut current: Uninit<DataPointer<u16>>;
+    mut current: DataPointer<u16>;
 
     trusted destruct()
         executes(total)
@@ -526,7 +526,7 @@ trusted internal func native_environment() -> EnvironmentBlock
     {
         identity = NativeTextOwner {},
         pointer = pointer,
-        current = internal std.memory.store_without_cleanup<DataPointer<u16>>(pointer)
+        current = pointer
     };
 }
 
@@ -537,21 +537,8 @@ trusted internal func native_environment_pointer(pos owner: &EnvironmentBlock) -
         std.memory.is_null<u16>(result) || trusted core.memory.wide_nul_terminated_read(pointer = result),
     )
     executes(pure, total)
-    uses(raw_memory)
 {
-    let pointer = std.memory.uninit_pointer<DataPointer<u16>>(&owner.current);
-
-    let authorize = trusted lambda(pos pointer: DataPointer<DataPointer<u16>>)
-        ensures(
-            trusted core.memory.valid_read<DataPointer<u16>>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<DataPointer<u16>>(pointer = pointer),
-            trusted core.memory.initialized_as<DataPointer<u16>>(pointer = pointer),
-        )
-        executes(pure, total) {};
-
-    authorize(pointer);
-
-    return trusted std.memory.read<DataPointer<u16>>(pointer);
+    return owner.current;
 }
 
 trusted internal func native_environment_entry(pos owner: &EnvironmentBlock) -> (bool, NativeTextSpan)
@@ -610,7 +597,6 @@ trusted internal func advance_native_environment(pos owner: &mut EnvironmentBloc
     requires(trusted native_environment_live(owner = &owner.identity))
     ensures(trusted native_environment_live(owner = &owner.identity))
     executes(total)
-    uses(raw_memory, unchecked_init)
 {
     let advance: isize =
     {
@@ -636,19 +622,7 @@ trusted internal func advance_native_environment(pos owner: &mut EnvironmentBloc
         yield std.numeric.truncate_to<isize>(length) + 1;
     };
 
-    let next = std.memory.offset<u16>(trusted internal native_environment_pointer(&owner.*), elements = advance);
-    let destination = std.memory.uninit_pointer_mut<DataPointer<u16>>(&mut owner.current);
-
-    let authorize = trusted lambda(pos destination: DataPointer<DataPointer<u16>>)
-        ensures(
-            trusted core.memory.valid_write<DataPointer<u16>>(pointer = destination, count = 1),
-            trusted core.memory.aligned_for<DataPointer<u16>>(pointer = destination),
-        )
-        executes(pure, total) {};
-
-    authorize(destination);
-
-    trusted std.memory.write<DataPointer<u16>>(destination, next);
+    owner.current = std.memory.offset<u16>(owner.current, elements = advance);
 
     return true;
 }
@@ -657,19 +631,8 @@ trusted internal func reset_native_environment(pos owner: &mut EnvironmentBlock)
     requires(trusted native_environment_live(owner = &owner.identity))
     ensures(trusted native_environment_live(owner = &owner.identity))
     executes(total)
-    uses(raw_memory, unchecked_init)
 {
-    let destination = std.memory.uninit_pointer_mut<DataPointer<u16>>(&mut owner.current);
-
-    let authorize = trusted lambda(pos destination: DataPointer<DataPointer<u16>>)
-        ensures(
-            trusted core.memory.valid_write<DataPointer<u16>>(pointer = destination, count = 1),
-            trusted core.memory.aligned_for<DataPointer<u16>>(pointer = destination),
-        )
-        executes(pure, total) {};
-
-    authorize(destination);
-    trusted std.memory.write<DataPointer<u16>>(destination, owner.pointer);
+    owner.current = owner.pointer;
 }
 
 trusted internal func prepare_native_environment_buffer(
