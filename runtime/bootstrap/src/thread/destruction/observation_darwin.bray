@@ -1,0 +1,54 @@
+@target(target.platform.native_threads && target.identity.SYSTEM == "darwin")
+trusted internal module bray.runtime.bootstrap.thread.destruction;
+
+using core.atomic;
+using core.target;
+using std.memory;
+using internal bray.runtime.bootstrap.host;
+
+// Whether the thread already registered its exit callback, which cannot be unregistered.
+@thread_local
+internal static EXIT_OBSERVED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+// macOS releases the thread-local memory of an image before it empties the storage slots that the image created. The
+// slot of an attachment would therefore end it after its statics are gone. This callback runs before that release, as
+// it does for C++ thread-local objects.
+trusted internal func observe_thread_exit()
+    executes(total)
+    uses(foreign_call)
+{
+    if core.atomic.load<usize, 0>(&EXIT_OBSERVED) != 0
+    {
+        return;
+    }
+
+    core.atomic.store<usize, 0>(&EXIT_OBSERVED, 1);
+
+    trusted register_exit(observed_thread_exit, std.memory.null<u8>());
+}
+
+@abi(c)
+trusted internal func observed_thread_exit(pos value: DataPointer<u8>)
+    requires(trusted native_attachment_exit())
+    uses(intrinsic)
+{
+    _ = value;
+
+    // A later callback of the thread can attach it again.
+    core.atomic.store<usize, 0>(&EXIT_OBSERVED, 0);
+
+    let identity = internal bray.runtime.bootstrap.host.current_native_thread_identity();
+
+    if identity != 0
+    {
+        trusted finish_native_attachment(trusted core.target.from_exposed_address<u8>(address = identity as usize));
+    }
+}
+
+// The C++ ABI of macOS defines this function, so the SDK headers do not declare it.
+@link(name = "c", kind = system)
+@symbol(name = "_tlv_atexit")
+@abi(c)
+extern trusted func register_exit(pos callback: ExitCallback, pos value: DataPointer<u8>) -> unit
+    executes(total)
+    uses(foreign_call);

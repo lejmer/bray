@@ -6,6 +6,7 @@ using core.target;
 using core.atomic;
 using std.memory;
 using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.thread.destruction;
 using internal std.platform;
 using internal std.thread;
 
@@ -155,6 +156,8 @@ trusted internal func enter_attachment_locked(
 
         return Ok(unavailable);
     }
+
+    internal bray.runtime.bootstrap.thread.destruction.observe_thread_exit();
 
     return Ok((bray.runtime.bootstrap.STATUS_SUCCESS, next));
 }
