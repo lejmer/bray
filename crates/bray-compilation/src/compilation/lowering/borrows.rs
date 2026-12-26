@@ -354,6 +354,11 @@ impl Compilation {
         self.may_contain(ty, &mut TypeContents::borrows())
     }
 
+    /// Returns whether a value of a type can have storage of its own that changes behind a shared borrow.
+    pub(in crate::compilation) fn may_have_open_storage(&self, ty: TypeId) -> Result<bool, FactQueryError> {
+        self.may_contain(ty, &mut TypeContents::open_storage())
+    }
+
     /// Returns whether a value of a type can contain what `known` is about.
     pub(super) fn may_contain(&self, ty: TypeId, known: &mut TypeContents) -> Result<bool, FactQueryError> {
         self.may_contain_within(ty, &mut BTreeSet::new(), known)

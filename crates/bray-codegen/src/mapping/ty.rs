@@ -60,6 +60,12 @@ pub enum CodegenValueAttribute {
     NonNull,
     /// The value may not contain poison or undefined bits.
     NoUndef,
+    /// The call writes nothing through the pointer.
+    ReadOnly,
+    /// The pointer has at least this alignment in bytes.
+    Aligned(NonZeroU64),
+    /// The pointer leads to at least this many readable bytes when the call starts.
+    Dereferenceable(NonZeroU64),
 }
 
 /// Indirect parameter semantics selected by target ABI classification.
