@@ -1,0 +1,242 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.storage;
+
+using std.numeric;
+using core.memory;
+using core.target;
+using std.memory;
+using internal bray.runtime.bootstrap.pool.growth;
+using internal std.memory;
+using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.heap;
+
+// Block sizes grow in four steps for each doubling, so a block is at most a quarter larger than its frame needs.
+internal const SMALLEST_BLOCK: usize = 64;
+
+internal const STEPS: usize = 4;
+
+internal const CLASS_COUNT: usize = 160;
+
+// Returns the class of the blocks that a frame uses. Each block is aligned to a quarter of its size or more, so a frame
+// with a large alignment gets a block of at least four times that alignment.
+internal func class_index(pos descriptor: &Descriptor) -> usize
+{
+    let mut bytes = SMALLEST_BLOCK;
+
+    if descriptor.bytes > bytes
+    {
+        bytes = descriptor.bytes;
+    }
+
+    if descriptor.align > bytes / STEPS
+    {
+        bytes = descriptor.align * STEPS;
+    }
+
+    let mut steps = bytes - 1 >> 4;
+    let mut doublings: usize = 0;
+
+    while steps >= STEPS * 2
+    {
+        steps >>= 1;
+        doublings += 1;
+    }
+
+    return doublings * STEPS + steps + 1 - STEPS;
+}
+
+internal func block_size(pos index: usize) -> usize
+    requires(index < CLASS_COUNT)
+{
+    if index == 0
+    {
+        return SMALLEST_BLOCK;
+    }
+
+    return STEPS + 1 + (index - 1) % STEPS << 4 + (index - 1) / STEPS;
+}
+
+// Makes sure that `count` blocks of a class are free, or says which memory is missing.
+trusted internal func reserve_blocks(
+    pos pool: &mut bray.runtime.bootstrap.ReportPool,
+    pos index: usize,
+    pos count: usize,
+    pos prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
+) -> Result<bool, bray.runtime.bootstrap.pool.growth.Request>
+    requires(index < CLASS_COUNT)
+    uses(intrinsic)
+{
+    let class = pool.classes[index];
+
+    if count <= class.available
+    {
+        return Ok(true);
+    }
+
+    let size = block_size(index);
+    let padding = (size & ~(size - 1)) - 1;
+    let mut additional = count - class.available;
+
+    if class.total > additional
+    {
+        additional = class.total;
+    }
+
+    let maximum: usize = std.numeric.USIZE_MAX >> 1;
+
+    if additional > (maximum - padding) / size
+    {
+        return Ok(false);
+    }
+
+    match consume bray.runtime.bootstrap.heap.reserve<std.memory.RawBuffer<u8>>(
+        &mut pool.regions,
+        &mut prepared.regions
+    )
+    {
+        case Ok(ready)
+        {
+            if !ready
+            {
+                return Ok(false);
+            }
+        }
+        case Error(capacity) { return Error(bray.runtime.bootstrap.pool.growth.Request.Regions(capacity)); }
+    }
+
+    let bytes = size * additional + padding;
+
+    let ready = if let ?region = prepared.bytes
+    {
+        yield region.capacity >= bytes;
+    }
+    else
+    {
+        yield false;
+    };
+
+    if !ready
+    {
+        return Error(bray.runtime.bootstrap.pool.growth.Request.Storage(bytes));
+    }
+
+    let region = match consume std.memory.replace<(std.memory.RawBuffer<u8>?)>(&mut prepared.bytes, none)
+    {
+        case ?buffer { yield buffer; }
+        case none { return trusted core.target.abort(); }
+    };
+
+    let address = trusted core.target.expose_address<u8>(std.memory.pointer<u8>(&region));
+
+    let first = address + padding & ~padding;
+
+    if let ?mut regions = pool.regions
+    {
+        internal std.memory.initialize_spare<std.memory.RawBuffer<u8>>(&mut regions, region);
+    }
+
+    let mut free = class.free;
+
+    for position in 0..additional
+    {
+        let block = first + position * size;
+
+        write_next(block, free);
+        free = block;
+    }
+
+    pool.classes[index] =
+    {
+        free = free,
+        available = class.available + additional,
+        total = class.total + additional,
+        credits = class.credits
+    };
+
+    return Ok(true);
+}
+
+// Takes a block for a frame that its owner has secured before.
+trusted internal func take_block(pos pool: &mut bray.runtime.bootstrap.ReportPool, pos descriptor: &Descriptor) -> usize
+    uses(intrinsic)
+{
+    let class = &mut pool.classes[class_index(descriptor)];
+    let block = class.free;
+
+    if block == 0 || class.credits == 0
+    {
+        trusted core.target.abort();
+    }
+
+    class.free = read_next(block);
+    class.available -= 1;
+
+    return block;
+}
+
+trusted internal func release_block(
+    pos pool: &mut bray.runtime.bootstrap.ReportPool,
+    pos descriptor: &Descriptor,
+    pos block: usize
+)
+{
+    let class = &mut pool.classes[class_index(descriptor)];
+
+    write_next(block, class.free);
+
+    class.free = block;
+    class.available += 1;
+}
+
+// The pool owns every free block, and every block has room for an address at its start.
+trusted func read_next(pos block: usize) -> usize
+    uses(intrinsic, raw_memory)
+{
+    let pointer = trusted core.target.from_exposed_address<usize>(address = block);
+
+    let permit = trusted lambda(pos pointer: DataPointer<usize>)
+        ensures(
+            trusted core.memory.valid_read<usize>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<usize>(pointer = pointer),
+            trusted core.memory.initialized_as<usize>(pointer = pointer)
+        )
+        executes(pure, total) {};
+
+    permit(pointer);
+
+    return trusted std.memory.read<usize>(pointer);
+}
+
+trusted func write_next(pos block: usize, pos next: usize)
+    uses(intrinsic, raw_memory, unchecked_init)
+{
+    let pointer = trusted core.target.from_exposed_address<usize>(address = block);
+
+    let permit = trusted lambda(pos pointer: DataPointer<usize>)
+        ensures(
+            trusted core.memory.valid_write<usize>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<usize>(pointer = pointer)
+        )
+        executes(pure, total) {};
+
+    permit(pointer);
+    trusted std.memory.write<usize>(pointer, next);
+}
+
+internal func blocks_released(pos pool: &bray.runtime.bootstrap.ReportPool) -> bool
+{
+    if pool.regions matches none
+    {
+        return true;
+    }
+
+    for class in pool.classes
+    {
+        if class.credits != 0 || class.available != class.total
+        {
+            return false;
+        }
+    }
+
+    return true;
+}

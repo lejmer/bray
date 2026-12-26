@@ -3,48 +3,53 @@ trusted internal module bray.runtime.bootstrap.storage;
 
 using std.numeric;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.pool.growth;
 using internal bray.runtime.bootstrap;
 
+// Secures one block for each frame, or none.
 trusted internal func reserve_bundle(
     pos pool: &mut bray.runtime.bootstrap.ReportPool,
     pos descriptors: &[Descriptor],
     pos prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
 ) -> Result<bool, bray.runtime.bootstrap.pool.growth.Request>
 {
-    let count: usize = descriptors.length();
+    for acquired in 0..descriptors.length()
+    {
+        let reserved = reserve_frame(pool, &descriptors[acquired], prepared);
 
-    // One activation and one retained-result transfer may reuse the same bytes.
-    if count as u64 > pool.remaining_epochs / 2
+        if !(reserved matches Ok(true))
+        {
+            discharge_bundle(pool, descriptors, acquired);
+
+            return reserved;
+        }
+    }
+
+    return Ok(true);
+}
+
+trusted internal func reserve_frame(
+    pos pool: &mut bray.runtime.bootstrap.ReportPool,
+    pos descriptor: &Descriptor,
+    pos prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
+) -> Result<bool, bray.runtime.bootstrap.pool.growth.Request>
+{
+    let index = class_index(descriptor);
+
+    if index >= CLASS_COUNT
     {
         return Ok(false);
     }
 
-    for acquired in 0..count
+    let requested = pool.classes[index].credits + 1;
+    let reserved = reserve_blocks(pool, index, requested, prepared);
+
+    if reserved matches Ok(true)
     {
-        let accepted = match consume reserve_requirement(pool, descriptors[acquired], prepared)
-        {
-            case Ok(accepted) { yield accepted; }
-            case Error(request)
-            {
-                discharge_bundle(pool, descriptors, acquired);
-
-                return Error(request);
-            }
-        };
-
-        if !accepted
-        {
-            discharge_bundle(pool, descriptors, acquired);
-
-            return Ok(false);
-        }
+        pool.classes[index].credits = requested;
     }
 
-    pool.remaining_epochs -= count as u64 * 2;
-
-    return Ok(true);
+    return reserved;
 }
 
 trusted internal func discharge_bundle(
@@ -57,78 +62,13 @@ trusted internal func discharge_bundle(
 {
     for ordinal in 0..acquired
     {
-        let descriptor = descriptors[ordinal];
+        let class = &mut pool.classes[class_index(&descriptors[ordinal])];
 
-        if descriptor.bytes == 0
-        {
-            continue;
-        }
-
-        let index = find(pool, &descriptor);
-
-        if index == 0
+        if class.credits == 0
         {
             trusted core.target.abort();
         }
 
-        let values = shapes(pool);
-        let shape = &mut values[index - 1];
-
-        if shape.credits == 0
-        {
-            trusted core.target.abort();
-        }
-
-        shape.credits -= 1;
+        class.credits -= 1;
     }
-}
-
-trusted internal func reserve_requirement(
-    pos pool: &mut bray.runtime.bootstrap.ReportPool,
-    pos descriptor: Descriptor,
-    pos prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
-) -> Result<bool, bray.runtime.bootstrap.pool.growth.Request>
-{
-    if descriptor.bytes == 0
-    {
-        return Ok(valid_layout(&descriptor));
-    }
-
-    let index = match consume register(pool, descriptor, prepared)
-    {
-        case Ok(index) { yield index; }
-        case Error(request) { return Error(request); }
-    };
-
-    if index == 0
-    {
-        return Ok(false);
-    }
-
-    let values = shapes(pool);
-    let shape = &mut values[index - 1];
-    let limit: usize = std.numeric.USIZE_MAX;
-
-    if shape.credits == limit
-    {
-        return Ok(false);
-    }
-
-    let requested: usize = shape.credits + 1;
-
-    match consume reserve(shape, requested, prepared)
-    {
-        case Ok(ready)
-        {
-            if !ready
-            {
-                return Ok(false);
-            }
-        }
-        case Error(request) { return Error(request); }
-    }
-
-    shape.credits += 1;
-
-    return Ok(true);
 }

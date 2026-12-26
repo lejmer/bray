@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_codegen::{
-    CodegenConstantTermMapping, CodegenLinkage, CodegenMappings, CodegenStaticInstanceKey, CodegenStaticRelocation,
-    CodegenStaticStorageMapping, CodegenTarget, CodegenTerminatorMapping, CodegenUnit,
+    CodegenCleanupRequirement, CodegenConstantTermMapping, CodegenLinkage, CodegenMappings, CodegenStaticInstanceKey,
+    CodegenStaticRelocation, CodegenStaticStorageMapping, CodegenTarget, CodegenTerminatorMapping, CodegenUnit,
     demanded_callable_instances_for_mir,
 };
 use bray_compiler_known::RepresentationRole;
@@ -26,7 +26,7 @@ pub(super) struct ConcreteStaticRealization {
     pub(super) initializer: ConcreteCodegenInstance,
     initial_value: bray_symbols::ConstantValueId,
     relocations: Vec<CodegenStaticRelocation>,
-    pub(super) outgoing_calls: Vec<(ConcreteCodegenInstance, TypeId, CallableExecution)>,
+    pub(super) outgoing_calls: Vec<(ConcreteCodegenInstance, CallableExecution)>,
     pub(super) finalize: Option<ConcreteCodegenInstance>,
     pub(super) destroy: Option<ConcreteCodegenInstance>,
     pub(super) reference: StaticReferenceSelection,
@@ -40,10 +40,7 @@ impl ConcreteStaticRealization {
     }
 }
 
-type StaticInitializerReferences = (
-    Vec<CodegenStaticRelocation>,
-    Vec<(ConcreteCodegenInstance, TypeId, CallableExecution)>,
-);
+type StaticInitializerReferences = (Vec<CodegenStaticRelocation>, Vec<(ConcreteCodegenInstance, CallableExecution)>);
 
 impl Compilation {
     pub(in crate::compilation::product) fn concrete_codegen_dependencies_for_mir(
@@ -74,7 +71,7 @@ impl Compilation {
             | bray_ir::MirOperationKind::DischargeOutgoing { owner: value, .. } = operation.kind()
                 && let Some(owners) = self.outgoing_owner_types(owner, value, cancellation)?
             {
-                for (callee, _, execution) in owners
+                for (callee, execution) in owners
                     .into_iter()
                     .collect::<std::collections::BTreeSet<_>>()
                     .into_iter()
@@ -243,21 +240,6 @@ impl Compilation {
         demanded.extend(constants.iter().map(|constant| constant.data().ty()));
 
         demanded.extend(
-            operations
-                .iter()
-                .filter_map(bray_codegen::CodegenOperationMapping::outgoing_requirements)
-                .flatten()
-                .map(bray_codegen::CodegenCleanupRequirement::completion),
-        );
-
-        demanded.extend(
-            static_storages
-                .iter()
-                .flat_map(CodegenStaticStorageMapping::outgoing_requirements)
-                .map(bray_codegen::CodegenCleanupRequirement::completion),
-        );
-
-        demanded.extend(
             native_storages
                 .iter()
                 .map(bray_codegen::CodegenNativeStaticMapping::pointee_type),
@@ -374,8 +356,7 @@ impl Compilation {
             realization
                 .outgoing_calls
                 .into_iter()
-                .map(|call| self.outgoing_requirement(call, cancellation))
-                .collect::<Result<Vec<_>, _>>()?,
+                .map(|(callee, execution)| CodegenCleanupRequirement::new(callee.key().clone(), execution)),
             realization.finalize.map(|finalize| finalize.key().clone()),
             realization.destroy.map(|destroy| destroy.key().clone()),
         ))
@@ -512,7 +493,7 @@ impl Compilation {
         assert!(
             outgoing_calls
                 .iter()
-                .all(|(_, _, execution)| *execution == CallableExecution::Synchronous),
+                .all(|(_, execution)| *execution == CallableExecution::Synchronous),
             "the cleanup of disposable static {key:?} must be synchronous"
         );
 

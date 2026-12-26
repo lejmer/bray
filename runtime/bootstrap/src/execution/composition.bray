@@ -10,57 +10,56 @@ using internal bray.runtime.bootstrap.activation.callback;
 using internal bray.runtime.bootstrap.activation.composition;
 using internal bray.runtime.bootstrap.task;
 
-// The compiler lends the owned inactive token and its exact result destination
-// for this current producer call. A non-result disposition has destination zero.
+// The compiler lends the owned frame and its exact result destination for this current producer call. A non-result
+// disposition has destination zero.
 trusted internal predicate composition_frame_input(
-    owner: &bray.runtime.bootstrap.activation.Inactive,
+    frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
     state: u32,
     destination: usize,
     disposition: u8
 );
 
-impl bray.runtime.bootstrap.activation.Inactive
-{
-    trusted internal consume func into_composition(
-        pos state: u32,
-        pos destination: usize,
-        pos disposition: u8
-    ) -> bray.runtime.bootstrap.activation.composition.Request
-        requires(
-            trusted bray.runtime.bootstrap.activation.producer(token = &self),
-            trusted bray.runtime.bootstrap.activation.requirements.inactive_owner(token = &self),
-            trusted composition_frame_input(
-                owner = &self,
-                state = state,
-                destination = destination,
-                disposition = disposition
-            )
-        )
-        ensures(trusted bray.runtime.bootstrap.activation.composition.request_pending(owner = &result))
-    {
-        return
-        {
-            acquisition = bray.runtime.bootstrap.activation.composition.RequestAcquisition {},
-            producer = trusted self.into_producer(),
+trusted internal func composition_request(
+    pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
+    pos state: u32,
+    pos destination: usize,
+    pos disposition: u8
+) -> bray.runtime.bootstrap.activation.composition.Request
+    requires(
+        trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame),
+        trusted composition_frame_input(
+            frame = frame,
             state = state,
             destination = destination,
             disposition = disposition
-        };
-    }
+        )
+    )
+    ensures(
+        trusted bray.runtime.bootstrap.activation.composition.request_pending(owner = &result),
+        !trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame)
+    )
+{
+    return
+    {
+        acquisition = bray.runtime.bootstrap.activation.composition.RequestAcquisition {},
+        producer = trusted bray.runtime.bootstrap.activation.take_inactive(frame),
+        state = state,
+        destination = destination,
+        disposition = disposition
+    };
 }
 
 @abi(c)
 trusted internal func awaited_composition(
-    pos token: bray.runtime.bootstrap.activation.Inactive,
+    pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
     pos state: u32,
     pos destination: usize,
     pos disposition: u8
 )
     requires(
-        trusted bray.runtime.bootstrap.activation.producer(token = &token),
-        trusted bray.runtime.bootstrap.activation.requirements.inactive_owner(token = &token),
+        trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame),
         trusted composition_frame_input(
-            owner = &token,
+            frame = frame,
             state = state,
             destination = destination,
             disposition = disposition
@@ -69,9 +68,10 @@ trusted internal func awaited_composition(
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
+    ensures(!trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame))
     uses(intrinsic)
 {
-    let request = trusted token.into_composition(state, destination, disposition);
+    let request = trusted composition_request(frame, state, destination, disposition);
     let selected = trusted entered_current();
 
     if selected.status != 0 || !trusted has_execution(&selected)

@@ -1,0 +1,114 @@
+@target(target.platform.native_threads)
+trusted module bray.runtime.bootstrap.tests.storage;
+
+using std.memory;
+using internal bray.runtime.bootstrap.tests.task_cell;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.pool;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.storage;
+
+@test
+func each_frame_uses_the_smallest_class_that_fits()
+{
+    for index in 0..bray_runtime_bootstrap.bray.runtime.bootstrap.storage.CLASS_COUNT
+    {
+        let size = bray_runtime_bootstrap.bray.runtime.bootstrap.storage.block_size(index);
+
+        assert(class_of(size, 8) == index);
+        assert(class_of(size + 1, 8) == index + 1);
+    }
+}
+
+@test
+func a_block_has_the_alignment_of_its_frame()
+{
+    let mut align: usize = 8;
+
+    while align <= 65536
+    {
+        for bytes in[align, align * 3, align * 5 + 8]
+        {
+            let index = class_of(bytes.*, align);
+
+            assert(index < bray_runtime_bootstrap.bray.runtime.bootstrap.storage.CLASS_COUNT);
+
+            let size = bray_runtime_bootstrap.bray.runtime.bootstrap.storage.block_size(index);
+
+            assert(size >= bytes.*);
+            assert(size % align == 0);
+        }
+
+        align *= 2;
+    }
+}
+
+@test
+trusted func released_storage_serves_the_next_frame()
+{
+    bray.runtime.bootstrap.tests.task_cell.permit_protocol_access();
+
+    let descriptors: [bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Descriptor; 2] = [
+        {
+            bytes = 5000,
+            align = 1024
+        },
+        {
+            bytes = 5000,
+            align = 1024
+        }
+    ];
+
+    let bundle: bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Bundle =
+    {
+        records = 2,
+        descriptors = &descriptors[..]
+    };
+
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.accept(bundle));
+
+    let first = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.take_claim(&descriptors[0]);
+    let second = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.take_claim(&descriptors[1]);
+
+    assert(first.address != second.address);
+    assert(first.address % 1024 == 0 && second.address % 1024 == 0);
+
+    trusted release(&descriptors[0], first);
+
+    let next = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.take_claim(&descriptors[0]);
+
+    assert(next.address == first.address);
+
+    trusted release(&descriptors[0], next);
+    trusted release(&descriptors[1], second);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.discharge(
+        std.memory.address_of<bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Bundle>(&bundle)
+    );
+}
+
+trusted func release(
+    pos descriptor: &bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Descriptor,
+    pos claim: bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Claim
+)
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.pool.protocol_access())
+{
+    {
+        let mut guard = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.pool.lock();
+
+        bray_runtime_bootstrap.bray.runtime.bootstrap.storage.release_block(guard.get(), descriptor, claim.address);
+    }
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.recycle_reservation(claim.record);
+}
+
+func class_of(pos bytes: usize, pos align: usize) -> usize
+{
+    return bray_runtime_bootstrap.bray.runtime.bootstrap.storage.class_index(
+        &
+        {
+            bytes = bytes,
+            align = align
+        }
+    );
+}

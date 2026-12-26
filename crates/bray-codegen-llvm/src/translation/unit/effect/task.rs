@@ -13,7 +13,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         frame: &bray_ir::MirOperand,
         composition: bray_ir::MirFrameComposition,
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
-        let frame = self.native_inactive_frame(frame)?;
+        let frame = self.inactive_frame(frame)?;
 
         let runtime = self.operation_runtime_helper(operation, MirHelperReference::ComposeAwaitedFrame(child))?;
 
@@ -38,7 +38,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let disposition = self.types.context().i8_type().const_int(u64::from(disposition.code()), false);
 
-        self.invoke_native_runtime(runtime, &[frame, state.into(), address.into(), disposition.into()])
+        self.invoke_native_runtime(
+            runtime,
+            &[
+                frame.into(),
+                state.into(),
+                address.into(),
+                disposition.into(),
+            ],
+        )
     }
 
     pub(super) fn cleanup_inactive_frame(
@@ -46,29 +54,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         frame: &bray_ir::MirOperand,
         runtime: bray_ir::MirRuntimeReference,
     ) -> Result<(), CodegenFailure> {
-        let token = self.native_inactive_frame(frame)?;
-        let storage = self.allocate_temporary(token.get_type(), "inactive.token")?;
-
-        llvm(self.builder.build_store(storage, token))?;
+        let frame = self.inactive_frame(frame)?;
 
         // Inactive disposal obeys the same checked-call outcome contract as its
         // enclosing source or generated helper, including an incoming destination.
         let outcome = self.checked_call_panic_report_context()?;
 
-        self.cleanup_inactive_storage(storage, runtime, outcome)?;
+        self.invoke_native_runtime(runtime, &[frame.into(), outcome.into()])?;
 
         self.set_pending_call_context(outcome)
-    }
-
-    pub(in crate::translation::unit::effect) fn cleanup_inactive_storage(
-        &mut self,
-        storage: PointerValue<'context>,
-        runtime: bray_ir::MirRuntimeReference,
-        outcome: PointerValue<'context>,
-    ) -> Result<(), CodegenFailure> {
-        self.invoke_native_runtime(runtime, &[storage.into(), outcome.into()])?;
-
-        Ok(())
     }
 
     /// Runs an inactive frame to its end on the calling thread. A failure to start is part of the outcome.
@@ -77,16 +71,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         frame: &bray_ir::MirOperand,
         runtime: bray_ir::MirRuntimeReference,
     ) -> Result<(), CodegenFailure> {
-        let token = self.native_inactive_frame(frame)?;
-        let storage = self.allocate_temporary(token.get_type(), "inactive.token")?;
-
-        llvm(self.builder.build_store(storage, token))?;
+        let frame = self.inactive_frame(frame)?;
 
         let outcome = self.checked_call_panic_report_context()?;
 
         let transfer = llvm(
             self.builder
-                .build_ptr_to_int(storage, self.pointer_integer_type(), "inactive.transfer"),
+                .build_ptr_to_int(frame, self.pointer_integer_type(), "inactive.transfer"),
         )?;
 
         let status = self
@@ -107,7 +98,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         llvm(self.builder.build_conditional_branch(accepted, finished, rejected))?;
         self.builder.position_at_end(rejected);
-        self.resolve_rejected_frame(storage, runtime.abi_version(), outcome)?;
+        self.resolve_rejected_frame(frame, runtime.abi_version(), outcome)?;
         llvm(self.builder.build_unconditional_branch(finished))?;
         self.builder.position_at_end(finished);
 
@@ -117,7 +108,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     /// Resolves the inactive frame that a failed start left with its caller. Its failures join `outcome`.
     pub(in crate::translation::unit::effect) fn resolve_rejected_frame(
         &mut self,
-        storage: PointerValue<'context>,
+        frame: PointerValue<'context>,
         abi: bray_runtime_interface::RuntimeAbiVersion,
         outcome: PointerValue<'context>,
     ) -> Result<(), CodegenFailure> {
@@ -127,7 +118,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             bray_runtime_interface::RuntimeAbiRole::InactiveFrameBroadcast,
             bray_runtime_interface::RuntimeAbiRole::InactiveFrameResolution,
         ] {
-            self.cleanup_inactive_storage(storage, bray_ir::MirRuntimeReference::new(role, abi), cleanup)?;
+            self.invoke_native_runtime(bray_ir::MirRuntimeReference::new(role, abi), &[frame.into(), cleanup.into()])?;
 
             crate::translation::panic::merge_pending_outcomes(
                 self.module,
@@ -147,7 +138,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         allocation: bray_ir::MirRuntimeReference,
         start: bray_ir::MirRuntimeReference,
-        frame: BasicValueEnum<'context>,
+        frame: PointerValue<'context>,
     ) -> Result<inkwell::values::IntValue<'context>, CodegenFailure> {
         let allocated = self
             .invoke_native_runtime(allocation, &[])?
@@ -173,12 +164,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.builder.position_at_end(starting);
 
-        let frame_storage = self.allocate_temporary(frame.get_type(), "task.frame.transfer.storage")?;
-
-        llvm(self.builder.build_store(frame_storage, frame))?;
-
         let frame_transfer = llvm(self.builder.build_ptr_to_int(
-            frame_storage,
+            frame,
             self.pointer_integer_type(),
             "task.frame.transfer",
         ))?;
@@ -362,55 +349,41 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(storage)
     }
 
-    pub(super) fn native_inactive_frame(
+    /// Returns the address of the frame that a future owns.
+    pub(super) fn inactive_frame(
         &mut self,
-        frame: &bray_ir::MirOperand,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let frame_type = self.operand_type(frame);
-        let frame = self.operand(frame)?;
+        future: &bray_ir::MirOperand,
+    ) -> Result<PointerValue<'context>, CodegenFailure> {
+        let future_type = self.operand_type(future);
+        let future = self.operand(future)?;
 
         let fields = self
-            .type_mapping(frame_type)
+            .type_mapping(future_type)
             .and_then(|mapping| match mapping.kind() {
                 CodegenTypeKind::Aggregate(fields) if fields.len() == 2 => Some(fields.clone()),
                 _ => None,
             })
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let context = extract_value(
+        let frame = extract_value(
             &self.builder,
-            frame,
+            future,
             crate::conversion::resource_limit(
                 self.aggregate_value_element(&fields, 0)?,
                 bray_diagnostics::DiagnosticCodegenResource::FrameContextFieldIndex,
             )?,
-        )?
-        .into_pointer_value();
+        )?;
 
-        let descriptor = extract_value(
-            &self.builder,
-            frame,
-            crate::conversion::resource_limit(
-                self.aggregate_value_element(&fields, 1)?,
-                bray_diagnostics::DiagnosticCodegenResource::FrameDescriptorFieldIndex,
-            )?,
-        )?
-        .into_pointer_value();
-
-        crate::native::activation::inactive_token(
-            self.types.context(),
-            self.request.target(),
-            &self.builder,
-            context,
-            descriptor,
-        )
+        Ok(frame.into_pointer_value())
     }
 
     /// Lets the owner of a new future take the `T` out of the `T?` that its frame completes with.
     fn take_present_completion(&mut self, future: BasicValueEnum<'context>) -> Result<(), CodegenFailure> {
         let frame = extract_value(&self.builder, future, 0)?.into_pointer_value();
         let context = self.types.context();
-        let flag = crate::translation::frame::present_completion_flag(context, &self.builder, frame)?;
+
+        let flag =
+            crate::translation::frame::present_completion_flag(context, self.request.target(), &self.builder, frame)?;
 
         llvm(self.builder.build_store(flag, context.i8_type().const_int(1, false)))?;
 

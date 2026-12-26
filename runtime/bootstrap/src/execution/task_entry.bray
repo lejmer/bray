@@ -63,7 +63,7 @@ trusted internal func task_allocation() -> Admission
 @abi(c)
 trusted internal func task_start(
     pos handle: u64,
-    pos mut frame: usize,
+    pos frame: usize,
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(
@@ -73,8 +73,9 @@ trusted internal func task_start(
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
+    ensures(!trusted frame_input(owner = &frame))
 {
-    if frame == 0 || frame % std.memory.align_of<bray.runtime.bootstrap.activation.Inactive>() != 0
+    if frame == 0 || frame % std.memory.align_of<bray.runtime.bootstrap.activation.Header>() != 0
     {
         return 3;
     }
@@ -87,7 +88,7 @@ trusted internal func task_start(
     }
 
     let owner = trusted bray.runtime.bootstrap.task.borrow_source_claim(&handle);
-    let token = trusted root_frame(&mut frame);
+    let token = trusted root_frame(&frame);
 
     return trusted token.start_frame(&selected, &owner, none, outcome, secured = false);
 }

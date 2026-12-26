@@ -98,14 +98,15 @@ it.
 
 ## Consuming reserved frame storage
 
-Activation validates storage identity, shape, and provider compatibility before transferring backing and release
-responsibility to one active-frame owner. Rejection leaves the reservation intact. Reservation identities describe
-allocation lifetimes, so address reuse cannot authorize a stale activation or release.
+A new frame takes a block that its owner has reserved, and becomes the only owner of that block. The compiler gives a
+reservation and the frame that uses it the same storage descriptor, so taking the block cannot fail and needs no check
+of its size, its provider or its earlier use. The address of the frame is the only name that the runtime and generated
+code use for it. The runtime keeps its own state at the start of the frame, where every operation finds it.
 
-Source discharge releases unused allowance. Activated or transferred backing is no longer available reservation storage
-and cannot be reclaimed by whole-owner discharge. It remains owned through its last activation, result, incident or
-internal delivery user. Final release uses the owning provider's callback after storage borrows end, then releases that
-provider dependency. Callbacks execute outside registry locks.
+Source discharge releases unused allowance. A block that a frame uses is no longer available reservation storage, and
+whole-owner discharge cannot reclaim it. The frame keeps it through its last activation and the delivery of its result.
+The runtime then returns the block to the pool itself, because generated code has nothing left to do for the frame.
+Generated operations run outside registry locks.
 
 ## Incidents and report ownership
 

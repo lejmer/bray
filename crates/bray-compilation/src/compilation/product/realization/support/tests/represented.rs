@@ -315,7 +315,7 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
             .owner_outgoing_calls(boxed, &cancellation)
             .expect("fixture `owner_outgoing_calls` call must succeed")
             .iter()
-            .filter_map(|(instance, _, _)| match instance.generated_lifecycle_reference() {
+            .filter_map(|(instance, _)| match instance.generated_lifecycle_reference() {
                 Some(MirHelperReference::LifecycleFrame { role, .. }) => Some(*role),
                 _ => None,
             })

@@ -61,15 +61,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .expect("outgoing requirement count must fit native ABI")
     }
 
-    fn outgoing_descriptors(&mut self, operation: MirOperationId) -> Result<PointerValue<'context>, CodegenFailure> {
-        crate::mapping::cleanup::descriptors(
-            self.module,
-            &self.builder,
-            self.outgoing_requirements(operation),
-            self.types,
-        )
-    }
-
     pub(super) fn translate_outgoing(
         &mut self,
         operation: MirOperationId,
@@ -82,18 +73,24 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(());
         }
 
-        let count = self.pointer_integer_type().const_int(u64::from(capacity), false);
-
-        let descriptors = match owner {
+        let (descriptors, count) = match owner {
             bray_ir::MirOutgoingOwner::FrameFactory(callee) => {
                 let factory = super::support::pointer_value(self.operand(callee)?)
                     .expect("asynchronous callable values retain their immutable factory record");
 
-                crate::mapping::frame::factory_field(self.types.context(), &self.builder, factory, 1)?
+                (
+                    crate::mapping::frame::factory_field(self.types.context(), &self.builder, factory, 1)?,
+                    self.pointer_integer_type().const_int(1, false),
+                )
             }
             bray_ir::MirOutgoingOwner::Value(_)
             | bray_ir::MirOutgoingOwner::Contents(_)
-            | bray_ir::MirOutgoingOwner::Invocation { .. } => self.outgoing_descriptors(operation)?,
+            | bray_ir::MirOutgoingOwner::Invocation { .. } => crate::mapping::cleanup::descriptors(
+                self.module,
+                &self.builder,
+                self.outgoing_requirements(operation),
+                self.types,
+            )?,
             bray_ir::MirOutgoingOwner::Held(_) | bray_ir::MirOutgoingOwner::Unused(_) => {
                 panic!("expansion replaces {owner:?} before translation")
             }
@@ -145,32 +142,24 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     pub(super) fn activate_outgoing_call(
         &mut self,
         operation: MirOperationId,
-    ) -> Result<Option<(BasicValueEnum<'context>, PointerValue<'context>)>, CodegenFailure> {
+    ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
         if self.outgoing_capacity(operation) == 0 {
             return Ok(None);
         }
 
-        let descriptors = self.outgoing_descriptors(operation)?;
-        let context = self.types.context();
-        let lease_type = crate::mapping::cleanup::lease_type(context, self.types.target());
-        let lease = self.allocate_temporary(lease_type, "cleanup.lease")?;
-
-        self.builder
-            .build_store(lease, lease_type.const_zero())
-            .map_err(CodegenFailure::backend_library)?;
-
-        Ok(self
+        let record = self
             .invoke_runtime(
                 MirRuntimeReference::new(RuntimeAbiRole::OutgoingActivation, self.unit.target().runtime_abi()),
-                &[descriptors.into(), lease.into()],
+                &[],
             )?
-            .map(|record| Some((record, lease)))
-            .expect("outgoing activation runtime must return its record"))
+            .expect("outgoing activation runtime must return its record");
+
+        Ok(Some(record))
     }
 
     pub(super) fn retire_outgoing_call(
         &mut self,
-        (record, lease): (BasicValueEnum<'context>, PointerValue<'context>),
+        record: BasicValueEnum<'context>,
         checks_call_outcome: bool,
     ) -> Result<(), CodegenFailure> {
         let context = self
@@ -179,7 +168,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.invoke_runtime(
             MirRuntimeReference::new(RuntimeAbiRole::OutgoingRetirement, self.unit.target().runtime_abi()),
-            &[record, lease.into(), context.into()],
+            &[record, context.into()],
         )?;
 
         if !checks_call_outcome {

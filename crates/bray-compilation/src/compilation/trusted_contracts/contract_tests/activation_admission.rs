@@ -98,44 +98,54 @@ fn activation_tokens_require_both_producer_and_entry_authority() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn activation_publication_requires_the_exact_producer_witness() {
+fn a_producer_takes_the_frame_that_its_owner_gives_up() {
+    let once = "return trusted bray.runtime.bootstrap.activation.take_inactive(frame);";
+
+    let twice = r#"
+        let first = trusted bray.runtime.bootstrap.activation.take_inactive(frame);
+
+        return trusted bray.runtime.bootstrap.activation.take_inactive(frame);
+    "#;
+
     let cases = [
-        ("", false),
-        (
-            "requires(trusted bray.runtime.bootstrap.activation.producer(token = token))",
-            true,
-        ),
-        (
-            "requires(trusted bray.runtime.bootstrap.activation.producer(token = other))",
-            false,
-        ),
+        ("", once, false),
+        ("frame", once, true),
+        ("other", once, false),
+        ("frame", twice, false),
     ]
     .into_iter()
     .enumerate()
-    .map(|(case, (requirements, valid))| {
+    .map(|(case, (owned, body, valid))| {
+        let ownership = if owned.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "requires(trusted bray.runtime.bootstrap.activation.inactive_frame(frame = {owned})) \
+                 ensures(!trusted bray.runtime.bootstrap.activation.inactive_frame(frame = {owned}))"
+            )
+        };
+
         let caller = format!(
             r#"
             trusted internal module bray.runtime.bootstrap;
 
             using internal bray.runtime.bootstrap.activation;
-            using internal bray.runtime.bootstrap.pool;
             trusted func production_probe_{case}(
-                pos token: &bray.runtime.bootstrap.activation.Inactive,
-                pos other: &bray.runtime.bootstrap.activation.Inactive,
-            ) -> u32
-                requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-                {requirements}
+                pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
+                pos other: DataPointer<bray.runtime.bootstrap.activation.Header>,
+            ) -> bray.runtime.bootstrap.activation.Producer
+                {ownership}
             {{
-                return bray.runtime.bootstrap.activation.publish(token);
+                {body}
             }}
-            "#,
+            "#
         );
 
         (
             caller,
             (!valid).then_some(CheckingTrustedObligationNotProven),
-            "bray.runtime.bootstrap.activation.publish(token)",
-            "producer",
+            "return trusted bray.runtime.bootstrap.activation.take_inactive(frame)",
+            "inactive_frame",
         )
     });
 
@@ -144,64 +154,22 @@ fn activation_publication_requires_the_exact_producer_witness() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn metadata_inspection_cannot_infer_exclusive_ownership_from_a_producer() {
-    let cases = [("", false), ("token", true), ("other", false)].into_iter().enumerate().map(
-        |(case, (owner, valid))| {
-            let ownership = if owner.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    "requires(trusted bray.runtime.bootstrap.activation.requirements.inactive_owner(token = &{owner}))"
-                )
-            };
-
-            let caller = format!(
-                r#"
-            trusted internal module bray.runtime.bootstrap;
-
-            using internal bray.runtime.bootstrap.activation;
-            using internal bray.runtime.bootstrap.pool;
-            trusted func production_probe_{case}(
-                pos token: bray.runtime.bootstrap.activation.Inactive,
-                pos other: bray.runtime.bootstrap.activation.Inactive,
-            ) -> bray.runtime.bootstrap.activation.requirements.Execution?
-                requires(
-                    trusted bray.runtime.bootstrap.activation.producer(token = &token),
-                    trusted bray.runtime.bootstrap.pool.protocol_access(),
-                )
-                {ownership}
-            {{
-                let producer = token.into_producer();
-
-                return trusted bray.runtime.bootstrap.activation.requirements.read(&producer, 0, 0, 0, 0);
-            }}
-            "#
-            );
-
-            (
-                caller,
-                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-                "token.into_producer()",
-                "inactive_owner",
-            )
-        },
-    );
-
-    super::fixtures::assert_production_contracts(cases);
-}
-
-#[test]
-#[ignore = "tier:proof"]
-fn inactive_cursor_requires_the_exact_native_token_and_outcome_pair() {
+fn inactive_execution_requires_the_exact_native_frame_and_outcome_pair() {
     let cases = [
         ("", false),
-        ("trusted entry(token = pointer, outcome = outcome),", true),
-        ("trusted entry(token = other, outcome = outcome),", false),
-        (
-            "trusted entry(token = pointer, outcome = other_outcome),",
-            false,
-        ),
-    ].into_iter().enumerate().map(|(case, (authority, valid))| {
+        ("trusted entry(frame = frame, outcome = outcome),", true),
+        ("trusted entry(frame = other, outcome = outcome),", false),
+        ("trusted entry(frame = frame, outcome = other_outcome),", false),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(case, (authority, valid))| {
+        let ended = if valid {
+            "!trusted entry(frame = frame, outcome = outcome),"
+        } else {
+            ""
+        };
+
         let source = format!(
             r#"
             trusted internal module bray.runtime.bootstrap.activation.inactive;
@@ -211,21 +179,23 @@ fn inactive_cursor_requires_the_exact_native_token_and_outcome_pair() {
             using std.memory;
 
             func production_probe_{case}(
-                pos pointer: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-                pos other: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
+                pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
+                pos other: DataPointer<bray.runtime.bootstrap.activation.Header>,
                 pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
                 pos other_outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
             )
                 requires(
                     {authority}
                     trusted bray.runtime.bootstrap.pool.protocol_access(),
-                    trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
-                    trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer, count = 1),
-                    trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-                    trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
+                    trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame),
+                    trusted bray.runtime.bootstrap.entry.native_entry(),
+                )
+                ensures(
+                    {ended}
+                    !trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame),
                 )
             {{
-                let cursor = acquire(pointer, outcome);
+                execute(frame, outcome, disposing = true);
             }}
             "#,
         );
@@ -233,7 +203,7 @@ fn inactive_cursor_requires_the_exact_native_token_and_outcome_pair() {
         (
             source,
             (!valid).then_some(CheckingTrustedObligationNotProven),
-            "acquire(pointer, outcome)",
+            "execute(frame, outcome, disposing = true)",
             "entry",
         )
     });
@@ -243,7 +213,7 @@ fn inactive_cursor_requires_the_exact_native_token_and_outcome_pair() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn native_frame_acquisition_consumes_the_claim_even_if_address_bits_are_restored() {
+fn native_frame_acquisition_consumes_the_claim() {
     let cases = [
         ("return root_frame(frame);", true),
         (
@@ -254,38 +224,19 @@ fn native_frame_acquisition_consumes_the_claim_even_if_address_bits_are_restored
             "#,
             false,
         ),
-        (
-            r#"
-                let address = trusted std.memory.read<usize>(std.memory.address_of_mut<usize>(frame));
-                let first = root_frame(frame);
-
-                frame.* = address;
-
-                return root_frame(frame);
-            "#,
-            false,
-        ),
     ]
     .into_iter()
     .enumerate()
     .map(|(case, (body, valid))| {
-        // A declaration can't state a capability that its body doesn't use.
-        let capability = if body.contains("std.memory.read") {
-            "uses(raw_memory)"
-        } else {
-            ""
-        };
-
         let source = format!(
             r#"
             trusted internal module bray.runtime.bootstrap.execution;
 
             using internal bray.runtime.bootstrap.activation;
-            using std.memory;
 
-            trusted func production_probe_{case}(pos frame: &mut usize) -> bray.runtime.bootstrap.activation.Producer
-                requires(trusted frame_input(owner = &frame.*))
-                {capability}
+            trusted func production_probe_{case}(pos frame: &usize) -> bray.runtime.bootstrap.activation.Producer
+                requires(trusted frame_input(owner = frame))
+                ensures(!trusted frame_input(owner = frame))
             {{
                 {body}
             }}

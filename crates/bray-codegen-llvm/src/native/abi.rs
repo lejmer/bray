@@ -73,10 +73,7 @@ pub(crate) fn runtime_attributes(
         let mut index = u32::from(runtime_indirect_result_type(context, target, role).is_some());
 
         for kind in signature.parameters() {
-            if matches!(
-                kind,
-                RuntimeAbiType::InactiveFrame | RuntimeAbiType::PanicReport | RuntimeAbiType::Configuration
-            ) {
+            if matches!(kind, RuntimeAbiType::PanicReport | RuntimeAbiType::Configuration) {
                 let value = runtime_value_type(context, target, *kind)
                     .expect("indirect aggregate parameter has a native layout");
 
@@ -136,19 +133,14 @@ fn parameter_type<'context>(
 }
 
 fn parameter_is_indirect(target: &CodegenTarget, kind: RuntimeAbiType) -> bool {
-    matches!(
-        kind,
-        RuntimeAbiType::PanicReport | RuntimeAbiType::InactiveFrame | RuntimeAbiType::Configuration
-    ) || uses_microsoft_x64_abi(target) && aggregate_is_indirect(kind)
+    matches!(kind, RuntimeAbiType::PanicReport | RuntimeAbiType::Configuration)
+        || uses_microsoft_x64_abi(target) && aggregate_is_indirect(kind)
 }
 
 fn expands_parameter(target: &CodegenTarget, kind: RuntimeAbiType) -> bool {
     target.machine().architecture() == TargetArchitecture::X86_64
         && !uses_microsoft_x64_abi(target)
-        && !matches!(
-            kind,
-            RuntimeAbiType::InactiveFrame | RuntimeAbiType::PanicReport | RuntimeAbiType::Configuration
-        )
+        && !matches!(kind, RuntimeAbiType::PanicReport | RuntimeAbiType::Configuration)
         && aggregate_is_indirect(kind)
 }
 
@@ -691,8 +683,7 @@ mod tests {
                         .filter(|kind| {
                             matches!(
                                 kind,
-                                bray_runtime_interface::RuntimeAbiType::InactiveFrame
-                                    | bray_runtime_interface::RuntimeAbiType::PanicReport
+                                bray_runtime_interface::RuntimeAbiType::PanicReport
                                     | bray_runtime_interface::RuntimeAbiType::Configuration
                             )
                         })

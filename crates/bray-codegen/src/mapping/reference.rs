@@ -4,7 +4,7 @@ use bray_base::shared_slice;
 use bray_ir::{MirBlockId, MirCallableReference, MirHelperReference, MirOperationId};
 use bray_runtime_abi::NativeReportFormat;
 use bray_source::{SourceVersion, TextSpan};
-use bray_symbols::{CallableExecution, ConstantValueId, TypeId};
+use bray_symbols::{CallableExecution, ConstantValueId};
 
 use crate::{CodegenInstanceKey, CodegenSymbolKey};
 
@@ -117,40 +117,23 @@ impl CodegenCallableMapping {
     }
 }
 
-/// One selected local cleanup invocation with concrete completion and callable identity.
+/// One selected local cleanup invocation with its concrete callable.
 /// Repeated entries represent distinct obligations, even when they have the same layout.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CodegenCleanupRequirement {
-    identity: [u8; 32],
     callable: CodegenInstanceKey,
-    completion: TypeId,
     execution: CallableExecution,
 }
 
 impl CodegenCleanupRequirement {
     /// Retains a specialized invocation before its backend frame layout is demanded.
-    pub const fn new(
-        identity: [u8; 32],
-        callable: CodegenInstanceKey,
-        completion: TypeId,
-        execution: CallableExecution,
-    ) -> Self {
-        Self { identity, callable, completion, execution }
-    }
-
-    /// Returns the identity shared by admission and activation descriptors.
-    pub const fn identity(&self) -> [u8; 32] {
-        self.identity
+    pub const fn new(callable: CodegenInstanceKey, execution: CallableExecution) -> Self {
+        Self { callable, execution }
     }
 
     /// Returns the selected concrete callable, including target and implementation witnesses.
     pub const fn callable(&self) -> &CodegenInstanceKey {
         &self.callable
-    }
-
-    /// Returns the completion payload type, including a fallible result's error alternative.
-    pub const fn completion(&self) -> TypeId {
-        self.completion
     }
 
     /// Returns whether activation needs a protected frame.

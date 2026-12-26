@@ -218,48 +218,6 @@ fn driver_view_keeps_its_source_acquisition_with_the_complete_owner() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn production_storage_retirement_consumes_the_lease_of_its_slot() {
-    let missing = Some(DiagnosticKind::CheckingTrustedObligationNotProven);
-
-    for (owned, body, rejection) in [
-        ("pointer", "return retire(pointer);", None),
-        ("other", "return retire(pointer);", missing),
-        ("pointer", "_ = retire(pointer); return retire(pointer);", missing),
-    ] {
-        let caller = format!(
-            r#"
-            trusted internal module bray.runtime.bootstrap.storage;
-
-            using internal bray.runtime.bootstrap.pool;
-            using core.memory;
-            func probe(pos pointer: DataPointer<Lease>, pos other: DataPointer<Lease>) -> u32
-                requires(
-                    trusted bray.runtime.bootstrap.pool.protocol_access(),
-                    trusted lease_slot(pointer = {owned}),
-                    trusted core.memory.valid_read<Lease>(pointer = pointer, count = 1),
-                    trusted core.memory.valid_write<Lease>(pointer = pointer, count = 1),
-                    trusted core.memory.initialized_as<Lease>(pointer = pointer),
-                    trusted core.memory.aligned_for<Lease>(pointer = pointer),
-                )
-                ensures(result != 0 || !trusted lease_slot(pointer = pointer))
-            {{
-                {body}
-            }}
-            "#,
-        );
-
-        let compilation = production_host_compilation(&caller);
-
-        let lowered = compilation
-            .lowered_unit(crate::test_support::source_function_body_key(&compilation, "probe"))
-            .expect("fixture callable must lower successfully");
-
-        bray_testing::assert_goal_state_diagnostic_outcome(lowered.diagnostics(), rejection, &caller);
-    }
-}
-
-#[test]
-#[ignore = "tier:proof"]
 fn production_host_lease_retains_authority_across_fallible_preparation() {
     let compilation = production_host_compilation(
         r#"

@@ -4,16 +4,14 @@ trusted internal module bray.runtime.bootstrap.pool.growth;
 using std.memory;
 using internal std.memory;
 using internal bray.runtime.bootstrap;
-using internal bray.runtime.bootstrap.storage;
 using internal bray.runtime.bootstrap.heap;
 
 internal union Request
 {
     Records(pos count: usize);
     RecordSlabs(pos count: usize);
-    Shapes(pos count: usize);
-    StorageSlabs(pos count: usize);
-    Storage(pos counts: (usize, usize));
+    Regions(pos count: usize);
+    Storage(pos bytes: usize);
 }
 
 // These buffers own only prepared capacity or empty backing replaced under the lock.
@@ -22,9 +20,7 @@ internal struct Prepared
 {
     mut records: std.memory.RawBuffer<bray.runtime.bootstrap.ReportRecord>?;
     mut record_slabs: std.memory.RawBuffer<bray.runtime.bootstrap.ReportSlab>?;
-    mut shapes: std.memory.RawBuffer<bray.runtime.bootstrap.storage.Shape>?;
-    mut storage_slabs: std.memory.RawBuffer<bray.runtime.bootstrap.storage.Slab>?;
-    mut slots: std.memory.RawBuffer<bray.runtime.bootstrap.storage.Slot>?;
+    mut regions: std.memory.RawBuffer<std.memory.RawBuffer<u8>>?;
     mut bytes: std.memory.RawBuffer<u8>?;
 }
 
@@ -34,9 +30,7 @@ internal func empty() -> Prepared
     {
         records = none,
         record_slabs = none,
-        shapes = none,
-        storage_slabs = none,
-        slots = none,
+        regions = none,
         bytes = none
     };
 }
@@ -57,30 +51,17 @@ trusted internal func prepare(pos prepared: &mut Prepared, pos request: Request)
 
             yield prepared.record_slabs matches ?_;
         }
-        case Shapes(count)
+        case Regions(count)
         {
-            prepared.shapes = bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.storage.Shape>(count);
+            prepared.regions = bray.runtime.bootstrap.heap.try_buffer<std.memory.RawBuffer<u8>>(count);
 
-            yield prepared.shapes matches ?_;
+            yield prepared.regions matches ?_;
         }
-        case StorageSlabs(count)
+        case Storage(bytes)
         {
-            prepared.storage_slabs = bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.storage.Slab>(count);
+            prepared.bytes = bray.runtime.bootstrap.heap.try_buffer<u8>(bytes);
 
-            yield prepared.storage_slabs matches ?_;
-        }
-        case Storage(counts)
-        {
-            prepared.bytes = bray.runtime.bootstrap.heap.try_buffer<u8>(counts.0);
-
-            if prepared.bytes matches none
-            {
-                return false;
-            }
-
-            prepared.slots = bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.storage.Slot>(counts.1);
-
-            yield prepared.slots matches ?_;
+            yield prepared.bytes matches ?_;
         }
     };
 }

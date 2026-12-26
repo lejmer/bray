@@ -68,14 +68,8 @@ pub fn demanded_runtime_references_for_mir(mir: &bray_ir::MirUnit) -> BTreeSet<M
             runtime_abi,
         ))))
         .chain(
-            [
-                RuntimeAbiRole::OutgoingActivation,
-                RuntimeAbiRole::ActivationPublication,
-                RuntimeAbiRole::CleanupStorageRelease,
-            ]
-            .into_iter()
-            .filter(|_| mir.frame_descriptor().is_some())
-            .map(|role| Some(MirRuntimeReference::new(role, runtime_abi))),
+            mir.frame_descriptor()
+                .map(|_| Some(MirRuntimeReference::new(RuntimeAbiRole::FrameClaim, runtime_abi))),
         )
         .chain(
             [
