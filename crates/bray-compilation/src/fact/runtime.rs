@@ -3,9 +3,9 @@ mod error;
 
 #[cfg(test)]
 pub(crate) use core::FactEvaluationTestObserver;
-pub(crate) use core::{EvaluationCommit, EvaluationGuard, FactRuntime, FactWait};
+pub(crate) use core::FactRuntime;
 pub(crate) use error::{
     CancellationStateKind, CapacityResource, FactRuntimeFailure, FactTaskPhase, LocalStateFailure, SchedulerCounter,
-    SchedulerLocalOperation, SynchronizationComponent, TaskLocalOperation, TaskOperation,
+    SchedulerLocalOperation, SynchronizationComponent, TaskLocalOperation,
 };
 pub use error::{FactRuntimeError, FactRuntimeErrorKind};

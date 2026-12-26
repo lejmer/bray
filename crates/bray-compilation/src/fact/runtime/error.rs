@@ -85,6 +85,7 @@ pub(crate) enum SynchronizationComponent {
     EmbeddedConstantExpectations,
     FactCell,
     RuntimeDependencies,
+    RuntimeWaits,
     SchedulerSlots,
     TaskDependencies,
 }
@@ -95,7 +96,6 @@ pub(crate) enum CapacityResource {
     SchedulerInteractiveStreak,
     SchedulerInteractiveWaiters,
     SchedulerOrdinaryWaiters,
-    SchedulerWaitRegistrations,
     SchedulerActiveSlots,
     TaskIdentity,
 }
@@ -105,15 +105,6 @@ pub(crate) enum FactTaskPhase {
     Recording,
     Finished,
     Discarded,
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) enum TaskOperation {
-    Finish,
-    RecordFact,
-    RecordFixedInput,
-    RecordFrozenFact,
-    RecordInput,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

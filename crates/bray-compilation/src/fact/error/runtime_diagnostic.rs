@@ -84,7 +84,6 @@ fn capacity_resource_key(value: crate::fact::CapacityResource) -> &'static str {
         Value::SchedulerInteractiveStreak => "scheduler_interactive_streak",
         Value::SchedulerInteractiveWaiters => "scheduler_interactive_waiters",
         Value::SchedulerOrdinaryWaiters => "scheduler_ordinary_waiters",
-        Value::SchedulerWaitRegistrations => "scheduler_wait_registrations",
         Value::SchedulerActiveSlots => "scheduler_active_slots",
         Value::TaskIdentity => "task_identity",
     }

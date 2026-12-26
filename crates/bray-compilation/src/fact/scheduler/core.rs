@@ -71,7 +71,7 @@ impl FactScheduler {
         }
 
         // The demand starts its own request chain, whatever the thread evaluated before.
-        run_with_evaluations(&[], || self.execute(priority, operation))
+        run_with_evaluations(&Arc::default(), || self.execute(priority, operation))
     }
 
     /// Releases the current slot while `wait` blocks on work that other slots must finish.

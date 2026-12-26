@@ -1,8 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-
-use bray_base::ContentHashBuilder;
 
 use crate::WorkerBudget;
 use crate::profile::{
@@ -14,20 +12,21 @@ use std::fmt;
 
 use super::super::records::FactRecords;
 use super::super::scheduler::FactScheduler;
-use super::super::stack::evaluate_on_bounded_stack;
 use super::super::task::{
-    FactTaskContext, FactTaskIdentity, RuntimeIdentity, active_facts, capture_evaluations, current_context,
-    record_completed_request, record_frozen_fact, record_input, request_cycle, run_with_evaluations,
+    FactTaskContext, FactTaskIdentity, RecordedDependencies, RuntimeIdentity, active_facts, capture_evaluations,
+    current_context, record_completed_request, record_frozen_fact, record_input, request_cycle, run_with_evaluations,
 };
 use super::super::{
     CapacityResource, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell, FactNumber, FactQueryError,
-    FactRuntimeFailure, InputFingerprint, QueryPriority, QueryPriorityDemand, SourceEdit, SynchronizationComponent,
+    FactRuntimeFailure, QueryPriority, QueryPriorityDemand, SourceEdit, SynchronizationComponent,
 };
 
 #[derive(Debug)]
 pub(crate) struct FactRuntime {
     next_task: AtomicU64,
-    state: Mutex<RuntimeState>,
+    records: Mutex<FactRecords>,
+    /// The threads that wait for an evaluation on another thread.
+    waits: Mutex<Vec<Wait>>,
     inputs: CompilationInputs,
     scheduler: FactScheduler,
     profile: Option<Arc<ProfileSession>>,
@@ -57,16 +56,11 @@ impl fmt::Debug for FactEvaluationTestObserver {
     }
 }
 
-#[derive(Debug, Default)]
-struct RuntimeState {
-    owners: HashMap<Arc<CompilationFactKey>, FactTaskIdentity, ContentHashBuilder>,
-    waiting: HashMap<FactTaskIdentity, BTreeMap<WaitEdge, usize>>,
-    records: FactRecords,
-}
-
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
-struct WaitEdge {
-    fact: CompilationFactKey,
+/// A thread that waits until another thread ends an evaluation.
+#[derive(Debug)]
+struct Wait {
+    /// What the thread evaluates. All of it waits, because it needs what the innermost evaluation returns.
+    requesters: Arc<[FactTaskContext]>,
     owner: FactTaskIdentity,
 }
 
@@ -85,7 +79,8 @@ impl FactRuntime {
 
         Self {
             next_task: AtomicU64::new(0),
-            state: Mutex::new(RuntimeState::default()),
+            records: Mutex::default(),
+            waits: Mutex::default(),
             inputs: CompilationInputs::default(),
             scheduler: FactScheduler::with_profile(worker_budget, profile.as_ref().map(Arc::clone)),
             profile,
@@ -101,16 +96,11 @@ impl FactRuntime {
         profile: Option<Arc<ProfileSession>>,
         edits: &[SourceEdit],
     ) -> (Self, BTreeSet<CompilationFactKey>) {
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(|_| panic!("fact dependency state must remain available"));
-
         let identity_namespace_matches = self.inputs.has_same_identity_namespace(&inputs, |source| {
             edits.iter().any(|edit| edit.source == source && edit.keeps_surface())
         });
 
-        let (records, invalidated) = state.records.retained(&inputs, identity_namespace_matches, edits);
+        let (records, invalidated) = self.records(None).retained(&inputs, identity_namespace_matches, edits);
 
         let reusable = records.keys().cloned().collect();
 
@@ -118,7 +108,8 @@ impl FactRuntime {
 
         let runtime = Self {
             next_task: AtomicU64::new(0),
-            state: Mutex::new(RuntimeState { records, ..RuntimeState::default() }),
+            records: Mutex::new(records),
+            waits: Mutex::default(),
             inputs,
             scheduler: FactScheduler::with_profile(worker_budget, profile.as_ref().map(Arc::clone)),
             profile,
@@ -132,23 +123,13 @@ impl FactRuntime {
     /// Returns whether the next snapshot has to start without results, so that what this chain of snapshots left behind
     /// is freed.
     pub(crate) fn is_worn_out(&self) -> bool {
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(|_| panic!("fact dependency state must remain available"));
-
-        state.records.are_worn_out()
+        self.records(None).are_worn_out()
     }
 
     /// Returns a cell that holds `value` for a fact that an update has already recorded.
     pub(crate) fn recorded_cell<T>(&self, key: CompilationFactKey, value: T) -> FactCell<T> {
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(|_| panic!("fact dependency state must remain available"));
-
-        let fact = state
-            .records
+        let fact = self
+            .records(None)
             .number(&key)
             .unwrap_or_else(|| panic!("the update has not recorded {key:?}"));
 
@@ -251,9 +232,7 @@ impl FactRuntime {
             return Ok(());
         };
 
-        record_completed_request(self.identity(), || {
-            Ok(self.state_for(Some(&fact), None)?.records.reserve(&fact))
-        })?;
+        record_completed_request(self.identity(), || Ok(self.records(Some(&fact)).reserve(&fact)))?;
 
         Err(FactQueryError::Cycle(cycle))
     }
@@ -265,7 +244,7 @@ impl FactRuntime {
     /// Records a request for `key` whose answer came with the value of another published fact.
     pub(crate) fn record_answered_request(&self, key: &CompilationFactKey) -> Result<(), FactQueryError> {
         record_completed_request(self.identity(), || {
-            let number = self.state_for(Some(key), None)?.records.number(key);
+            let number = self.records(Some(key)).number(key);
 
             Ok(number.unwrap_or_else(|| panic!("completed dependency {key:?} has no record")))
         })
@@ -293,34 +272,6 @@ impl FactRuntime {
         Ok(FactTaskContext::with_cycle_key(self.identity(), identity, key, cycle_key))
     }
 
-    /// Starts an evaluation. It takes the fact over from `superseded`, an evaluation that it can't wait for.
-    pub(crate) fn begin(
-        &self,
-        context: FactTaskContext,
-        superseded: Option<FactTaskIdentity>,
-    ) -> Result<EvaluationGuard<'_>, FactQueryError> {
-        let key = context.key();
-        let task = context.identity();
-
-        let mut state = self.state_for(Some(key), Some(task))?;
-
-        let previous = state.owners.insert(Arc::clone(key), task);
-
-        assert!(
-            previous.is_none() || previous == superseded,
-            "fact {key:?} already has owner {previous:?}, cannot begin task {task:?}"
-        );
-
-        let evaluation = EvaluationGuard { runtime: self, context, active: true };
-
-        drop(state);
-
-        #[cfg(test)]
-        self.observe(evaluation.context.key())?;
-
-        Ok(evaluation)
-    }
-
     #[cfg(test)]
     pub(crate) fn set_test_observer(&self, observer: FactEvaluationTestObserver) -> Result<(), FactQueryError> {
         let mut current = self.observer.lock().unwrap_or_else(|_| {
@@ -336,7 +287,7 @@ impl FactRuntime {
     }
 
     #[cfg(test)]
-    fn observe(&self, key: &CompilationFactKey) -> Result<(), FactQueryError> {
+    pub(crate) fn observe(&self, key: &CompilationFactKey) {
         let observer = self
             .observer
             .lock()
@@ -352,8 +303,6 @@ impl FactRuntime {
         if let Some(observer) = observer {
             observer.observe(key);
         }
-
-        Ok(())
     }
 
     /// Returns what `select` picks from the facts that the current task is evaluating, outermost first.
@@ -364,73 +313,37 @@ impl FactRuntime {
         active_facts(self.identity(), select)
     }
 
-    /// Registers that the current thread waits for the evaluation of `key` by `observed_owner`.
-    pub(crate) fn wait_for(
-        &self,
-        key: &CompilationFactKey,
-        observed_owner: FactTaskIdentity,
-    ) -> Result<FactWait<'_>, FactQueryError> {
-        // Everything that the current thread evaluates waits, because it needs what the innermost evaluation returns.
+    /// Registers that the current thread waits for the evaluation of `owner`, or returns none if `owner` waits for the
+    /// current thread. It can't end then while the thread waits.
+    pub(crate) fn wait_for(&self, owner: FactTaskIdentity) -> Result<Option<WaitGuard<'_>>, FactQueryError> {
         let requesters = capture_evaluations()?;
-        let requester = requesters.last().map(FactTaskContext::identity);
-        let mut state = self.state_for(Some(key), requester)?;
+        let mut waits = self.waits();
 
-        if state.owners.get(key) != Some(&observed_owner) {
-            return Ok(FactWait::Ended);
+        if waits_for_any(&waits, owner, &requesters) {
+            return Ok(None);
         }
 
-        if waits_for_any(&state, observed_owner, &requesters) {
-            return Ok(FactWait::Deadlock);
-        }
+        // The guard finds the wait by the same evaluations.
+        waits.push(Wait { requesters: Arc::clone(&requesters), owner });
 
-        // The guard owns the exact observed edge after the caller releases its cache lock.
-        let mut guard = WaitingGuard {
-            runtime: self,
-            tasks: Vec::with_capacity(requesters.len()),
-            edge: WaitEdge { fact: key.clone(), owner: observed_owner },
-        };
-
-        let mut failure = None;
-
-        for requester in &requesters {
-            // The registry and guard retain independent edge keys while the wait is active.
-            let waiting = state.waiting.entry(requester.identity()).or_default();
-            let count = waiting.entry(guard.edge.clone()).or_default();
-
-            let Some(increased) = count.checked_add(1) else {
-                failure = Some(FactRuntimeFailure::CapacityExhausted {
-                    resource: CapacityResource::SchedulerWaitRegistrations,
-                    fact: Some(key.clone()),
-                    task: Some(requester.identity()),
-                });
-
-                break;
-            };
-
-            *count = increased;
-            guard.tasks.push(requester.identity());
-        }
-
-        // The guard takes the lock when a failure drops it.
-        drop(state);
-
-        match failure {
-            Some(failure) => Err(failure.into()),
-            None => Ok(FactWait::Registered(guard)),
-        }
+        Ok(Some(WaitGuard { runtime: self, requesters, owner }))
     }
 
-    fn state_for(
-        &self,
-        fact: Option<&CompilationFactKey>,
-        task: Option<FactTaskIdentity>,
-    ) -> Result<MutexGuard<'_, RuntimeState>, FactQueryError> {
-        self.state.lock().map_err(|_| {
+    fn waits(&self) -> MutexGuard<'_, Vec<Wait>> {
+        self.waits.lock().unwrap_or_else(|_| {
             panic!(
-                "query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}",
-                SynchronizationComponent::RuntimeDependencies,
-                fact.cloned(),
-                task
+                "query runtime SynchronizationPoisoned contract failed: component={:?}",
+                SynchronizationComponent::RuntimeWaits
+            )
+        })
+    }
+
+    /// Locks the records to look for `fact` or to change its record.
+    fn records(&self, fact: Option<&CompilationFactKey>) -> MutexGuard<'_, FactRecords> {
+        self.records.lock().unwrap_or_else(|_| {
+            panic!(
+                "query runtime SynchronizationPoisoned contract failed: component={:?}, fact={fact:?}",
+                SynchronizationComponent::RuntimeDependencies
             )
         })
     }
@@ -439,10 +352,8 @@ impl FactRuntime {
         RuntimeIdentity(std::ptr::from_ref(self).addr())
     }
 
-    fn prepare_evaluation(&self, context: &FactTaskContext) -> Result<EvaluationCommit<'_>, FactQueryError> {
-        let key = context.key();
-        let dependencies = context.finish()?;
-
+    /// Records what the value of `key` depends on.
+    pub(crate) fn record(&self, key: Arc<CompilationFactKey>, dependencies: RecordedDependencies) -> FactNumber {
         let mut input_dependencies = dependencies.inputs;
 
         for (index, input) in CompilationInputKey::FIXED.iter().enumerate() {
@@ -450,18 +361,15 @@ impl FactRuntime {
                 continue;
             }
 
-            let fingerprint = self.inputs.get(input).unwrap_or_else(|| {
-                panic!(
-                    "fact {key:?}, task {:?}: fixed input {input:?} has no fingerprint",
-                    context.identity()
-                )
-            });
+            let fingerprint = self
+                .inputs
+                .get(input)
+                .unwrap_or_else(|| panic!("fact {key:?}: fixed input {input:?} has no fingerprint"));
 
             input_dependencies.insert(input.clone(), fingerprint);
         }
 
-        let state = self.state_for(Some(key), Some(context.identity()))?;
-
+        let mut records = self.records(Some(&key));
         let mut fact_dependencies = dependencies.facts;
 
         for (index, fact) in CompilationFactKey::FROZEN.iter().enumerate() {
@@ -469,47 +377,14 @@ impl FactRuntime {
                 continue;
             }
 
-            let number = state.records.number(fact).unwrap_or_else(|| {
-                panic!(
-                    "fact {key:?}, task {:?}: completed dependency {fact:?} has no record",
-                    context.identity()
-                )
-            });
+            let number = records
+                .number(fact)
+                .unwrap_or_else(|| panic!("fact {key:?}: completed dependency {fact:?} has no record"));
 
             fact_dependencies.push(number);
         }
 
-        Ok(EvaluationCommit {
-            state,
-            task: context.identity(),
-            key: Arc::clone(key),
-            facts: fact_dependencies,
-            inputs: input_dependencies,
-        })
-    }
-
-    fn abandon_evaluation(&self, context: &FactTaskContext) {
-        // Preserve an existing unwind if evaluation cleanup also encounters poisoned state.
-        let Ok(mut state) = self.state.lock() else {
-            assert!(std::thread::panicking(), "query guard state must remain unpoisoned");
-
-            return;
-        };
-
-        remove_evaluation(&mut state, context.identity(), context.key());
-    }
-
-    fn finish_waiting(&self, tasks: &[FactTaskIdentity], edge: &WaitEdge) {
-        // Preserve an existing unwind if wait cleanup also encounters poisoned state.
-        let Ok(mut state) = self.state.lock() else {
-            assert!(std::thread::panicking(), "query guard state must remain unpoisoned");
-
-            return;
-        };
-
-        for task in tasks {
-            remove_wait(&mut state, *task, edge);
-        }
+        records.insert(key, fact_dependencies, input_dependencies)
     }
 
     #[cfg(test)]
@@ -517,9 +392,7 @@ impl FactRuntime {
         &self,
         key: &CompilationFactKey,
     ) -> Result<Option<Box<[CompilationFactKey]>>, FactQueryError> {
-        let state = self.state_for(Some(key), None)?;
-
-        Ok(state.records.dependencies(key))
+        Ok(self.records(Some(key)).dependencies(key))
     }
 
     #[cfg(test)]
@@ -527,9 +400,7 @@ impl FactRuntime {
         &self,
         key: &CompilationFactKey,
     ) -> Result<Option<Box<[CompilationInputKey]>>, FactQueryError> {
-        let state = self.state_for(Some(key), None)?;
-
-        Ok(state.records.input_dependencies(key))
+        Ok(self.records(Some(key)).input_dependencies(key))
     }
 }
 
@@ -559,22 +430,24 @@ impl Default for FactRuntime {
 }
 
 /// Whether the task `owner` waits, directly or through other tasks, for one of `requesters`.
-fn waits_for_any(state: &RuntimeState, owner: FactTaskIdentity, requesters: &[FactTaskContext]) -> bool {
+///
+/// A wait can outlive its evaluation until its thread wakes. A task that ended waits for nothing, so such a wait leads
+/// nowhere. A wait for a superseded evaluation can still lead somewhere. The fact is then computed once more.
+fn waits_for_any(waits: &[Wait], owner: FactTaskIdentity, requesters: &[FactTaskContext]) -> bool {
+    let includes = |contexts: &[FactTaskContext], task| contexts.iter().any(|context| context.identity() == task);
+
     let mut pending = vec![owner];
     let mut visited = BTreeSet::from([owner]);
 
     while let Some(current) = pending.pop() {
-        if requesters.iter().any(|requester| requester.identity() == current) {
+        if includes(requesters, current) {
             return true;
         }
 
-        let owners = state
-            .waiting
-            .get(&current)
-            .into_iter()
-            .flat_map(BTreeMap::keys)
-            .filter(|edge| state.owners.get(&edge.fact) == Some(&edge.owner))
-            .map(|edge| edge.owner);
+        let owners = waits
+            .iter()
+            .filter(|wait| includes(&wait.requesters, current))
+            .map(|wait| wait.owner);
 
         pending.extend(owners.filter(|owner| visited.insert(*owner)));
     }
@@ -582,119 +455,29 @@ fn waits_for_any(state: &RuntimeState, owner: FactTaskIdentity, requesters: &[Fa
     false
 }
 
-fn remove_evaluation(state: &mut RuntimeState, task: FactTaskIdentity, key: &CompilationFactKey) {
-    if state.owners.get(key) == Some(&task) {
-        state.owners.remove(key);
-    }
-
-    state.waiting.remove(&task);
-}
-
-fn remove_wait(state: &mut RuntimeState, task: FactTaskIdentity, edge: &WaitEdge) {
-    let remove_task = match state.waiting.get_mut(&task) {
-        Some(waiting) => {
-            let remove_edge = match waiting.get_mut(edge) {
-                Some(count) if *count > 1 => {
-                    *count -= 1;
-
-                    false
-                }
-                Some(_) => true,
-                None => false,
-            };
-
-            if remove_edge {
-                waiting.remove(edge);
-            }
-
-            waiting.is_empty()
-        }
-        None => false,
-    };
-
-    if remove_task {
-        state.waiting.remove(&task);
-    }
-}
-
-pub(crate) struct EvaluationGuard<'a> {
+/// The registered wait of a thread, which lasts as long as the guard.
+pub(crate) struct WaitGuard<'a> {
     runtime: &'a FactRuntime,
-    context: FactTaskContext,
-    active: bool,
+    requesters: Arc<[FactTaskContext]>,
+    owner: FactTaskIdentity,
 }
 
-impl<'a> EvaluationGuard<'a> {
-    pub(crate) fn run<T: Send>(
-        &self,
-        operation: impl FnOnce() -> Result<T, FactQueryError> + Send,
-    ) -> Result<T, FactQueryError> {
-        self.context.run(|| evaluate_on_bounded_stack(operation))
-    }
-
-    pub(crate) fn prepare(mut self) -> Result<EvaluationCommit<'a>, FactQueryError> {
-        let commit = self.runtime.prepare_evaluation(&self.context)?;
-
-        self.active = false;
-
-        Ok(commit)
-    }
-}
-
-impl Drop for EvaluationGuard<'_> {
+impl Drop for WaitGuard<'_> {
     fn drop(&mut self) {
-        if self.active {
-            self.context.discard();
-            self.runtime.abandon_evaluation(&self.context);
-        }
-    }
-}
+        // Preserve an existing unwind if wait cleanup also encounters poisoned state.
+        let Ok(mut waits) = self.runtime.waits.lock() else {
+            assert!(std::thread::panicking(), "query guard state must remain unpoisoned");
 
-pub(crate) struct EvaluationCommit<'a> {
-    state: MutexGuard<'a, RuntimeState>,
-    task: FactTaskIdentity,
-    key: Arc<CompilationFactKey>,
-    facts: Vec<FactNumber>,
-    inputs: BTreeMap<CompilationInputKey, InputFingerprint>,
-}
+            return;
+        };
 
-impl EvaluationCommit<'_> {
-    pub(crate) fn commit(mut self) -> FactNumber {
-        let key = Arc::clone(&self.key);
-        let facts = std::mem::take(&mut self.facts);
-        let inputs = std::mem::take(&mut self.inputs);
+        // Threads that continue the same evaluations can wait for the same task. Their waits are equal, so any one goes.
+        let index = waits
+            .iter()
+            .position(|wait| wait.owner == self.owner && Arc::ptr_eq(&wait.requesters, &self.requesters))
+            .expect("a guarded wait is registered");
 
-        self.state.records.insert(key, facts, inputs)
-    }
-}
-
-impl Drop for EvaluationCommit<'_> {
-    fn drop(&mut self) {
-        remove_evaluation(&mut self.state, self.task, &self.key);
-    }
-}
-
-/// What a request finds when it wants to wait for the evaluation of a fact.
-pub(crate) enum FactWait<'a> {
-    /// The request waits as long as it holds the guard.
-    Registered(WaitingGuard<'a>),
-    /// The observed evaluation doesn't own the fact any more.
-    Ended,
-    /// The evaluation waits for the current thread, so it can't end while that thread waits.
-    Deadlock,
-}
-
-pub(crate) struct WaitingGuard<'a> {
-    runtime: &'a FactRuntime,
-    /// The evaluations that wait, none when nothing is evaluated around the request.
-    tasks: Vec<FactTaskIdentity>,
-    edge: WaitEdge,
-}
-
-impl Drop for WaitingGuard<'_> {
-    fn drop(&mut self) {
-        if !self.tasks.is_empty() {
-            self.runtime.finish_waiting(&self.tasks, &self.edge);
-        }
+        waits.swap_remove(index);
     }
 }
 
@@ -707,7 +490,7 @@ mod tests {
     use bray_declarations::ModulePartId;
     use bray_source::SourceId;
 
-    use super::{FactEvaluationTestObserver, FactRuntime};
+    use super::{FactEvaluationTestObserver, FactRuntime, run_with_evaluations};
     use crate::WorkerBudget;
     use crate::fact::{CancellationToken, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell};
 
@@ -792,11 +575,7 @@ mod tests {
         inputs.insert(CompilationInputKey::SourceSet, &[1_u8]);
         runtime.set_inputs(inputs);
 
-        runtime
-            .state_for(None, None)
-            .unwrap_or_else(|error| panic!("runtime state must be available: {error:?}"))
-            .records
-            .insert(Arc::new(key), [], BTreeMap::new());
+        runtime.records(None).insert(Arc::new(key), [], BTreeMap::new());
 
         let mut updated_inputs = CompilationInputs::default();
 
@@ -824,15 +603,13 @@ mod tests {
         runtime.set_inputs(previous_inputs.clone());
 
         {
-            let mut state = runtime
-                .state_for(None, None)
-                .unwrap_or_else(|error| panic!("runtime state must be available: {error:?}"));
+            let mut records = runtime.records(None);
 
             let deep_input = previous_inputs
                 .get(&CompilationInputKey::SourceDiagnostics)
                 .unwrap_or_else(|| panic!("deep invalidation input must exist"));
 
-            let mut deepest = state.records.insert(
+            let mut deepest = records.insert(
                 Arc::new(deep_root.clone()),
                 [],
                 BTreeMap::from([(CompilationInputKey::SourceDiagnostics, deep_input)]),
@@ -841,14 +618,14 @@ mod tests {
             for index in 1..DEPTH {
                 let key = source_syntax_key(index);
 
-                deepest = state.records.insert(Arc::new(key), [deepest], BTreeMap::new());
+                deepest = records.insert(Arc::new(key), [deepest], BTreeMap::new());
             }
 
             let wide_input = previous_inputs
                 .get(&CompilationInputKey::ProductKind)
                 .unwrap_or_else(|| panic!("wide invalidation input must exist"));
 
-            let widest = state.records.insert(
+            let widest = records.insert(
                 Arc::new(wide_root.clone()),
                 [],
                 BTreeMap::from([(CompilationInputKey::ProductKind, wide_input)]),
@@ -857,10 +634,10 @@ mod tests {
             for index in 0..WIDTH {
                 let key = declaration_chunk_key(index);
 
-                state.records.insert(Arc::new(key), [widest], BTreeMap::new());
+                records.insert(Arc::new(key), [widest], BTreeMap::new());
             }
 
-            state.records.insert(Arc::new(unrelated.clone()), [], BTreeMap::new());
+            records.insert(Arc::new(unrelated.clone()), [], BTreeMap::new());
         }
 
         let mut updated_inputs = CompilationInputs::default();
@@ -896,10 +673,7 @@ mod tests {
         let runtime = FactRuntime::default();
 
         let _ = catch_unwind(AssertUnwindSafe(|| {
-            let _state = runtime
-                .state
-                .lock()
-                .unwrap_or_else(|_| panic!("test runtime state should begin available"));
+            let _records = runtime.records(None);
 
             panic!("poison runtime dependency state");
         }));
@@ -912,37 +686,43 @@ mod tests {
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
         assert!(message.contains("SynchronizationPoisoned"));
+        assert!(message.contains("SyntaxTree"));
     }
 
     #[test]
-    fn poisoned_evaluation_state_retains_fact_and_task_identity() {
+    fn a_task_waits_until_its_last_thread_stops_waiting() {
         let runtime = FactRuntime::default();
-        let fact = CompilationFactKey::CheckDiagnostics;
 
-        let context = runtime
-            .task_with_cycle_key(fact.into(), None)
-            .unwrap_or_else(|error| panic!("test task must be available: {error:?}"));
+        let task = |key: CompilationFactKey| {
+            runtime
+                .task_with_cycle_key(key.into(), None)
+                .expect("a new runtime has free task identities")
+        };
 
-        let task = context.identity();
+        let parent = task(CompilationFactKey::CheckDiagnostics);
+        let child = task(CompilationFactKey::DeclarationTable);
+        let parents = Arc::from([parent.clone()]);
+        let children = Arc::from([child.clone()]);
 
-        let _ = catch_unwind(AssertUnwindSafe(|| {
-            let _state = runtime
-                .state
-                .lock()
-                .unwrap_or_else(|_| panic!("test runtime state should begin available"));
+        let wait = |evaluations, owner| {
+            run_with_evaluations(evaluations, || runtime.wait_for(owner)).expect("the evaluations are recording")
+        };
 
-            panic!("poison runtime evaluation state");
-        }));
+        let first = wait(&parents, child.identity());
+        let second = wait(&parents, child.identity());
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runtime.begin(context, None)))
-            .err()
-            .expect("compiler invariant must panic");
+        assert!(first.is_some() && second.is_some());
 
-        let message = bray_testing::panic_payload_text(panic.as_ref());
+        drop(first);
 
-        assert!(message.contains("SynchronizationPoisoned"));
-        assert!(message.contains(&format!("{task:?}")));
-        assert!(message.contains("CheckDiagnostics"));
+        assert!(
+            wait(&children, parent.identity()).is_none(),
+            "each task would wait for the other"
+        );
+
+        drop(second);
+
+        assert!(wait(&children, parent.identity()).is_some());
     }
 
     fn source_syntax_key(index: u32) -> CompilationFactKey {
