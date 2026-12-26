@@ -118,6 +118,8 @@ internal struct State
     mut head: usize;
     mut tail: usize;
     mut running: usize;
+    // Live tasks on the movable lane, also while they run or wait.
+    mut movable: usize;
     mut readied: u64;
     mut walks: u64;
     // A wait has taken only the tasks that it depends on. A new dependency can then make a queued task eligible.

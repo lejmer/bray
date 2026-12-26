@@ -175,9 +175,10 @@ trusted internal func follower(pos selected: &Current) -> bray.runtime.bootstrap
     };
 }
 
-// Makes sure that a thread takes movable tasks.
+// Makes sure that a thread takes movable tasks. The operation is `DEMAND` or `REPLACE`.
 trusted internal func demand_worker(
-    pos owner: &bray.runtime.bootstrap.execution.Reference
+    pos owner: &bray.runtime.bootstrap.execution.Reference,
+    pos operation: u32
 ) -> bray.runtime.bootstrap.worker.Failure
     requires(
         trusted bray.runtime.bootstrap.execution.retained(owner = owner),
@@ -190,7 +191,7 @@ trusted internal func demand_worker(
 {
     if let ?service = trusted workers(owner)
     {
-        return trusted bray.runtime.bootstrap.worker.request(service, 0);
+        return trusted bray.runtime.bootstrap.worker.request(service, operation);
     }
 
     // Host startup forms the selected worker service before task start can

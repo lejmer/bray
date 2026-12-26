@@ -64,9 +64,9 @@ This scheduling policy does not add source cancellation points or interrupt sync
 
 Movable tasks run on a pool of worker threads. The pool forms its first worker when a movable task is published, and
 it keeps one worker that isn't blocked for those tasks. A worker counts as blocked while it runs an announced blocking
-operation. When every formed worker is blocked, the pool starts another one. Extra workers stay parked after the
-blocking ends and serve later work. A thread without a worker attachment has no movable tasks to hand over, so its
-announcements change nothing.
+operation. When every formed worker is blocked and another movable task exists, the pool starts another one. A program
+whose only task blocks therefore needs one worker. Extra workers stay parked after the blocking ends and serve later
+work. A thread without a worker attachment has no movable tasks to hand over, so its announcements change nothing.
 
 A thread that finds no task looks for changes for a few microseconds before it sleeps, because waking a sleeping thread
 takes longer than most short waits. A change wakes only the threads that can act on it. A movable task wakes the

@@ -181,6 +181,44 @@ trusted internal func retain_registration_driver(
     }
 }
 
+internal func place(pos state: &mut State, pos index: usize, pos lane: Lane)
+{
+    let row = entry(state, index);
+    let was_movable = row.lane.placement == 0;
+
+    row.lane = lane;
+
+    if was_movable && lane.placement != 0
+    {
+        state.movable -= 1;
+    }
+    else if !was_movable && lane.placement == 0
+    {
+        state.movable += 1;
+    }
+}
+
+// Whether a task other than the registered one can run on any worker, now or once it is ready.
+trusted internal func has_other_movable(pos owner: &Reference, pos registration: u64) -> bool
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    let mut guard = trusted lock(trusted domain(owner));
+    let state = guard.get();
+    let index = index_of(state, registration);
+
+    let own: usize = if index != 0 && entry(state, index).lane.placement == 0
+    {
+        yield 1;
+    }
+    else
+    {
+        yield 0;
+    };
+
+    return state.movable > own;
+}
+
 internal func same_lane(pos first: Lane, pos second: Lane) -> bool
 {
     return first.placement == second.placement && first.thread == second.thread;

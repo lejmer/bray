@@ -1,5 +1,7 @@
 #if defined(__linux__)
 #include <assert.h>
+#include <dirent.h>
+#include <stddef.h>
 #include <sys/resource.h>
 #endif
 
@@ -21,4 +23,25 @@ void bray_native_threads_refuse(unsigned refused)
 #else
     (void)refused;
 #endif
+}
+
+// The number of threads in this process, or zero where the fixture has no way to count them.
+unsigned bray_native_threads_count(void)
+{
+    unsigned threads = 0;
+
+#if defined(__linux__)
+    DIR *directory = opendir("/proc/self/task");
+
+    assert(directory != NULL);
+
+    for (struct dirent *entry = readdir(directory); entry != NULL; entry = readdir(directory))
+    {
+        threads += entry->d_name[0] != '.';
+    }
+
+    assert(closedir(directory) == 0);
+#endif
+
+    return threads;
 }

@@ -19,6 +19,11 @@ static ARRIVED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
 extern trusted func refuse_threads(pos refused: u32)
     uses(foreign_call);
 
+@abi(c)
+@symbol(name = "bray_native_threads_count")
+extern trusted func threads() -> u32
+    uses(foreign_call);
+
 async func arrive(pos expected: u32)
 {
     if core.atomic.fetch_add<u32, 3>(&ARRIVED, value = 1) + 1 == expected
@@ -55,8 +60,25 @@ trusted func block_without_threads()
     trusted refuse_threads(0);
 }
 
+// No other task could use a second worker.
+trusted func block_without_replacement()
+    uses(foreign_call)
+{
+    let before = trusted threads();
+
+    with _ = std.run.blocking()
+    {
+        assert(trusted threads() == before, "a worker started without a task for it");
+    }
+}
+
+async func block_alone()
+{
+    block_without_replacement();
+}
+
 // The blocked worker keeps its tasks when no other worker can start.
-async func block_alone() -> u32
+async func block_with_waiting_task() -> u32
 {
     block_without_threads();
 
@@ -67,7 +89,12 @@ async func block_alone() -> u32
 
 async func main()
 {
-    let result: u32 = try await block_alone().start().join();
+    try await block_alone().start().join();
+
+    let waiting = std.task.yield_now().start();
+    let result: u32 = try await block_with_waiting_task().start().join();
+
+    try await waiting.join();
 
     assert(result == 7, "a task was lost after a refused thread");
 

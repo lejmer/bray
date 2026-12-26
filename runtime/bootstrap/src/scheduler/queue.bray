@@ -276,6 +276,7 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
         let free = state.free;
         let row = entry(state, index);
         let slot = row.slot;
+        let movable = row.lane.placement == 0;
 
         row.slot = false;
         row.phase = 3;
@@ -285,6 +286,11 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
 
         state.free = index;
         state.available += 1;
+
+        if movable
+        {
+            state.movable -= 1;
+        }
 
         let freed = slot && release_running(state, value.limit);
 

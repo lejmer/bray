@@ -213,9 +213,11 @@ trusted internal func release_registration(
         row.slot = false;
         row.pending = 0;
         row.cause = 0;
-        row.lane = lane;
 
         let watched = finished && row.watched;
+
+        place(state, index, lane);
+
         let freed = release_running(state, value.limit);
 
         if pending != 0
