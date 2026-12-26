@@ -13,6 +13,10 @@ const ROUNDS: u32 = 20;
 
 static ARRIVED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
 
+static BLOCKING: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+static WOKEN: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
 // Lets the system refuse every new thread, where the target has a limit for that.
 @abi(c)
 @symbol(name = "bray_native_threads_refuse")
@@ -24,6 +28,25 @@ extern trusted func refuse_threads(pos refused: u32)
 extern trusted func threads() -> u32
     uses(foreign_call);
 
+// Blocks the thread until the counter reaches the expected value.
+func wait_until(pos counter: &core.atomic.Atomic<u32>, pos expected: u32)
+{
+    with _ = std.run.blocking()
+    {
+        loop
+        {
+            let arrived = core.atomic.load<u32, 1>(counter);
+
+            if arrived >= expected
+            {
+                break;
+            }
+
+            core.atomic.wait<u32, 1>(counter, arrived);
+        }
+    }
+}
+
 async func arrive(pos expected: u32)
 {
     if core.atomic.fetch_add<u32, 3>(&ARRIVED, value = 1) + 1 == expected
@@ -31,20 +54,7 @@ async func arrive(pos expected: u32)
         core.atomic.notify_all<u32>(&ARRIVED);
     }
 
-    with _ = std.run.blocking()
-    {
-        loop
-        {
-            let arrived = core.atomic.load<u32, 1>(&ARRIVED);
-
-            if arrived >= expected
-            {
-                break;
-            }
-
-            core.atomic.wait<u32, 1>(&ARRIVED, arrived);
-        }
-    }
+    wait_until(&ARRIVED, expected);
 }
 
 trusted func block_without_threads()
@@ -87,6 +97,40 @@ async func block_with_waiting_task() -> u32
     return 7;
 }
 
+async func end_during_the_block()
+{
+    while core.atomic.load<u32, 1>(&BLOCKING) == 0
+    {
+        await std.task.yield_now();
+    }
+}
+
+async func wake_during_the_block()
+{
+    try await end_during_the_block().start().join();
+
+    core.atomic.store<u32, 2>(&WOKEN, 1);
+    core.atomic.notify_all<u32>(&WOKEN);
+}
+
+async func block_until_woken()
+{
+    core.atomic.store<u32, 2>(&BLOCKING, 1);
+
+    wait_until(&WOKEN, 1);
+}
+
+// The first task waits for a third one, which only ends once the second task blocks. It therefore becomes ready while
+// its worker is blocked.
+async func block_beside_suspended_task()
+{
+    let suspended = wake_during_the_block().start();
+    let blocked = block_until_woken().start();
+
+    try await blocked.join();
+    try await suspended.join();
+}
+
 async func main()
 {
     try await block_alone().start().join();
@@ -97,6 +141,8 @@ async func main()
     try await waiting.join();
 
     assert(result == 7, "a task was lost after a refused thread");
+
+    await block_beside_suspended_task();
 
     for round in 1..ROUNDS + 1
     {
