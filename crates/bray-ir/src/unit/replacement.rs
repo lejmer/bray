@@ -73,6 +73,10 @@ impl MirUnitBuilder {
         self.blocks[next_index].operations = rest;
         self.blocks[next_index].terminator = Some(terminator);
 
+        if self.entry_checks.remove(&block) {
+            self.entry_checks.insert(next);
+        }
+
         self.removed_operations.push(operation);
         self.required_proofs.clear();
 
