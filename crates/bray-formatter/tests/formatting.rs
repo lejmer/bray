@@ -918,6 +918,35 @@ fn spaces_parenthesized_return_expressions() {
 }
 
 #[test]
+fn separates_an_opening_bracket_from_a_keyword_before_it() {
+    let source = concat!(
+        "module app;",
+        "impl[T](Marker){}",
+        "func pair(pos bytes:box[Heap] [u8;2],pos wide:[i32;2])->[u8;2]{",
+        "for value in[1,2]{_=value;}",
+        "_=self[0];",
+        "_=wide as[u8;2];",
+        "return[1,2];",
+        "}",
+    );
+
+    let output = formatted(source);
+
+    for expected in [
+        "impl [T](Marker)",
+        "box[Heap] [u8; 2]",
+        "for value in [1, 2]",
+        "self[0]",
+        "wide as [u8; 2]",
+        "return [1, 2]",
+    ] {
+        assert!(output.text().contains(expected), "{expected}: {}", output.text());
+    }
+
+    assert_valid_and_idempotent(&output);
+}
+
+#[test]
 fn spaces_parenthesized_yield_and_break_expressions() {
     let source = r#"
 module app;

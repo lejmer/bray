@@ -345,11 +345,10 @@ fn punctuation_spacing(previous: SyntaxKind, current: SyntaxKind) -> Option<Toke
         SyntaxKind::OpenParenToken | SyntaxKind::CloseParenToken => {
             Some(no_space(FormatterRule::ParenthesizedListLayout))
         }
+        // The storage policy in `box[S] T` belongs to the keyword. After every other keyword, a new type, pattern or
+        // expression starts.
         SyntaxKind::OpenBracketToken
-            if matches!(
-                previous,
-                SyntaxKind::MutKeyword | SyntaxKind::LetKeyword | SyntaxKind::CaseKeyword
-            ) =>
+            if previous.is_keyword() && previous != SyntaxKind::BoxKeyword && !can_end_expression(previous) =>
         {
             Some(space(FormatterRule::WordSpacing))
         }
