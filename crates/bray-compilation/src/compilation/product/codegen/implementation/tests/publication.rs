@@ -650,15 +650,30 @@ fn mixed_standard_library_fallbacks_yield_to_strong_objects_and_lazy_archives() 
 
     let symbol = role.native_symbol();
 
+    // The status has 16 bytes. Arm returns it in registers and x86-64 through memory that the caller provides.
+    let (declaration, call, definition) = if target == NativeTarget::Aarch64WindowsMsvc {
+        (
+            format!("declare i64 @{symbol}()"),
+            format!("%status = call i64 @{symbol}()\n    %category = trunc i64 %status to i32"),
+            format!("define i64 @{symbol}() {{\n    ret i64 2\n}}"),
+        )
+    } else {
+        (
+            format!("declare void @{symbol}(ptr)"),
+            format!(
+                "%out = alloca [16 x i8], align 8\n    call void @{symbol}(ptr %out)\n    %category = load i32, ptr %out"
+            ),
+            format!("define void @{symbol}(ptr %out) {{\n    store i32 2, ptr %out\n    ret void\n}}"),
+        )
+    };
+
     let main = format!(
         r#"
 {preamble}
-declare void @{symbol}(ptr)
+{declaration}
 @live = external global i32
 define i32 @main() {{
-    %out = alloca [16 x i8], align 8
-    call void @{symbol}(ptr %out)
-    %category = load i32, ptr %out
+    {call}
     %live = load i32, ptr @live
     %result = add i32 %category, %live
     ret i32 %result
@@ -666,15 +681,7 @@ define i32 @main() {{
 "#
     );
 
-    let strong = format!(
-        r#"
-{preamble}
-define void @{symbol}(ptr %out) {{
-    store i32 2, ptr %out
-    ret void
-}}
-"#
-    );
+    let strong = format!("{preamble}\n{definition}\n");
 
     fs::write(directory.path().join("main.ll"), main).expect("fixture contents must be written");
 
