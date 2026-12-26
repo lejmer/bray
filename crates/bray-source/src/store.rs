@@ -190,6 +190,37 @@ mod tests {
     }
 
     #[test]
+    fn stores_share_only_the_snapshots_that_are_the_same() {
+        let [previous, mut updated] = ["before", "after"].map(|text| {
+            let mut store = SourceStore::new();
+
+            for (identity, text) in [(20, "same"), (21, text)] {
+                insert(
+                    &mut store,
+                    SourceIdentity::new(identity),
+                    SourceOrigin::stdin(),
+                    SourceVersion::new(0),
+                    text,
+                );
+            }
+
+            store
+        });
+
+        updated.share_snapshots(&previous);
+
+        let is_shared = [0, 1].map(|id| {
+            let [previous, updated] =
+                [&previous, &updated].map(|store| store.text(SourceId::new(id)).unwrap().as_ptr());
+
+            previous == updated
+        });
+
+        assert_eq!(is_shared, [true, false]);
+        assert_eq!(updated.text(SourceId::new(1)), Some("after"));
+    }
+
+    #[test]
     fn source_store_iterates_in_source_id_order() {
         let mut store = SourceStore::new();
 
