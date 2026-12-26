@@ -1,0 +1,13 @@
+@link(name = "c")
+trusted module missing_symbol_version;
+
+@symbol(name = "abs", version = "BRAY_MISSING")
+@abi(c)
+extern trusted func absolute(pos value: i32) -> i32
+    uses(foreign_call);
+
+trusted func main() -> i32
+    uses(foreign_call)
+{
+    return trusted absolute(0);
+}

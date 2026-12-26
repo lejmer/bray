@@ -283,6 +283,20 @@ mod tests {
     }
 
     #[test]
+    fn exported_statics_reject_a_symbol_version() {
+        let diagnostics = foreign_static_diagnostics(
+            r#"module app;
+
+@symbol(name = "versioned", version = "V1")
+@abi(c)
+static VERSIONED: i32 = 1;
+"#,
+        );
+
+        assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::CheckingInvalidNativeSymbolDirective);
+    }
+
+    #[test]
     fn invalid_foreign_static_surfaces_publish_exact_diagnostics() {
         let imported = foreign_static_diagnostics(concat!(
             "module app;\n",

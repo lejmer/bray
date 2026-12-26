@@ -4,7 +4,10 @@ use std::process::Command;
 use bray_diagnostics::DiagnosticKind;
 use bray_target::NativeTarget;
 
+use super::core::{NativeAuditTarget, fixture_build_command, native_output, output_contains};
+
 const INVALID_MEMORY_FIXTURE: &str = "xtask/fixtures/native-execution/memory-invalid-obligation.bray";
+const MISSING_SYMBOL_VERSION_FIXTURE: &str = "xtask/fixtures/native-execution/missing-symbol-version.bray";
 const THREAD_BORROW_CONFLICT_FIXTURE: &str = "xtask/fixtures/native-execution/native-thread-borrow-conflict.bray";
 const THREAD_BORROW_ESCAPE_FIXTURE: &str = "xtask/fixtures/native-execution/native-thread-borrow-escape.bray";
 
@@ -38,6 +41,30 @@ pub(super) fn audit_rejections(root: &Path, target: NativeTarget, standard_libra
         "return pending",
         "native-thread state escaping its source scope",
     )
+}
+
+/// Requires the linker to look for exactly the symbol version that an import names.
+pub(super) fn audit_missing_symbol_version(native: NativeAuditTarget<'_>) -> Result<(), String> {
+    if !native.target.profile().properties().native_symbols().versions() {
+        return Ok(());
+    }
+
+    let output = native_output("bray-native-symbol-version-")?;
+    let mut command = fixture_build_command(native, output.path());
+
+    command
+        .args(["--native-link-input", "c=dynamic"])
+        .arg(native.root.join(MISSING_SYMBOL_VERSION_FIXTURE));
+
+    let result = command
+        .output()
+        .map_err(|error| format!("could not build the missing symbol version fixture: {error}"))?;
+
+    if result.status.success() || !output_contains(&result, "abs@BRAY_MISSING") {
+        return Err(xtask::command::failure("linking a missing symbol version", &result));
+    }
+
+    Ok(())
 }
 
 fn expect_rejection(
