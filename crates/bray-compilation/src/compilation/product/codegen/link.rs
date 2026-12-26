@@ -7,7 +7,7 @@ use bray_linker::{
     DeadStripPolicy, DebugLinkPolicy, LinkInputProvenance, LinkInputSpec, LinkModel, LinkPolicy, LinkTarget,
     LinkedProductKind, SectionGarbageCollectionPolicy,
 };
-use bray_native_artifact::{NativeUnit, NativeUnitSummary};
+use bray_native_artifact::NativeUnit;
 use bray_runtime_interface::{BinarySymbolName, ExecutableHostContract, RuntimeArtifactPlan, RuntimeArtifactSelection};
 #[cfg(test)]
 use bray_symbols::ProductKind;
@@ -550,11 +550,7 @@ fn add_unit_optional_symbols<'unit>(
     let names = |presence| {
         units
             .clone()
-            .flat_map(|unit| match unit.summary() {
-                NativeUnitSummary::Exact { references, .. }
-                | NativeUnitSummary::Opaque { references, .. }
-                | NativeUnitSummary::LazyArchive { references, .. } => references.iter(),
-            })
+            .flat_map(|unit| unit.summary().references())
             .filter(move |reference| reference.presence() == presence)
             .filter_map(move |reference| target.codegen_symbol_name(reference.identity().name()?))
     };
