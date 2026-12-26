@@ -123,7 +123,7 @@ pub(crate) fn check_source(
     let graph =
         load_project_graph(&workspace).map_err(|error| format!("could not load the runtime project: {error:?}"))?;
 
-    let mut dependencies = vec![standard_library.clone()];
+    let mut components = Vec::new();
 
     for component in BrayRuntimeComponent::ALL {
         let (package, product) = selected_product(&graph, target, component)?;
@@ -140,10 +140,21 @@ pub(crate) fn check_source(
 
         let export = bray_tooling::package_interface_export_request(product.identity().clone(), package.version());
 
+        // Only declared dependencies are visible, as in the build of the component.
+        let dependencies = product.dependencies().iter().map(|dependency| {
+            let (_, input) = components
+                .iter()
+                .find(|(identity, _)| identity == dependency.product())
+                .expect("a runtime component is checked after its dependencies");
+
+            // The input shares the encoded interface with every component that uses it.
+            DependencyInterfaceInput::clone(input)
+        });
+
         let request = CompilationRequest::with_options(product.identity().package().clone(), sources, options)
             .with_platform_services(product.platform_services().iter().cloned())
             .with_runtime_roles(runtime_bindings(component))
-            .with_dependency_interfaces(dependencies.iter().cloned())
+            .with_dependency_interfaces(std::iter::once(standard_library.clone()).chain(dependencies))
             .with_package_interface_export(export);
 
         let compilation = Compilation::load(request);
@@ -158,7 +169,10 @@ pub(crate) fn check_source(
 
         let name = format!("{}-{}", target.as_str(), component.package());
 
-        dependencies.push(crate::standard_library::dependency_input(&compilation, &name)?);
+        components.push((
+            product.identity().clone(),
+            crate::standard_library::dependency_input(&compilation, &name)?,
+        ));
     }
 
     Ok(())

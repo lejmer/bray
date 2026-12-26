@@ -66,8 +66,8 @@ the runtime artifact smoke test, the standard library test suites and the native
 `ubuntu-24.04` and `windows-2025`. Of the compiler tests it runs the fast and native tiers. The smoke test
 also checks the [release hello world size](runtime-artifacts.md#verify-packaging-and-native-linking). The [performance
 corpus](performance.md#run-in-ci) runs only in the nightly and manual workflow. No CI job runs on macOS or ARM. CI checks
-the Bray source of the standard library and the runtime for those targets, but it never runs a program there. Name them as
-not executed when a change affects them. Rust code under a macOS-only `cfg` is not linted either.
+the Bray source of the standard library and the runtime for those targets, but not the source of their tests, and it
+never runs a program there. Name them as not executed when a change affects them. Rust code under a macOS-only `cfg` is not linted either.
 
 The `Compiler tests` workflow runs the same jobs on each runner image through the reusable `Native host checks`
 workflow:

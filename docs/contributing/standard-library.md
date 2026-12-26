@@ -63,9 +63,9 @@ cargo xtask standard-library verify
 ```
 
 This checks standard-library conformance and reproducible bundle production. It also checks generated OS-binding bytes
-and Unicode data. It checks the complete source of the standard library and of the runtime packages for every supported
-native target. That needs no SDK of the target, so it finds errors in files that the host never builds. It doesn't
-generate code for the other targets or compare the bindings with their SDKs. Follow the [OS binding
+and Unicode data. It checks the source of the standard library and of the runtime packages for every supported native
+target, but not the source of their tests. That needs no SDK of the target, so it finds errors in files that the host
+never builds. It doesn't generate code for the other targets or compare the bindings with their SDKs. Follow the [OS binding
 workflow](os-bindings.md) when changing platform declarations or SDK baselines.
 
 ## Regenerate Unicode tables
