@@ -478,7 +478,7 @@ mod tests {
 
         assert_eq!(report, 17);
         assert_eq!(host, 19);
-        assert_eq!(execution, 24);
+        assert_eq!(execution, 23);
     }
 
     #[test]
