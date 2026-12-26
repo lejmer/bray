@@ -85,6 +85,7 @@ pub(crate) enum SynchronizationComponent {
     EmbeddedConstantExpectations,
     FactCell,
     RuntimeDependencies,
+    RuntimeWaits,
     SchedulerSlots,
     TaskDependencies,
 }
@@ -95,7 +96,6 @@ pub(crate) enum CapacityResource {
     SchedulerInteractiveStreak,
     SchedulerInteractiveWaiters,
     SchedulerOrdinaryWaiters,
-    SchedulerWaitRegistrations,
     SchedulerActiveSlots,
     TaskIdentity,
 }

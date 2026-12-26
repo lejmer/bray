@@ -5,12 +5,13 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::fmt;
 
 use super::{
-    CancellationToken, CancellationWaker, CompilationFactKey, EvaluationCommit, FactNumber, FactQueryError,
-    FactRuntime, FactTaskIdentity, QueryPriority, QueryPriorityDemand, SharedCancellation, SynchronizationComponent,
+    CancellationToken, CancellationWaker, CompilationFactKey, FactNumber, FactQueryError, FactRuntime,
+    FactTaskIdentity, QueryPriority, QueryPriorityDemand, SharedCancellation, SynchronizationComponent,
 };
 use crate::profile::CompilationProfileOutcome;
 
-use super::runtime::{EvaluationGuard, FactWait};
+use super::stack::evaluate_on_bounded_stack;
+use super::task::FactTaskContext;
 
 #[derive(Debug)]
 pub(crate) struct FactCell<T> {
@@ -40,7 +41,7 @@ pub(crate) enum FactCellTestEvent {
     Computing,
     Waiting,
     Computed,
-    Abandoned(FactTaskIdentity),
+    Abandoned,
 }
 
 #[cfg(test)]
@@ -389,16 +390,12 @@ impl<T> FactCell<T> {
 
                     runtime.promote_priority(&shared_priority, priority);
 
-                    let waiting = match runtime.wait_for(&key, task)? {
-                        FactWait::Registered(waiting) => waiting,
-                        FactWait::Ended => continue,
-                        // Computing the fact here ends the deadlock. A fact that needs itself then meets its own
-                        // evaluation on this thread and reports the cycle.
-                        FactWait::Deadlock => {
-                            superseded = Some(task);
+                    // Computing the fact here ends a deadlock. A fact that needs itself then meets its own evaluation on
+                    // this thread and reports the cycle.
+                    let Some(waiting) = runtime.wait_for(task)? else {
+                        superseded = Some(task);
 
-                            continue;
-                        }
+                        continue;
                     };
 
                     // Establish the wait edge first so fact cycles remain distinct from the
@@ -465,8 +462,10 @@ impl<T> FactCell<T> {
 
                         drop(state);
 
-                        let mut publication = PublicationGuard::new(self, task, cell_key);
-                        let evaluation = publication.evaluation.insert(runtime.begin(context, superseded)?);
+                        let evaluation = Evaluation { cell: self, context, active: true };
+
+                        #[cfg(test)]
+                        runtime.observe(&key);
 
                         #[cfg(test)]
                         self.observe(FactCellTestEvent::Computing)?;
@@ -488,11 +487,11 @@ impl<T> FactCell<T> {
                             span.finish(profile_outcome(&value));
                         }
 
-                        Ok(Some((value?, publication, interest, shared_cancellation)))
+                        Ok(Some((value?, evaluation, interest, shared_cancellation)))
                     })?;
 
                     // The interest ends last, after the cell and this request have let go of the cancellation.
-                    let Some((value, mut publication, _interest, shared_cancellation)) = evaluated else {
+                    let Some((value, evaluation, _interest, shared_cancellation)) = evaluated else {
                         continue;
                     };
 
@@ -502,19 +501,11 @@ impl<T> FactCell<T> {
 
                     shared_cancellation.token().check()?;
 
-                    let commit = publication
-                        .evaluation
-                        .take()
-                        .expect("computed fact must retain its evaluation until publication")
-                        .prepare()?;
-
-                    let published = self.publish(value, Arc::clone(&publication.key), commit);
+                    let published = evaluation.publish(runtime, value);
 
                     if let Some((profile, query)) = profile {
                         profile.record_query_publication(query, std::mem::size_of::<T>());
                     }
-
-                    publication.disarm();
 
                     cancellation.check()?;
                     runtime.record_completed_request(published.fact)?;
@@ -583,18 +574,23 @@ impl<T> FactCell<T> {
     }
 
     /// Publishes a value. When two threads computed the fact, the first one publishes, and both use its value.
-    fn publish(&self, value: T, key: Arc<CompilationFactKey>, commit: EvaluationCommit<'_>) -> &FactCellPublication<T> {
+    fn publish(&self, runtime: &FactRuntime, value: T, context: &FactTaskContext) -> &FactCellPublication<T> {
+        let dependencies = context.finish();
+
         // Publication failures leave the cell lock boundary and therefore own exact keys.
         let mut state = self.storage.state.lock().unwrap_or_else(|_| {
             panic!(
                 "query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}",
                 SynchronizationComponent::FactCell,
-                Some(key.as_ref()),
+                Some(context.key()),
             )
         });
 
         if self.storage.publication.get().is_none() {
-            let publication = FactCellPublication { key, fact: commit.commit(), value };
+            // The publication, the record and the task share one key.
+            let key = Arc::clone(context.key());
+            let fact = runtime.record(Arc::clone(&key), dependencies);
+            let publication = FactCellPublication { key, fact, value };
 
             assert!(
                 self.storage.publication.set(publication).is_ok(),
@@ -674,7 +670,7 @@ impl<T> FactCell<T> {
         self.storage.change(&mut state, next);
 
         #[cfg(test)]
-        self.observe(FactCellTestEvent::Abandoned(task))
+        self.observe(FactCellTestEvent::Abandoned)
             .expect("abandoned fact observation must remain available");
     }
 }
@@ -712,31 +708,32 @@ impl<T> Default for FactCell<T> {
     }
 }
 
-struct PublicationGuard<'a, T> {
-    evaluation: Option<EvaluationGuard<'a>>,
+/// The evaluation of a fact in the cell that it fills. Without a value, it leaves the cell to the next request.
+struct Evaluation<'a, T> {
     cell: &'a FactCell<T>,
-    task: FactTaskIdentity,
-    key: Arc<CompilationFactKey>,
+    context: FactTaskContext,
     active: bool,
 }
 
-impl<'a, T> PublicationGuard<'a, T> {
-    fn new(cell: &'a FactCell<T>, task: FactTaskIdentity, key: Arc<CompilationFactKey>) -> Self {
-        Self { evaluation: None, cell, task, key, active: true }
+impl<'a, T> Evaluation<'a, T> {
+    fn run<V: Send>(&self, operation: impl FnOnce() -> Result<V, FactQueryError> + Send) -> Result<V, FactQueryError> {
+        self.context.run(|| evaluate_on_bounded_stack(operation))
     }
 
-    fn disarm(&mut self) {
+    fn publish(mut self, runtime: &FactRuntime, value: T) -> &'a FactCellPublication<T> {
+        let publication = self.cell.publish(runtime, value, &self.context);
+
         self.active = false;
+
+        publication
     }
 }
 
-impl<T> Drop for PublicationGuard<'_, T> {
+impl<T> Drop for Evaluation<'_, T> {
     fn drop(&mut self) {
-        // The cell cannot become available while its abandoned runtime owner is still registered.
-        drop(self.evaluation.take());
-
         if self.active {
-            self.cell.abandon(self.task, self.key.as_ref());
+            self.context.discard();
+            self.cell.abandon(self.context.identity(), self.context.key());
         }
     }
 }
@@ -753,8 +750,6 @@ mod tests {
     use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticResult, SeverityKind};
 
     use super::{FactCell, FactCellPublication, FactCellState, FactCellTestEvent, FactCellTestObserver};
-    use crate::fact::runtime::FactWait;
-    use crate::fact::task::FactTaskContext;
     use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, FactRuntime, FactTaskIdentity};
     use crate::test_support::{FactTestGate, profile_context};
     use crate::{CompilationProfileConfiguration, CompilationProfileMode, WorkerBudget};
@@ -921,17 +916,16 @@ mod tests {
     }
 
     #[test]
-    fn abandoned_computations_release_runtime_ownership_before_the_cell() {
+    fn abandoned_computations_leave_the_cell_to_the_next_request() {
         use std::panic::{AssertUnwindSafe, catch_unwind};
         use std::sync::atomic::AtomicBool;
 
         for unwind in [false, true] {
-            let runtime = Arc::new(runtime(1));
+            let runtime = runtime(1);
             let cancellation = CancellationToken::new();
             let cell = FactCell::new();
-            let released = Arc::new(AtomicBool::new(false));
-            let observed_runtime = Arc::clone(&runtime);
-            let observed_release = Arc::clone(&released);
+            let abandoned = Arc::new(AtomicBool::new(false));
+            let observed_abandonment = Arc::clone(&abandoned);
             let observed_cancellation = cancellation.clone();
 
             cell.set_test_observer(FactCellTestObserver::new(move |event| match event {
@@ -940,14 +934,7 @@ mod tests {
 
                     observed_cancellation.cancel();
                 }
-                FactCellTestEvent::Abandoned(task) => {
-                    observed_release.store(
-                        observed_runtime
-                            .wait_for(&CompilationFactKey::SyntaxTree, task)
-                            .is_ok_and(|wait| matches!(wait, FactWait::Ended)),
-                        Ordering::SeqCst,
-                    );
-                }
+                FactCellTestEvent::Abandoned => observed_abandonment.store(true, Ordering::SeqCst),
                 FactCellTestEvent::Computing | FactCellTestEvent::Waiting => {}
             }))
             .expect("fact observer");
@@ -962,7 +949,7 @@ mod tests {
                 assert!(matches!(result, Ok(Err(FactQueryError::Cancelled))));
             }
 
-            assert!(released.load(Ordering::SeqCst));
+            assert!(abandoned.load(Ordering::SeqCst));
             assert!(cell.is_vacant());
 
             cell.set_test_observer(FactCellTestObserver::new(|_| {}))
@@ -1620,131 +1607,6 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_propagated_waits_preserve_the_edge_until_the_last_guard_drops() {
-        let runtime = FactRuntime::default();
-
-        let parent_key = CompilationFactKey::CheckDiagnostics;
-        let child_key = CompilationFactKey::DeclarationTable;
-
-        let parent_context = task_context(&runtime, parent_key.clone());
-        let parent_identity = parent_context.identity();
-
-        let parent_evaluation = match runtime.begin(parent_context.clone(), None) {
-            Ok(evaluation) => evaluation,
-            Err(error) => panic!("parent evaluation should begin: {error:?}"),
-        };
-
-        let child_context = task_context(&runtime, child_key.clone());
-        let child_identity = child_context.identity();
-
-        let child_evaluation = match runtime.begin(child_context.clone(), None) {
-            Ok(evaluation) => evaluation,
-            Err(error) => panic!("child evaluation should begin: {error:?}"),
-        };
-
-        let (registered_sender, registered_receiver) = mpsc::sync_channel(1);
-
-        let (release_sender, release_receiver) = mpsc::sync_channel(1);
-
-        let is_deadlock = std::thread::scope(|scope| {
-            let first_runtime = &runtime;
-            let first_context = parent_context.clone();
-            let first_child_key = child_key.clone();
-
-            let first = scope.spawn(move || {
-                first_context.run(|| {
-                    let FactWait::Registered(waiting) = first_runtime.wait_for(&first_child_key, child_identity)?
-                    else {
-                        return Err(FactQueryError::SymbolCapacity { index: 0 });
-                    };
-
-                    if registered_sender.send(()).is_err() {
-                        return Err(FactQueryError::SymbolCapacity { index: 0 });
-                    }
-
-                    if release_receiver.recv().is_err() {
-                        return Err(FactQueryError::SymbolCapacity { index: 0 });
-                    }
-
-                    drop(waiting);
-
-                    Ok(())
-                })
-            });
-
-            if registered_receiver.recv().is_err() {
-                panic!("first propagated wait should be registered");
-            }
-
-            let second_runtime = &runtime;
-            let second_context = parent_context.clone();
-            let second_child_key = child_key.clone();
-
-            let second = scope.spawn(move || {
-                second_context.run(|| {
-                    let FactWait::Registered(waiting) = second_runtime.wait_for(&second_child_key, child_identity)?
-                    else {
-                        return Err(FactQueryError::SymbolCapacity { index: 0 });
-                    };
-
-                    drop(waiting);
-
-                    Ok(())
-                })
-            });
-
-            assert_eq!(join(second), Ok(()));
-
-            let is_deadlock =
-                child_context.run(|| Ok(matches!(runtime.wait_for(&parent_key, parent_identity)?, FactWait::Deadlock)));
-
-            if release_sender.send(()).is_err() {
-                panic!("first propagated wait should be released");
-            }
-
-            assert_eq!(join(first), Ok(()));
-
-            is_deadlock
-        });
-
-        assert_eq!(is_deadlock, Ok(true));
-
-        drop(parent_evaluation);
-        drop(child_evaluation);
-    }
-
-    #[test]
-    fn stale_owner_observations_retry_after_evaluation_handoff() {
-        let runtime = FactRuntime::default();
-        let key = CompilationFactKey::DeclarationTable;
-
-        let first_context = task_context(&runtime, key.clone());
-        let observed_owner = first_context.identity();
-
-        let first = match runtime.begin(first_context, None) {
-            Ok(evaluation) => evaluation,
-            Err(error) => panic!("first evaluation should begin: {error:?}"),
-        };
-
-        drop(first);
-
-        let second_context = task_context(&runtime, key.clone());
-
-        let second = match runtime.begin(second_context, None) {
-            Ok(evaluation) => evaluation,
-            Err(error) => panic!("second evaluation should begin: {error:?}"),
-        };
-
-        assert!(
-            runtime
-                .wait_for(&key, observed_owner)
-                .is_ok_and(|wait| matches!(wait, FactWait::Ended))
-        );
-
-        drop(second);
-    }
-
-    #[test]
     fn abandoned_fact_dependencies_are_discarded_before_retry() {
         let runtime = FactRuntime::default();
         let cancellation = CancellationToken::new();
@@ -2392,13 +2254,6 @@ mod tests {
 
         assert!(std::mem::size_of::<FactCellState>() <= task_size + 4 * pointer_size);
         assert!(std::mem::size_of::<FactCellPublication<Arc<()>>>() <= 3 * pointer_size);
-    }
-
-    fn task_context(runtime: &FactRuntime, key: CompilationFactKey) -> FactTaskContext {
-        match runtime.task_with_cycle_key(key.into(), None) {
-            Ok(context) => context,
-            Err(error) => panic!("fact task should be allocated: {error:?}"),
-        }
     }
 
     fn runtime(workers: usize) -> FactRuntime {

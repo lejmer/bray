@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::{
@@ -103,15 +104,20 @@ impl RecordedDependencies {
     }
 
     fn record_input(&mut self, key: CompilationInputKey, fingerprint: InputFingerprint, context: &FactTaskContext) {
-        if let Some(previous) = self.inputs.insert(key, fingerprint) {
+        let input = self.inputs.entry(key);
+
+        if let Entry::Occupied(known) = &input {
             assert_eq!(
-                previous,
+                *known.get(),
                 fingerprint,
-                "an input changed during fact {:?}, task {:?}",
+                "input {:?} changed during fact {:?}, task {:?}",
+                known.key(),
                 context.key(),
                 context.identity()
             );
         }
+
+        input.or_insert(fingerprint);
     }
 
     /// Adds what another thread or a failed evaluation asked for in the evaluation of `context`.
