@@ -114,6 +114,9 @@ The defaults are strong binding and required presence. A required symbol that ca
 formation. An optional extern static resolves to a null `DataPointer<T>` when absent. Address use checks
 `core.memory.is_null` or uses an ordinary wrapper that performs the same check before access.
 
+On an import, `version` selects exactly the named version of the symbol. A symbol that exists only in other versions is
+unresolved.
+
 Weak binding controls target link selection. Optional presence controls whether an unresolved symbol is accepted. They
 are independent contracts.
 
