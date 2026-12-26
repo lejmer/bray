@@ -1,0 +1,121 @@
+@target(target.platform.native_threads && target.identity.SYSTEM == "darwin")
+trusted internal module bray.runtime.bootstrap.thread.destruction;
+
+using core.atomic;
+using core.memory;
+using core.target;
+using std.memory;
+using std.memory.function;
+using std.numeric;
+using internal std.os.unix;
+using internal std.platform;
+using internal std.thread;
+using internal bray.runtime.bootstrap.host;
+
+// One more than the key of the slot that marks a thread whose exit callback is registered, or zero before the first
+// use. A thread can't unregister its callback, so the slot outlives every attachment and every host.
+static EXIT_KEY: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
+
+// macOS releases the thread-local memory of an image before it empties the storage slots that the image created. The
+// slot of an attachment would therefore end it after its statics are gone. This callback runs before that release, as
+// it does for C++ thread-local objects. The caller is about to create a thread-local static of this image. macOS never
+// unloads an image that has one, so the callback stays valid.
+trusted internal func observe_thread_exit()
+{
+    let selected = exit_slot();
+
+    if selected != 0
+    {
+        if internal bray.runtime.bootstrap.host.load_attachment_identity(selected - 1) != 0
+        {
+            return;
+        }
+
+        // Without a mark, the next static registers the callback again. A repeated callback finds no attachment.
+        _ = mark_exit_callback(selected - 1, 1);
+    }
+
+    trusted internal std.thread.platform_thread_exit_observe(observed_exit_address());
+}
+
+// Several threads can create the slot at the same time. The first one that publishes its key wins. The result is zero
+// when the process has no slot left.
+trusted internal func exit_slot() -> u64
+{
+    let published = core.atomic.load<u64, 1>(&EXIT_KEY);
+
+    if published != 0
+    {
+        return published;
+    }
+
+    let mut key: u64 = 0;
+
+    let created = trusted internal std.thread.platform_thread_storage_create(
+        context_destructor_address(),
+        std.memory.address_of_mut<u64>(&mut key)
+    );
+
+    if created.category != 0 || key == std.numeric.U64_MAX
+    {
+        return 0;
+    }
+
+    let (previous, selected) = core.atomic.compare_exchange<u64, 3, 1>(&EXIT_KEY, expected = 0, desired = key + 1);
+
+    if selected
+    {
+        return key + 1;
+    }
+
+    _ = internal std.thread.platform_thread_storage_destroy(key);
+
+    return previous;
+}
+
+trusted internal func mark_exit_callback(pos key: u64, pos registered: usize) -> bool
+    executes(total)
+    uses(intrinsic)
+{
+    let stored = internal std.thread.platform_thread_storage_store(
+        key,
+        trusted core.target.from_exposed_address<u8>(address = registered)
+    );
+
+    return stored.category == 0;
+}
+
+@abi(c)
+trusted internal func observed_thread_exit(pos value: DataPointer<u8>)
+    requires(trusted native_attachment_exit())
+    uses(intrinsic)
+{
+    _ = value;
+
+    let selected = core.atomic.load<u64, 1>(&EXIT_KEY);
+
+    if selected != 0
+    {
+        // A later callback of the thread can attach it again.
+        _ = mark_exit_callback(selected - 1, 0);
+    }
+
+    let identity = internal bray.runtime.bootstrap.host.current_native_thread_identity();
+
+    if identity != 0
+    {
+        trusted finish_inactive_attachment(trusted core.target.from_exposed_address<u8>(address = identity as usize));
+    }
+}
+
+trusted internal func observed_exit_address() -> FunctionPointer<std.os.unix.ThreadStorageDestructor>
+    executes(total)
+    uses(layout_reinterpret)
+    ensures(trusted core.memory.callable_address_valid<std.os.unix.ThreadStorageDestructor>(pointer = result))
+{
+    let callback: ExitCallback = observed_thread_exit;
+
+    return trusted std.memory.function.reinterpret<std.os.unix.ThreadStorageDestructor, ExitCallback>(
+        trusted std.memory.function_address(callback)
+    );
+}

@@ -1,7 +1,11 @@
+use std::ffi::CString;
+
 use bray_codegen::{ArtifactContent, BackendArtifactKind, CodegenFailure};
 use bray_target::ObjectFormat;
+use inkwell::llvm_sys::core::LLVMSetSection;
 use inkwell::module::{Linkage, Module};
 use inkwell::targets::FileType;
+use inkwell::values::{AsValueRef, GlobalValue};
 
 use crate::bitcode::bitcode_bytes;
 use crate::machine::LlvmTargetMachine;
@@ -54,6 +58,18 @@ fn machine_code(
     machine.serialize(module, file_type)
 }
 
+/// Puts a global in a section with exactly this name.
+#[expect(
+    unsafe_code,
+    reason = "Inkwell 0.11.0 on a macOS host changes the section name to the Mach-O form for every target"
+)]
+fn set_section(value: GlobalValue<'_>, name: &str) {
+    let name = CString::new(name).expect("a section name has no NUL byte");
+
+    // SAFETY: The handle belongs to a live module, and LLVM copies the terminated name.
+    unsafe { LLVMSetSection(value.as_value_ref(), name.as_ptr()) };
+}
+
 /// Puts every function in its own section, so that linkers can drop the unused ones.
 fn separate_functions(machine: &LlvmTargetMachine, module: &Module<'_>) {
     for function in module.get_functions().filter(|function| function.count_basic_blocks() > 0) {
@@ -66,7 +82,7 @@ fn separate_functions(machine: &LlvmTargetMachine, module: &Module<'_>) {
         let name = function.get_name().to_string_lossy();
 
         match machine.object_format() {
-            ObjectFormat::Elf => value.set_section(Some(&format!(".text.{name}"))),
+            ObjectFormat::Elf => set_section(value, &format!(".text.{name}")),
             // COFF linkers drop and fold only COMDAT sections. Bray functions have no observable address identity, so
             // identical ones may fold. LLVM rejects private COMDATs, and weak functions may have several definitions.
             ObjectFormat::Coff

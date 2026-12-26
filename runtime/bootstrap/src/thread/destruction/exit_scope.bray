@@ -4,6 +4,7 @@ trusted internal module bray.runtime.bootstrap.thread.destruction;
 using core.target;
 using std.memory;
 using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.execution;
 
 // Only the compiler-bound native callback owns this exact-thread exit scope.
 trusted internal predicate native_attachment_exit();
@@ -52,4 +53,18 @@ trusted internal func finish_native_attachment(pos value: DataPointer<u8>)
 {
     let scope: ExitScope = trusted native_exit_scope(value);
     _ = trusted internal bray.runtime.bootstrap.host.finish_attachment(&scope);
+}
+
+// For callbacks that the C function `exit` runs too, as on macOS and Windows. A run that called it is still active and
+// never returns, so its attachment stays as it is until the process ends.
+trusted internal func finish_inactive_attachment(pos value: DataPointer<u8>)
+    requires(trusted native_attachment_exit())
+    uses(intrinsic)
+{
+    let identity = trusted core.target.expose_address<u8>(value) as u64;
+
+    if internal bray.runtime.bootstrap.execution.exiting_attachment_idle(identity)
+    {
+        trusted finish_native_attachment(value);
+    }
 }

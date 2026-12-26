@@ -1,0 +1,5 @@
+@target(target.platform.native_threads && (target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "windows"))
+trusted internal module bray.runtime.bootstrap.thread.destruction;
+
+// The storage slot of an attachment ends it while its statics still exist, so nothing else observes the exit.
+trusted internal func observe_thread_exit() {}

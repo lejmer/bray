@@ -1,6 +1,8 @@
 @target(target.platform.native_threads && target.identity.SYSTEM == "darwin")
 trusted module std.thread;
 
+using core.memory;
+using std.memory;
 using std.os.darwin;
 using internal std.os.unix;
 
@@ -16,3 +18,26 @@ trusted internal func platform_set_native_thread_name(pos name: DataPointer<u8>)
 {
     return trusted std.os.darwin.pthread_setname_np(name);
 }
+
+// Calls `callback` when the current thread ends, before the thread-local memory of its images is released. The C
+// function `exit` calls it for its thread too. A thread can't withdraw the callback.
+trusted internal func platform_thread_exit_observe(pos callback: FunctionPointer<std.os.unix.ThreadStorageDestructor>)
+    executes(total)
+    requires(trusted core.memory.callable_address_valid<std.os.unix.ThreadStorageDestructor>(pointer = callback))
+    uses(foreign_call, layout_reinterpret)
+{
+    let observer: std.os.unix.ThreadStorageDestructor = trusted std.memory.callable_from_pointer(callback);
+
+    trusted thread_local_atexit(observer, std.memory.null<u8>());
+}
+
+// The C++ ABI of macOS defines this function, so the SDK headers do not declare it.
+@link(name = "c", kind = system)
+@symbol(name = "_tlv_atexit")
+@abi(c)
+extern trusted internal func thread_local_atexit(
+    pos callback: std.os.unix.ThreadStorageDestructor,
+    pos value: DataPointer<u8>
+) -> unit
+    executes(total)
+    uses(foreign_call);

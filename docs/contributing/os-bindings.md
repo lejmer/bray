@@ -41,8 +41,9 @@ all supported targets, use [standard-library verification](standard-library.md#v
 
 With `--compile-only`, the command compiles the probe without linking or running it. It then accepts headers of other
 revisions than the pinned ones, and any target whose headers the SDK root contains. This checks everything except the
-revisions, the linked symbols, and the symbols that the macOS headers select. CI runs it for each host with the headers
-of the runner.
+revisions, the linked symbols, and the symbols that the macOS headers select. CI runs it for Linux and Windows
+with the headers of the runner. A manual CI run on `macos-15` runs the complete probe for macOS on 64-bit Arm, because
+that runner has the pinned SDK, and compiles the probe for macOS on x86-64.
 
 Windows probes also require `--compiler-root` naming the exact Visual C++ tools revision recorded by the model. This
 provides the UCRT compiler headers and libraries without restoring ambient Visual Studio discovery.

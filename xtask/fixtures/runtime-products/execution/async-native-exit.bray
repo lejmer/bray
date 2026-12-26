@@ -1,0 +1,32 @@
+@link(name = "bray_native_entry_caller")
+trusted module async_native_exit;
+
+using std.task;
+
+@abi(c)
+@symbol(name = "bray_native_exit")
+extern trusted func native_exit(pos status: i32)
+    uses(foreign_call);
+
+struct Session
+{
+    value: i32;
+
+    destruct() {}
+}
+
+@thread_local
+static SESSION: Session =
+{
+    value = 7
+};
+
+// The C function `exit` ends the process while `main` still runs. Some platforms then end the thread-local values of
+// the thread first, which must not wait for `main` or stop the process in another way.
+trusted async func main()
+    uses(foreign_call)
+{
+    await std.task.yield_now();
+
+    trusted native_exit(SESSION.value);
+}

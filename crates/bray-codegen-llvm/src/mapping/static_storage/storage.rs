@@ -142,7 +142,17 @@ fn declare_static_global<'context>(
 
     let global = physical_static_global(module, name, initializer);
 
-    global.set_initializer(&initializer);
+    // The accessor writes the initial value for each attachment. It can hold the address of another thread-local static,
+    // which no object format can store in the image that a new thread copies.
+    let written_by_accessor = mapping.instance().duration() == bray_symbols::StaticStorageDuration::ExactThread
+        && mapping.native_binding().is_none();
+
+    if written_by_accessor {
+        global.set_initializer(&initializer.get_type().const_zero());
+    } else {
+        global.set_initializer(&initializer);
+    }
+
     global.set_alignment(alignment);
 
     if let Some(binding) = mapping.native_binding() {

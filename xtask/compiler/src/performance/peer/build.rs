@@ -432,9 +432,15 @@ pub(in crate::performance) fn cpp_executable_arguments(target: NativeTarget) -> 
     if target.object_format() == ObjectFormat::Coff {
         arguments.push(crate::windows_crt::CLANG_DYNAMIC_RUNTIME.to_owned());
 
-        if target.as_str().starts_with("x86_64-") {
-            arguments.push("-D_AMD64_".to_owned());
-        }
+        // Some headers of the Windows SDK require the architecture that `windows.h` otherwise defines.
+        arguments.push(
+            if target.as_str().starts_with("x86_64-") {
+                "-D_AMD64_"
+            } else {
+                "-D_ARM64_"
+            }
+            .to_owned(),
+        );
     } else if target.object_format() == ObjectFormat::Elf {
         arguments.extend(["-static-libstdc++".to_owned(), "-static-libgcc".to_owned()]);
     }

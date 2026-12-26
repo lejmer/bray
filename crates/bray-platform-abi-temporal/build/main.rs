@@ -12,7 +12,11 @@ use sha2::{Digest, Sha256};
 const DATE_DIGEST: &str = "63373dc7f9e9802a7a9d2b6705e86674034f9716d7aa07f9d7d00d3fbf1ead00";
 const TZDATA_DIGEST: &str = "9109885cd793b03fa905cc5e737498c393d590102359e893b8f3b3c5b6f9102a";
 
-const PROVIDER_SHARED_FILES: &[&str] = &["include/bray_temporal.h", "src/provider.h"];
+const PROVIDER_SHARED_FILES: &[&str] = &[
+    "include/bray_temporal.h",
+    "include/date/ios.h",
+    "src/provider.h",
+];
 
 const PROVIDER_PARTITIONS: &[(&str, &str)] = &[
     ("civil_date", "src/civil.cpp"),

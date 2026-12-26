@@ -131,6 +131,47 @@ trusted internal func exchange_closing_execution(
     trusted core.target.abort();
 }
 
+// What the record of an attachment says about its execution. It doesn't need the native slots of the thread, which the
+// system can empty in any order.
+internal union RecordedExecution
+{
+    Absent;
+    Worker;
+    Driver(pos address: usize);
+}
+
+trusted internal func recorded_execution(pos identity: u64) -> RecordedExecution
+    uses(intrinsic)
+{
+    let lease = host_access();
+
+    if !lease.active
+    {
+        return RecordedExecution.Absent;
+    }
+
+    let mut anchor = trusted host_anchor(&lease);
+    let host = trusted host_value(&lease, &mut anchor);
+
+    if let ?mut storage = host.storage
+    {
+        if let ?entry = find_attachment(&mut storage, identity, 0)
+        {
+            if entry.worker matches ?_
+            {
+                return RecordedExecution.Worker;
+            }
+
+            if let ?execution = entry.execution
+            {
+                return RecordedExecution.Driver(trusted core.target.expose_address<u8>(execution.resource.address));
+            }
+        }
+    }
+
+    return RecordedExecution.Absent;
+}
+
 trusted internal func take_execution_owner(pos owner: ExecutionOwner?) -> ExecutionOwner
     requires(owner matches ?_, owner matches none || trusted execution_option_owned(owner = &owner))
     ensures(trusted execution_owned(owner = &result))

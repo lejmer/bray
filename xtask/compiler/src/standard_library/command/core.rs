@@ -352,11 +352,8 @@ fn build_bundle(
         .map(|artifact| artifact.with_native_links(native_links))
         .map_err(|error| BuildError::Manifest(format!("{error:?}")))?;
 
-        let compiler_support_archive = crate::native_archive::target_compiler_support(native)
+        let compiler_support_bytes = crate::native_archive::target_compiler_support(native)
             .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
-
-        let compiler_support_bytes =
-            fs::read(&compiler_support_archive).map_err(|error| BuildError::read(&compiler_support_archive, error))?;
 
         // Product links seed this package by its identity. Foreign packages prefix `native.`.
         let compiler_support_name = bray_standard_library::COMPILER_SUPPORT_PACKAGE_IDENTITY

@@ -1,3 +1,5 @@
+#include <stdlib.h>
+
 #if defined(__linux__)
 #include <assert.h>
 #include <dirent.h>
@@ -44,4 +46,10 @@ unsigned bray_native_threads_count(void)
 #endif
 
     return threads;
+}
+
+// Ends the process from inside the program, as any native library can.
+void bray_native_exit(int status)
+{
+    exit(status);
 }

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::process::output_detail;
+use crate::retry::while_held;
 
 use super::source::{
     COMPRESSION_SOURCES, disable_compression_libraries, instrument_instruction_sinking_source, instrument_lto_source,
@@ -320,10 +321,12 @@ fn is_unshipped_windows_library(library: &str) -> bool {
 
 fn publish_linker(source: &Path, destination: &Path) -> Result<(), InstrumentationError> {
     if destination.exists() {
-        fs::remove_file(destination).map_err(|error| InstrumentationError::io("remove", destination, error))?;
+        while_held(|| fs::remove_file(destination))
+            .map_err(|error| InstrumentationError::io("remove", destination, error))?;
     }
 
-    fs::rename(source, destination).map_err(|error| InstrumentationError::rename(source, destination, error))
+    while_held(|| fs::rename(source, destination))
+        .map_err(|error| InstrumentationError::rename(source, destination, error))
 }
 
 fn llvm_libraries(toolchain: &Path) -> Result<Vec<String>, InstrumentationError> {

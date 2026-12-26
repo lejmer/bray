@@ -242,6 +242,14 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             CodegenAbiScalar::Float32 => self.context.f32_type().into(),
             CodegenAbiScalar::Float64 => self.context.f64_type().into(),
             CodegenAbiScalar::Float32Pair => self.context.f32_type().vec_type(2).into(),
+            CodegenAbiScalar::IntegerVector128 => self.context.i64_type().vec_type(2).into(),
+            // LLVM keeps the elements of an array parameter together. It could split separate parameters or a structure
+            // between registers and the stack.
+            CodegenAbiScalar::ConsecutiveIntegers => self.context.i64_type().array_type(2).into(),
+            CodegenAbiScalar::ConsecutiveFloats { bits, count } => self
+                .map_scalar(TargetScalarKind::Float(bits))?
+                .array_type(u32::from(count.get()))
+                .into(),
         })
     }
 
