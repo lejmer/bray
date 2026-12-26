@@ -115,7 +115,7 @@ fn imported_lookup_fixture_from_paths(
         },
     );
 
-    let symbols = ImportedSymbolSkeleton::try_new(SymbolId::new(10_000), [fixture.input])
+    let symbols = ImportedSymbolSkeleton::try_new([fixture.input])
         .unwrap_or_else(|error| panic!("test imported skeleton must build: {error:?}"));
 
     let declaration = symbols

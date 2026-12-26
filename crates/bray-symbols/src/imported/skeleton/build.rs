@@ -21,23 +21,21 @@ struct AssignedSymbols {
 }
 
 pub(super) fn build_imported_symbol_skeleton(
-    first_symbol_id: SymbolId,
     inputs: impl IntoIterator<Item = ImportedSymbolSkeletonInput>,
 ) -> Result<ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError> {
     let mut inputs: Vec<_> = inputs.into_iter().collect();
 
     validate_and_sort_inputs(&mut inputs)?;
 
-    let assigned = assign_symbol_ids(first_symbol_id, &inputs)?;
-    let containers = remap_containers(first_symbol_id, &assigned.identities, &assigned.local_index)?;
+    let assigned = assign_symbol_ids(&inputs)?;
+    let containers = remap_containers(&assigned.identities, &assigned.local_index)?;
 
-    let (relationship_index, provider_subjects) =
-        build_relationships(first_symbol_id, &inputs, &assigned, &containers)?;
+    let (relationship_index, provider_subjects) = build_relationships(&inputs, &assigned, &containers)?;
 
     let lookups = build_lookups(&inputs, &assigned.local_index, &assigned.external_index)?;
 
     // Lookup indexes retain Arc-backed declaration names after identity construction.
-    let mut member_names = SymbolTable::new(first_symbol_id);
+    let mut member_names = SymbolTable::new(SymbolId::FIRST_IMPORTED);
 
     for assigned in &assigned.identities {
         if let crate::ExternalSymbolKeyData::Declaration {
@@ -85,7 +83,6 @@ type LocalSymbolIndex = BTreeMap<crate::ImportedInterfaceId, Vec<AnySymbolId>>;
 pub(super) type SymbolContainers = SymbolTable<Option<AnySymbolId>>;
 
 fn assign_symbol_ids(
-    first_symbol_id: SymbolId,
     inputs: &[ImportedSymbolSkeletonInput],
 ) -> Result<AssignedSymbols, ImportedSymbolSkeletonBuildError> {
     let mut identities = inputs
@@ -100,14 +97,12 @@ fn assign_symbol_ids(
         })
         .collect::<Vec<_>>();
 
-    let imported_count = u64::try_from(identities.len()).unwrap_or(u64::MAX);
-    let actual_symbol_count = u64::from(first_symbol_id.raw()).saturating_add(imported_count);
-    let maximum_symbol_count = SymbolId::CAPACITY;
+    let actual = u64::try_from(identities.len()).unwrap_or(u64::MAX);
 
-    if actual_symbol_count > maximum_symbol_count {
+    if actual > SymbolId::IMPORTED_CAPACITY {
         return Err(ImportedSymbolSkeletonBuildError::SymbolCapacityExceeded {
-            actual: actual_symbol_count,
-            maximum: maximum_symbol_count,
+            actual,
+            maximum: SymbolId::IMPORTED_CAPACITY,
         });
     }
 
@@ -119,19 +114,7 @@ fn assign_symbol_ids(
     let mut local_index = LocalSymbolIndex::new();
     let mut external_index = Vec::with_capacity(identities.len());
 
-    for (offset, (interface, identity)) in identities.into_iter().enumerate() {
-        let offset = u32::try_from(offset).map_err(|_| ImportedSymbolSkeletonBuildError::SymbolCapacityExceeded {
-            actual: actual_symbol_count,
-            maximum: maximum_symbol_count,
-        })?;
-
-        let raw = first_symbol_id.raw().checked_add(offset).ok_or(
-            ImportedSymbolSkeletonBuildError::SymbolCapacityExceeded {
-                actual: actual_symbol_count,
-                maximum: maximum_symbol_count,
-            },
-        )?;
-
+    for (raw, (interface, identity)) in (SymbolId::FIRST_IMPORTED.raw()..=u32::MAX).zip(identities) {
         let symbol_id = SymbolId::new(raw);
 
         let id = AnySymbolId::from_kind(identity.kind(), symbol_id)
@@ -150,11 +133,10 @@ fn assign_symbol_ids(
 }
 
 fn remap_containers(
-    first_symbol_id: SymbolId,
     assigned: &[AssignedIdentity],
     local_index: &LocalSymbolIndex,
 ) -> Result<SymbolContainers, ImportedSymbolSkeletonBuildError> {
-    let mut containers = SymbolContainers::new(first_symbol_id);
+    let mut containers = SymbolContainers::new(SymbolId::FIRST_IMPORTED);
 
     for assigned in assigned {
         *containers.entry(assigned.id.symbol_id()) = assigned
@@ -168,7 +150,6 @@ fn remap_containers(
 }
 
 fn build_relationships(
-    first_symbol_id: SymbolId,
     inputs: &[ImportedSymbolSkeletonInput],
     assigned: &AssignedSymbols,
     containers: &SymbolContainers,
@@ -193,9 +174,9 @@ fn build_relationships(
     relationships
         .sort_by_key(|(relationship, owner, member)| (relationship.kind(), *owner, relationship.ordinal(), *member));
 
-    let mut index = RelationshipIndex::new(first_symbol_id);
+    let mut index = RelationshipIndex::new(SymbolId::FIRST_IMPORTED);
     let mut provider_subjects = BTreeMap::new();
-    let mut contained = SymbolTable::<bool>::new(first_symbol_id);
+    let mut contained = SymbolTable::<bool>::new(SymbolId::FIRST_IMPORTED);
     let mut previous = None;
     let mut expected = 0_u64;
 
@@ -340,7 +321,7 @@ fn local_symbol(
 mod tests {
     use crate::{
         ImportedInterfaceId, ImportedSymbolRelationship, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError,
-        ImportedSymbolSkeletonInput, InterfaceSymbolId, SymbolId, SymbolRelationshipKind,
+        ImportedSymbolSkeletonInput, InterfaceSymbolId, SymbolRelationshipKind,
     };
 
     use super::super::test_support::{build_skeleton, interface_fixture};
@@ -398,7 +379,7 @@ mod tests {
         );
 
         assert_eq!(
-            ImportedSymbolSkeleton::try_new(SymbolId::new(0), [malformed]),
+            ImportedSymbolSkeleton::try_new([malformed]),
             Err(ImportedSymbolSkeletonBuildError::RelationshipSymbolOutOfBounds {
                 interface: ImportedInterfaceId::new(2),
                 symbol: InterfaceSymbolId::new(99),
@@ -422,7 +403,7 @@ mod tests {
             [],
         );
 
-        let error = ImportedSymbolSkeleton::try_new(SymbolId::new(0), [malformed]);
+        let error = ImportedSymbolSkeleton::try_new([malformed]);
 
         assert!(matches!(
             error,

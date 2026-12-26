@@ -5,7 +5,7 @@ use crate::{
 };
 
 #[cfg(test)]
-use crate::{ImportedSymbolSkeleton, SymbolId};
+use crate::ImportedSymbolSkeleton;
 
 #[cfg(test)]
 pub(crate) struct InterfaceFixture {
@@ -267,7 +267,7 @@ pub(crate) fn symbol_name(value: &str) -> SymbolName {
 
 #[cfg(test)]
 pub(crate) fn build_skeleton(inputs: impl IntoIterator<Item = ImportedSymbolSkeletonInput>) -> ImportedSymbolSkeleton {
-    match ImportedSymbolSkeleton::try_new(SymbolId::new(10), inputs) {
+    match ImportedSymbolSkeleton::try_new(inputs) {
         Ok(skeleton) => skeleton,
         Err(error) => panic!("test imported skeleton must build: {error:?}"),
     }

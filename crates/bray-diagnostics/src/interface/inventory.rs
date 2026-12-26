@@ -3,8 +3,8 @@
 pub enum DiagnosticInterfaceLimit {
     /// Number of package interfaces selected by one compilation.
     LoadedInterfaceCount,
-    /// Number of source and imported symbols in one compilation-wide identity space.
-    CompilationSymbolCount,
+    /// Number of symbols in all package interfaces selected by one compilation.
+    ImportedSymbolCount,
     /// Complete eagerly loaded package-interface byte length.
     FileSize,
     /// Complete packed implementation storage byte length.
@@ -34,7 +34,7 @@ impl DiagnosticInterfaceLimit {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::LoadedInterfaceCount => "loaded_interface_count",
-            Self::CompilationSymbolCount => "compilation_symbol_count",
+            Self::ImportedSymbolCount => "imported_symbol_count",
             Self::FileSize => "file_size",
             Self::ImplementationFileSize => "implementation_file_size",
             Self::SectionCount => "section_count",

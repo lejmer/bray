@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bray_symbols::{
     AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, ImportedLookupEdge, ImportedSymbolRelationship,
     ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, InterfaceSymbolId,
-    PackageIdentity, SymbolId,
+    PackageIdentity,
 };
 
 use crate::{
@@ -122,7 +122,6 @@ pub enum ImportedSymbolConstructionError {
 
 /// Constructs one deterministic imported symbol provider from validated package surfaces.
 pub fn construct_imported_symbol_skeletons<'surface>(
-    first_symbol_id: SymbolId,
     surfaces: impl IntoIterator<Item = LoadedInterfaceSurface<'surface>>,
 ) -> Result<ImportedSymbolSkeleton, ImportedSymbolConstructionError> {
     let surfaces: Vec<_> = surfaces.into_iter().collect();
@@ -135,7 +134,7 @@ pub fn construct_imported_symbol_skeletons<'surface>(
         .map(|loaded| construction_input(*loaded, &package_index))
         .collect::<Result<Vec<_>, _>>()?;
 
-    ImportedSymbolSkeleton::try_new(first_symbol_id, inputs).map_err(ImportedSymbolConstructionError::Symbols)
+    ImportedSymbolSkeleton::try_new(inputs).map_err(ImportedSymbolConstructionError::Symbols)
 }
 
 /// Resolves validated interface references through one immutable imported symbol skeleton.
@@ -358,7 +357,7 @@ mod tests {
     use bray_compiler_known::CompilerKnownDeclarationKey;
     use bray_symbols::{
         AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, ImportedSymbolIdentityInput, InterfaceSymbolId,
-        MemberLookupResult, ModulePathKey, PackageIdentity, SymbolId, SymbolKind, SymbolName,
+        MemberLookupResult, ModulePathKey, PackageIdentity, SymbolKind, SymbolName,
     };
 
     use super::{
@@ -425,13 +424,10 @@ mod tests {
         let consumer = consumer_surface("expected-product", DEPENDENCY_HASH, dependency_function);
 
         assert_eq!(
-            construct_imported_symbol_skeletons(
-                SymbolId::new(0),
-                [
-                    loaded(1, DEPENDENCY_HASH, &dependency),
-                    loaded(2, CONSUMER_HASH, &consumer),
-                ],
-            ),
+            construct_imported_symbol_skeletons([
+                loaded(1, DEPENDENCY_HASH, &dependency),
+                loaded(2, CONSUMER_HASH, &consumer),
+            ],),
             Err(ImportedSymbolConstructionError::DependencyProductMismatch {
                 importing: ImportedInterfaceId::new(2),
                 package: package("dependency.package"),
@@ -443,13 +439,10 @@ mod tests {
         let matching_dependency = dependency_surface("expected-product");
 
         assert_eq!(
-            construct_imported_symbol_skeletons(
-                SymbolId::new(0),
-                [
-                    loaded(1, InterfaceContentHash::from_bytes([8; 32]), &matching_dependency),
-                    loaded(2, CONSUMER_HASH, &consumer),
-                ],
-            ),
+            construct_imported_symbol_skeletons([
+                loaded(1, InterfaceContentHash::from_bytes([8; 32]), &matching_dependency),
+                loaded(2, CONSUMER_HASH, &consumer),
+            ],),
             Err(ImportedSymbolConstructionError::DependencyContentMismatch {
                 importing: ImportedInterfaceId::new(2),
                 package: package("dependency.package"),
@@ -466,13 +459,10 @@ mod tests {
         let consumer = consumer_surface("dependency-product", DEPENDENCY_HASH, missing.clone());
 
         assert_eq!(
-            construct_imported_symbol_skeletons(
-                SymbolId::new(0),
-                [
-                    loaded(1, DEPENDENCY_HASH, &dependency),
-                    loaded(2, CONSUMER_HASH, &consumer),
-                ],
-            ),
+            construct_imported_symbol_skeletons([
+                loaded(1, DEPENDENCY_HASH, &dependency),
+                loaded(2, CONSUMER_HASH, &consumer),
+            ],),
             Err(ImportedSymbolConstructionError::MissingDependencySymbol {
                 importing: ImportedInterfaceId::new(2),
                 package: package("dependency.package"),
@@ -661,7 +651,7 @@ mod tests {
         _consumer: &'surface PackageInterfaceSurface,
         loaded: [LoadedInterfaceSurface<'surface>; N],
     ) -> bray_symbols::ImportedSymbolSkeleton {
-        match construct_imported_symbol_skeletons(SymbolId::new(20), loaded) {
+        match construct_imported_symbol_skeletons(loaded) {
             Ok(skeleton) => skeleton,
             Err(error) => panic!("test imported symbol construction must succeed: {error:?}"),
         }
