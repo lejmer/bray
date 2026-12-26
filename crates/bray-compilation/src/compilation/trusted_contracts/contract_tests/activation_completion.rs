@@ -6,7 +6,10 @@ fn activation_retirement_does_not_preserve_dispatch_ownership() {
     let cases = [
         ("invoke_retaining(cursor, 0, 0, 0, &mut outcome)", true),
         ("destroy(cursor, 0)", false),
-    ].into_iter().enumerate().map(|(case, (action, valid))| {
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(case, (action, valid))| {
         let caller = format!(
             r#"
             trusted internal module bray.runtime.bootstrap;
@@ -31,7 +34,12 @@ fn activation_retirement_does_not_preserve_dispatch_ownership() {
             "#
         );
 
-        (caller, (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "_ = bray.runtime.bootstrap.activation.execution.invoke_retaining", "selected")
+        (
+            caller,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            "_ = bray.runtime.bootstrap.activation.execution.invoke_retaining",
+            "selected",
+        )
     });
 
     super::fixtures::assert_production_contracts(cases);

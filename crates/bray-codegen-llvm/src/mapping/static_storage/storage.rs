@@ -232,9 +232,7 @@ fn declare_static_accessor<'context>(
     product_host: Option<&CodegenProductHostMapping>,
     types: &mut LlvmTypeMappings<'context, '_>,
 ) -> Result<FunctionValue<'context>, CodegenFailure> {
-    let accessor_name = mapping
-        .accessor_name()
-        .expect("storage with an attachment has an accessor");
+    let accessor_name = mapping.accessor_name().expect("storage with an attachment has an accessor");
 
     let pointer = pointer_type(types)?;
 

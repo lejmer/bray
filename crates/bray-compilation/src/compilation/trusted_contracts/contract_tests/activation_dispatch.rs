@@ -78,7 +78,10 @@ fn activation_dispatch_requires_exact_native_ownership() {
             "requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))",
             true,
         ),
-    ].into_iter().enumerate().map(|(case, (requirements, valid))| {
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(case, (requirements, valid))| {
         let caller = format!(
             r#"
             trusted internal module bray.runtime.bootstrap;
@@ -102,7 +105,12 @@ fn activation_dispatch_requires_exact_native_ownership() {
         "#
         );
 
-        (caller, (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "_ = bray.runtime.bootstrap.activation.execution.invoke_retaining", "selected")
+        (
+            caller,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            "_ = bray.runtime.bootstrap.activation.execution.invoke_retaining",
+            "selected",
+        )
     });
 
     super::fixtures::assert_production_contracts(cases);
