@@ -2,6 +2,12 @@
 # Builds Intel programs on an ARM Mac.
 set -x
 rustup target add x86_64-apple-darwin || exit 1
+P=$(ls target/toolchains/llvm/active/lib/clang/*/lib/darwin/libclang_rt.osx.a)
+X=$(xcrun clang -print-resource-dir)/lib/darwin/libclang_rt.osx.a
+lipo -info "$P" "$X"
+lipo "$X" -thin x86_64 -output /tmp/rt-x86.a || exit 1
+lipo -create "$P" /tmp/rt-x86.a -output /tmp/rt-both.a || exit 1
+cp -f /tmp/rt-both.a "$P" || exit 1
 T=x86_64-apple-darwin; O=build/intel; mkdir -p $O/std $O/bin
 rm -rf $O/std
 ./target/ci/xtask-compiler standard-library build --output $O/std --target $T || exit 1
