@@ -596,14 +596,17 @@ fn dependency_implementation_key(index: u32) -> CompilationFactKey {
 mod tests {
     use std::sync::Arc;
 
+    use bray_package_interface::PackageArtifactInput;
     use bray_runtime_interface::RuntimeAbiVersion;
     use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{ProductKind, TypeData};
     use bray_syntax::{SourceSyntaxNode, SyntaxText};
 
     use super::Compilation;
-    use crate::request::{CompilationOptions, CompilationRequest};
-    use crate::test_support::{package_identity, source_callable_body_key, source_function_body_key};
+    use crate::request::{CompilationOptions, CompilationRequest, DependencyInterfaceInput};
+    use crate::test_support::{
+        encoded_semantic_dependency, package_identity, source_callable_body_key, source_function_body_key,
+    };
     use crate::{SelectedTarget, WorkerBudget};
 
     /// The source unit that edits replace, declaring one constant.
@@ -749,6 +752,22 @@ func after(pos value: i32) -> i32
     }
 
     #[test]
+    fn a_body_edit_keeps_the_results_of_other_bodies_in_a_package_with_a_library() {
+        let fixture = bray_package_interface::test_support::encoded_semantic_test_interface();
+
+        // Like package discovery, each request selects the implementation of the library again.
+        let library = || {
+            [encoded_semantic_dependency(&fixture)
+                .with_implementation_input(PackageArtifactInput::packed_file("library.brayimpl", [1; 32]))]
+        };
+
+        assert_eq!(
+            kept_functions_with(library, "return before(value);", "return before(1);"),
+            ["before", "after"]
+        );
+    }
+
+    #[test]
     fn a_kept_surface_moves_to_the_edited_text() {
         let previous = compilation([source(10, 0, CHANGED_CONSTANT)]);
 
@@ -824,8 +843,7 @@ func after(pos value: i32) -> i32
     fn updated_source_snapshots_preserve_native_dependencies_without_semantic_imports() {
         let directory = bray_testing::temporary_directory();
 
-        let artifact =
-            bray_package_interface::PackageArtifactInput::file(directory.path().join("native.brayimpl"), None);
+        let artifact = PackageArtifactInput::file(directory.path().join("native.brayimpl"), None);
 
         let previous = Compilation::load(
             request(
@@ -1059,8 +1077,22 @@ func after(pos value: i32) -> i32
 
     /// Returns the functions whose bound bodies move to the next snapshot when an edit replaces `from` with `to`.
     fn kept_functions(from: &str, to: &str) -> Vec<&'static str> {
+        kept_functions_with(|| None, from, to)
+    }
+
+    /// Does the same for a package whose requests each select its dependencies with `dependencies`.
+    fn kept_functions_with<D>(dependencies: impl Fn() -> D, from: &str, to: &str) -> Vec<&'static str>
+    where
+        D: IntoIterator<Item = DependencyInterfaceInput>,
+    {
+        let request = |version, text: &str| {
+            let options = options(ProductKind::Library, SelectedTarget::baseline());
+
+            request([source(0, version, text)], options).with_dependency_interfaces(dependencies())
+        };
+
         let names = ["before", "edited", "after"];
-        let previous = compilation([source(0, 0, CALL_CHAIN)]);
+        let previous = Compilation::load(request(0, CALL_CHAIN));
         let keys = names.map(|name| source_function_body_key(&previous, name));
 
         for key in &keys {
@@ -1069,7 +1101,7 @@ func after(pos value: i32) -> i32
                 .unwrap_or_else(|error| panic!("the function must bind: {error:?}"));
         }
 
-        let updated = previous.updated_sources(vec![source(0, 1, &CALL_CHAIN.replacen(from, to, 1))]);
+        let updated = previous.updated(request(1, &CALL_CHAIN.replacen(from, to, 1)));
 
         names
             .into_iter()

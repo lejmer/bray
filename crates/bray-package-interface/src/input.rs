@@ -13,6 +13,8 @@ use crate::{
 };
 
 /// One immutable package artifact input, loaded only when its consumer demands it.
+///
+/// Two inputs for one path are equal when both name the same content through a digest or through their bytes.
 #[derive(Clone, Debug)]
 pub struct PackageArtifactInput {
     path: Arc<Path>,
@@ -57,16 +59,29 @@ impl PackageArtifactInput {
     /// Clones retain the same lazy read snapshot.
     /// Without a content digest, a new handle establishes a new cache identity.
     pub fn file(path: impl Into<PathBuf>, expected_digest: Option<[u8; 32]>) -> Self {
-        Self {
-            path: Arc::from(path.into()),
-            expected_digest,
-            metadata_digest: None,
-            supplied_bytes: None,
-            file_snapshot: expected_digest.is_none().then(|| {
+        let mut input = Self::identified(path);
+
+        input.expected_digest = expected_digest;
+
+        if expected_digest.is_none() {
+            input.file_snapshot = Some(
                 NEXT_FILE_SNAPSHOT
                     .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| current.checked_add(1))
-                    .expect("package artifact snapshot identities exhausted")
-            }),
+                    .expect("package artifact snapshot identities exhausted"),
+            );
+        }
+
+        input
+    }
+
+    /// Selects a path whose content the caller goes on to identify.
+    fn identified(path: impl Into<PathBuf>) -> Self {
+        Self {
+            path: Arc::from(path.into()),
+            expected_digest: None,
+            metadata_digest: None,
+            supplied_bytes: None,
+            file_snapshot: None,
             initialization: Arc::new(Mutex::new(())),
             bytes: Arc::new(OnceLock::new()),
             implementation: Arc::new(OnceLock::new()),
@@ -75,7 +90,7 @@ impl PackageArtifactInput {
 
     /// Selects a packed artifact with an externally committed metadata identity.
     pub fn packed_file(path: impl Into<PathBuf>, metadata_digest: [u8; 32]) -> Self {
-        let mut input = Self::file(path, None);
+        let mut input = Self::identified(path);
 
         input.metadata_digest = Some(metadata_digest);
 
@@ -84,9 +99,8 @@ impl PackageArtifactInput {
 
     /// Supplies immutable bytes directly, as used by in-process publication and tests.
     pub fn memory(path: impl Into<PathBuf>, bytes: impl Into<Arc<[u8]>>) -> Self {
-        let mut input = Self::file(path, None);
+        let mut input = Self::identified(path);
 
-        input.file_snapshot = None;
         input.supplied_bytes = Some(bytes.into());
 
         input
@@ -94,7 +108,7 @@ impl PackageArtifactInput {
 
     /// Supplies an implementation that has already passed container validation.
     pub fn implementation(path: impl Into<PathBuf>, artifact: PackageImplementationArtifact) -> Self {
-        let mut input = Self::file(path, None);
+        let mut input = Self::identified(path);
 
         input.metadata_digest = Some(*artifact.artifact_hash());
 
@@ -320,6 +334,14 @@ mod tests {
         std::fs::write(&path, b"expected").expect("write expected artifact");
 
         assert_eq!(second.read().expect("authenticated read").as_ref(), b"expected");
+    }
+
+    #[test]
+    fn a_metadata_digest_identifies_a_packed_file() {
+        let first = PackageArtifactInput::packed_file("library.brayimpl", [1; 32]);
+
+        assert_eq!(first, PackageArtifactInput::packed_file("library.brayimpl", [1; 32]));
+        assert_ne!(first, PackageArtifactInput::packed_file("library.brayimpl", [2; 32]));
     }
 
     #[test]
