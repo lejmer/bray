@@ -1,74 +1,171 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task;
 
+using core.atomic;
 using core.memory;
 using core.target;
+using std.memory;
+using internal bray.runtime.bootstrap.scheduler;
+using std.sync;
+using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.product;
 
+// Registers a task for the outcome of another one, which wakes it when it ends. Status 0 means that the outcome is
+// already there, and status 6 that the task waits. The dispatch of the waiting task calls this.
 trusted internal func wait_references(pos child: &Reference, pos parent: &Reference) -> u32
-    requires(
-        trusted retained(owner = child),
-        trusted retained(owner = parent),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
+    requires(trusted retained(owner = child), trusted retained(owner = parent))
+    ensures(trusted retained(owner = child), trusted retained(owner = parent))
+    uses(intrinsic)
 {
-    let (result_status, rejected) =
+    if same_task(child, parent)
     {
-        let lease = trusted wait_entry_access(child, parent);
+        return 3;
+    }
 
-        if !lease.active
-        {
-            return 4;
-        }
+    let mut guard = trusted lock_cell(child);
+    let control = guard.get();
 
-        if same_task(child, parent)
-        {
-            return 3;
-        }
-
-        let (status, register) = trusted check_wait(child);
-
-        if !register
-        {
-            return status;
-        }
-
-        yield trusted publish_wait(trusted admit_wait(child, parent), &lease);
-    };
-
-    // The resident collection has unlocked, so a spare owner can be released and a published wait can be linked.
-    if rejected matches none
+    if !control.source_owner || control.phase matches Phase.Admitted
     {
-        trusted link_waiter(child, parent);
+        return 7;
+    }
+
+    if control.phase matches Phase.Completed(_) | Phase.Terminal(_) | Phase.Resolved
+    {
+        return 0;
+    }
+
+    if control.waiter != 0
+    {
+        trusted core.target.abort();
+    }
+
+    control.waiter = trusted core.target.expose_address<Slot>(parent.pointer.address);
+
+    core.atomic.store<usize, 0>(
+        &(trusted cell(parent)).waiting,
+        trusted core.target.expose_address<Slot>(child.pointer.address)
+    );
+
+    return 6;
+}
+
+// The registration of the task that this one waits for, or zero. The dispatch of the waiting task calls this before it
+// ends, so the frame still keeps the awaited task.
+trusted internal func awaited_registration(pos parent: &Reference) -> u64
+    requires(trusted retained(owner = parent))
+    ensures(trusted retained(owner = parent))
+{
+    let awaited = core.atomic.load<usize, 0>(&(trusted cell(parent)).waiting);
+
+    if awaited <= WAITS_FOR_EVENT
+    {
+        return 0;
+    }
+
+    let child = waiting_partner(awaited);
+
+    return trusted comparable_registration(&child, parent);
+}
+
+// The registrations of different executions can't be compared. Zero stands for a task of another one.
+trusted internal func comparable_registration(pos owner: &Reference, pos other: &Reference) -> u64
+    requires(trusted retained(owner = owner), trusted retained(owner = other))
+    ensures(trusted retained(owner = owner), trusted retained(owner = other))
+{
+    return if trusted bray.runtime.bootstrap.execution.same_execution(
+        trusted execution_reference(owner),
+        trusted execution_reference(other)
+    )
+    {
+        yield trusted registration_of(owner);
     }
     else
     {
-        trusted release_wait(trusted take_optional_registration(rejected));
-    }
-
-    return result_status;
+        yield 0;
+    };
 }
 
-// A nested wait may only run tasks that its own task depends on.
-trusted internal func link_waiter(pos child: &Reference, pos parent: &Reference)
-    requires(trusted retained(owner = child), trusted retained(owner = parent))
-    ensures(trusted retained(owner = child), trusted retained(owner = parent))
+// A task that waits and the one that it waits for keep each other's cell until one of them ends the wait. That needs
+// the lock of the awaited cell.
+trusted internal func waiting_partner(pos address: usize) -> Reference
+    requires(address > WAITS_FOR_EVENT)
+    ensures(trusted retained(owner = &result))
+    borrows()
 {
-    let execution = trusted execution_reference(child);
+    let source = address as u64;
 
-    // The registrations of different executions can't be compared.
-    if !trusted bray.runtime.bootstrap.execution.same_execution(execution, trusted execution_reference(parent))
+    let permit = trusted lambda(pos source: &u64)
+        ensures(trusted bray.runtime.bootstrap.execution.wake_input(owner = source))
+        executes(pure, total) {};
+
+    permit(&source);
+
+    return trusted borrow_wake_claim(&source);
+}
+
+// Ends the last turn of a task whose outcome its cell just got, and wakes the task that waits for it. The caller holds
+// the lock of the cell, so a waiter that something else woke can't pass it before this has ended the wait. The audience
+// has to learn of the end once that lock is free.
+trusted internal func finish_registration(
+    pos owner: &Reference,
+    pos control: &mut Control,
+    pos follower: bray.runtime.bootstrap.scheduler.Follower
+) -> bray.runtime.bootstrap.scheduler.Audience
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+    uses(intrinsic)
+{
+    let address = std.memory.replace<usize>(&mut control.waiter, 0);
+
+    let registration = if address <= WAITS_FOR_EVENT
     {
-        return;
+        yield 0;
+    }
+    else
+    {
+        let waiter = waiting_partner(address);
+        let registration = trusted comparable_registration(&waiter, owner);
+
+        if registration == 0
+        {
+            _ = trusted bray.runtime.bootstrap.execution.wake_reference(
+                &waiter,
+                bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT
+            );
+        }
+
+        yield registration;
+    };
+
+    let (audience, vacated) = trusted bray.runtime.bootstrap.scheduler.finish_registration(
+        trusted bray.runtime.bootstrap.execution.scheduler_reference(trusted execution_reference(owner)),
+        trusted registration_of(owner),
+        registration,
+        follower
+    );
+
+    if address > WAITS_FOR_EVENT
+    {
+        let waiter = waiting_partner(address);
+
+        core.atomic.store<usize, 2>(&(trusted cell(&waiter)).waiting, 0);
     }
 
-    trusted bray.runtime.bootstrap.scheduler.link_registration(
-        trusted bray.runtime.bootstrap.execution.scheduler_reference(execution),
-        trusted scheduler_registration(child),
-        trusted scheduler_registration(parent)
-    );
+    if vacated
+    {
+        control.registered = false;
+
+        // The source claim still keeps the cell.
+        if release(control, count = 1)
+        {
+            trusted core.target.abort();
+        }
+    }
+
+    return audience;
 }
 
 trusted internal func take_optional_registration(pos owner: WaitRegistration?) -> WaitRegistration

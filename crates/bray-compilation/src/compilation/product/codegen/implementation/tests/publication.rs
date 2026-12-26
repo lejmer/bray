@@ -8,7 +8,7 @@ use bray_ir::MirUnitKind;
 use bray_native_artifact::NativeUnitSummary;
 use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole};
 use bray_symbols::{NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, ProductKind};
-use bray_target::NativeTarget;
+use bray_target::{NativeTarget, ObjectFormat};
 use std::collections::BTreeSet;
 use std::fs;
 
@@ -565,7 +565,12 @@ fn optional_native_storage_keeps_unrelated_library_exports_exact() {
 fn mixed_standard_library_fallbacks_yield_to_strong_objects_and_lazy_archives() {
     let role = PlatformServiceRole::StandardOutputFlush;
 
-    let (backend, plan) = fallback_library_plan(NativeTarget::X86_64WindowsMsvc);
+    // Windows runs the result, so it needs the target of the host.
+    let target = NativeTarget::current()
+        .filter(|target| target.object_format() == ObjectFormat::Coff)
+        .unwrap_or(NativeTarget::X86_64WindowsMsvc);
+
+    let (backend, plan) = fallback_library_plan(target);
 
     let directory = bray_testing::temporary_directory();
 
@@ -645,15 +650,30 @@ fn mixed_standard_library_fallbacks_yield_to_strong_objects_and_lazy_archives() 
 
     let symbol = role.native_symbol();
 
+    // The status has 16 bytes. Arm returns it in registers and x86-64 through memory that the caller provides.
+    let (declaration, call, definition) = if target == NativeTarget::Aarch64WindowsMsvc {
+        (
+            format!("declare i64 @{symbol}()"),
+            format!("%status = call i64 @{symbol}()\n    %category = trunc i64 %status to i32"),
+            format!("define i64 @{symbol}() {{\n    ret i64 2\n}}"),
+        )
+    } else {
+        (
+            format!("declare void @{symbol}(ptr)"),
+            format!(
+                "%out = alloca [16 x i8], align 8\n    call void @{symbol}(ptr %out)\n    %category = load i32, ptr %out"
+            ),
+            format!("define void @{symbol}(ptr %out) {{\n    store i32 2, ptr %out\n    ret void\n}}"),
+        )
+    };
+
     let main = format!(
         r#"
 {preamble}
-declare void @{symbol}(ptr)
+{declaration}
 @live = external global i32
 define i32 @main() {{
-    %out = alloca [16 x i8], align 8
-    call void @{symbol}(ptr %out)
-    %category = load i32, ptr %out
+    {call}
     %live = load i32, ptr @live
     %result = add i32 %category, %live
     ret i32 %result
@@ -661,15 +681,7 @@ define i32 @main() {{
 "#
     );
 
-    let strong = format!(
-        r#"
-{preamble}
-define void @{symbol}(ptr %out) {{
-    store i32 2, ptr %out
-    ret void
-}}
-"#
-    );
+    let strong = format!("{preamble}\n{definition}\n");
 
     fs::write(directory.path().join("main.ll"), main).expect("fixture contents must be written");
 
@@ -713,7 +725,7 @@ define void @{symbol}(ptr %out) {{
             bray_native_artifact::scan_object_unit_summary(&bytes)
                 .expect("fixture object unit must have a native summary")
         } else {
-            bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, NativeTarget::X86_64WindowsMsvc)
+            bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, target)
                 .expect("fixture bitcode unit must have a native summary")
         };
 

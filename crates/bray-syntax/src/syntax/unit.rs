@@ -1,5 +1,6 @@
 use std::fmt::{self, Write};
-use std::sync::Arc;
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, OnceLock};
 
 use bray_base::shared_slice;
 use bray_source::{SourceSnapshot, TextRange, TextSize};
@@ -15,6 +16,7 @@ use super::{
 };
 use crate::builder::{GreenNodeBuilder, RequiredSyntaxSlot, SyntaxListSlot, require_token_kind};
 use crate::green::GreenNode;
+use crate::index::NodeIndex;
 use crate::node::{GreenSourceSyntaxNode, GreenSyntaxNode, child_nodes};
 use crate::{SyntaxKind, SyntaxNode, SyntaxText, SyntaxToken, SyntaxTokenPresence, SyntaxTokenView};
 
@@ -116,10 +118,27 @@ impl SyntaxNode for CompilationUnitSyntax {
 }
 
 /// Root syntax node for one parsed source snapshot.
-#[derive(Clone, Eq, Hash, PartialEq)]
+#[derive(Clone)]
 pub struct SourceUnitSyntax {
     source: SourceSnapshot,
     node: GreenNode,
+    /// The index of `node`, which clones share.
+    index: Arc<OnceLock<NodeIndex>>,
+}
+
+impl PartialEq for SourceUnitSyntax {
+    fn eq(&self, other: &Self) -> bool {
+        self.source == other.source && self.node == other.node
+    }
+}
+
+impl Eq for SourceUnitSyntax {}
+
+impl Hash for SourceUnitSyntax {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.source.hash(state);
+        self.node.hash(state);
+    }
 }
 
 impl SourceUnitSyntax {
@@ -132,7 +151,12 @@ impl SourceUnitSyntax {
         assert_eq!(node.kind(), SyntaxKind::SourceUnit);
         assert_eq!(start, TextSize::ZERO);
 
-        Self { source, node }
+        Self { source, node, index: Arc::default() }
+    }
+
+    /// Returns the index of this unit's nodes, which the first use builds.
+    pub(crate) fn node_index(&self) -> &NodeIndex {
+        self.index.get_or_init(|| NodeIndex::new(&self.node))
     }
 
     fn from_builder(builder: SourceUnitSyntaxBuilder) -> Self {
@@ -152,7 +176,7 @@ impl SourceUnitSyntax {
 
         source.publish_layout(|| crate::layout::source_layout(&node));
 
-        Self { source, node }
+        Self::from_green(source, node, TextSize::ZERO)
     }
 
     /// Returns the full source text range.

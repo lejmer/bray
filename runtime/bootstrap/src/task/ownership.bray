@@ -6,6 +6,8 @@ using core.memory;
 using core.target;
 using std.memory;
 using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.execution;
+using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.host.product;
 
@@ -35,7 +37,7 @@ trusted internal func observe_reference(pos reference: &Reference) -> Result<bra
         return Error(7);
     }
 
-    if !(control.phase matches Phase.Terminal(_))
+    if !(control.phase matches Phase.Completed(_) | Phase.Terminal(_))
     {
         return Error(6);
     }
@@ -57,28 +59,117 @@ trusted internal func publish_terminal(
     trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.ReportOutcome>(output, outcome);
 }
 
-// This cell transition retires the source-resolution claim. Its independent
-// storage reference remains owned by the caller throughout the transition.
-// The caller withdraws the returned registration, which still keeps the cell. Zero stands for no registration.
-trusted internal func destroy_claim(pos reference: &Reference) -> Result<u64, u32>
+// What a task leaves when its claim ends, for the one who had the claim.
+internal struct Remains
+{
+    acquisition: Marker;
+    // The reference of the claim was the last one, so the cell is free.
+    last: bool;
+    // The unused failure record of the cell.
+    record: bray.runtime.bootstrap.ReportRecords;
+    // The finished frame, or zero.
+    frame: usize;
+}
+
+trusted internal predicate remains_acquired(owner: &Marker);
+
+internal predicate left_over(remains: &Remains) = remains_acquired(owner = &remains.acquisition);
+
+// Ends the source claim of a task whose outcome was taken, or that never started, with the reference that it holds, and
+// releases the frame. A nonzero status leaves everything with its owner.
+trusted internal func destroy_claim(pos reference: Reference) -> u32
     requires(
-        trusted retained(owner = reference),
-        trusted resolution_owner(owner = reference),
+        trusted retained(owner = &reference),
+        trusted owned_reference(owner = &reference),
+        trusted resolution_owner(owner = &reference),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
-    ensures(trusted retained(owner = reference))
-    when(trusted owned_reference(owner = reference))
+{
+    let (status, remains) = trusted end_claim(&reference);
+
+    trusted release_remains(reference, remains);
+
+    return status;
+}
+
+trusted internal func release_remains(pos reference: Reference, pos remains: Remains)
+    requires(
+        trusted left_over(remains = &remains),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+{
+    let permit = trusted lambda(pos reference: &Reference, pos remains: &Remains)
+        requires(trusted left_over(remains = remains))
+        ensures(
+            !remains.last || trusted released(owner = reference),
+            remains.frame == 0 || trusted finished_frame(address = remains.frame)
+        )
+        executes(pure, total) {};
+
+    trusted permit(&reference, &remains);
+
+    let frame = remains.frame;
+
+    if remains.last
     {
-        ensures(trusted owned_reference(owner = reference))
+        trusted recycle(reference, remains.record);
     }
-    uses(intrinsic)
+
+    if frame != 0
+    {
+        trusted release_frame(frame);
+    }
+}
+
+// Takes the value of a completed task and ends its claim in one step. The value is at the returned address, in the
+// frame that the task leaves. False means that the task has another outcome or none yet, and changes nothing.
+trusted internal func take_completed(pos reference: &Reference) -> (bool, usize, Remains)
+    requires(trusted retained(owner = reference), trusted resolution_owner(owner = reference))
+    ensures(
+        trusted left_over(remains = &result.2),
+        result.0 || trusted retained(owner = reference),
+        result.0 || trusted resolution_owner(owner = reference)
+    )
+{
+    let mut guard = trusted lock_cell(reference);
+    let control = guard.get();
+
+    let value = match control.phase
+    {
+        case Completed(value) { yield value; }
+        case _ { return (false, 0, nothing()); }
+    };
+
+    control.phase = Phase.Resolved;
+
+    return (true, value, trusted release_claim(reference, control));
+}
+
+trusted internal func nothing() -> Remains
+    ensures(trusted left_over(remains = &result))
+    executes(pure, total)
+{
+    return
+    {
+        acquisition = Marker {},
+        last = false,
+        record = bray.runtime.bootstrap.empty_records(),
+        frame = 0
+    };
+}
+
+trusted internal func end_claim(pos reference: &Reference) -> (u32, Remains)
+    requires(trusted retained(owner = reference), trusted resolution_owner(owner = reference))
+    ensures(trusted left_over(remains = &result.1))
 {
     let mut guard = trusted lock_cell(reference);
     let control = guard.get();
 
     if !control.source_owner
     {
-        return Error(7);
+        return (7, nothing());
     }
 
     if control.phase matches Phase.Admitted
@@ -88,44 +179,44 @@ trusted internal func destroy_claim(pos reference: &Reference) -> Result<u64, u3
         trusted close_cancellation(reference);
 
         control.phase = Phase.Resolved;
-
-        control.retirement = Retirement.Complete;
     }
 
-    if !(control.phase matches Phase.Resolved) || !(control.retirement matches Retirement.Complete)
+    if !(control.phase matches Phase.Resolved)
     {
-        return Error(6);
+        return (6, nothing());
     }
 
-    let scheduled = &(trusted cell(reference)).scheduled;
-    let registration = core.atomic.load<u64, 1>(scheduled);
-
-    core.atomic.store<u64, 2>(scheduled, 0);
-    control.source_owner = false;
-
-    if release(control)
-    {
-        // This call still borrows its independent native storage reference.
-        trusted core.target.abort();
-    }
-
-    return Ok(registration);
+    return (0, trusted release_claim(reference, control));
 }
 
-// Ends the count of a withdrawn registration. The caller retains the cell with a count of its own.
-trusted internal func release_registered(pos reference: &Reference)
-    requires(trusted retained(owner = reference))
-    ensures(trusted retained(owner = reference))
-    when(trusted owned_reference(owner = reference))
-    {
-        ensures(trusted owned_reference(owner = reference))
-    }
-    uses(intrinsic)
+// Ends the claim of a resolved task under the lock of its cell.
+trusted internal func release_claim(pos reference: &Reference, pos control: &mut Control) -> Remains
+    requires(trusted retained(owner = reference), trusted resolution_owner(owner = reference))
+    ensures(trusted left_over(remains = &result))
 {
-    let mut guard = trusted lock_cell(reference);
+    control.source_owner = false;
 
-    if release(guard.get())
+    let frame = std.memory.replace<usize>(&mut control.root, 0);
+
+    let count: usize = if std.memory.replace<bool>(&mut control.registered, false)
     {
-        trusted core.target.abort();
+        trusted bray.runtime.bootstrap.scheduler.withdraw_registration(
+            trusted bray.runtime.bootstrap.execution.scheduler_reference(trusted execution_reference(reference)),
+            trusted registration_of(reference)
+        );
+
+        yield 2;
     }
+    else
+    {
+        yield 1;
+    };
+
+    return
+    {
+        acquisition = Marker {},
+        last = trusted end_references(reference, control, count = count),
+        record = control.failure_records,
+        frame = frame
+    };
 }

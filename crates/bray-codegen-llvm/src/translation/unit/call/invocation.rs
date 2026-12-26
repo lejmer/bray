@@ -61,7 +61,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
         let mut arguments = Vec::new();
 
-        if !call_argument_count_is_valid(signature, semantic_arguments.len()) {
+        if semantic_arguments.len() != signature.parameters().len() {
             panic!(
                 "direct call argument count {} does not match signature {signature:?}",
                 semantic_arguments.len()
@@ -140,7 +140,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
         let mut arguments = Vec::new();
 
-        if !call_argument_count_is_valid(signature, semantic_arguments.len()) {
+        if semantic_arguments.len() != signature.parameters().len() {
             panic!(
                 "indirect call argument count {} does not match signature {signature:?}",
                 semantic_arguments.len()
@@ -214,10 +214,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
         }
 
-        for argument in semantic_arguments.iter().skip(signature.parameters().len()) {
-            arguments.push((*argument).into());
-        }
-
         match (signature.has_panic_report_context(), panic_report_context) {
             (true, Some(context)) => arguments.push(context.into()),
             (true, None) => {
@@ -259,15 +255,5 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.place_value(storage, pointee, "call.result.value").map(Some)
             }
         }
-    }
-}
-
-fn call_argument_count_is_valid(signature: &CodegenCallableSignature, actual: usize) -> bool {
-    let fixed = signature.parameters().len();
-
-    if signature.is_variadic() {
-        actual >= fixed
-    } else {
-        actual == fixed
     }
 }

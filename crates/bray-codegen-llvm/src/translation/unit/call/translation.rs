@@ -98,7 +98,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 // Owning the signature releases the immutable mapping borrow before invocation
                 // mutates translation state.
-                let signature = symbol.signature().clone();
+                let signature = self
+                    .variadic_call_signature(operation)
+                    .unwrap_or_else(|| symbol.signature())
+                    .clone();
 
                 self.call_result = result_storage;
 
@@ -133,7 +136,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirCallTarget::Indirect { callee, .. } => {
                 self.call_result = result_storage;
 
-                self.invoke_call_indirect(call, retains_call_outcome, callee, semantic_arguments)
+                self.invoke_call_indirect(operation, call, retains_call_outcome, callee, semantic_arguments)
             }
         }?;
 
@@ -186,8 +189,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
     }
 
+    /// Returns how a call passes its arguments when it gives a variadic function more than the fixed ones.
+    fn variadic_call_signature(
+        &self,
+        operation: bray_ir::MirOperationId,
+    ) -> Option<&'request CodegenCallableSignature> {
+        self.request
+            .mappings()
+            .operation(self.instance.key(), operation)
+            .and_then(bray_codegen::CodegenOperationMapping::call_signature)
+    }
+
     fn invoke_call_indirect(
         &mut self,
+        operation: bray_ir::MirOperationId,
         call: &MirCall,
         retains_call_outcome: bool,
         callee: &bray_ir::MirOperand,
@@ -203,8 +218,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR call translation violated an established compiler contract");
         };
 
+        let function_type = self.types.function_type(signature)?;
+
         // Translation mutates its value cache after releasing the borrowed mapping.
-        let signature = signature.clone();
+        let signature = self.variadic_call_signature(operation).unwrap_or(signature).clone();
 
         let pointer = pointer_value(self.operand(callee)?)
             .expect("checked MIR call translation requires an established mapping or value");
@@ -214,8 +231,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         } else {
             pointer
         };
-
-        let function_type = self.types.function_type(&signature)?;
 
         if retains_call_outcome && signature.has_panic_report_context() {
             self.invoke_checked_indirect(function_type, pointer, &signature, semantic_arguments, "call.indirect")

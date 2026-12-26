@@ -8,8 +8,6 @@ using internal std.memory;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host.product;
 
-// Zero is the absent link. Registration tokens pair a reusable index with a
-// nonwrapping generation. Arena relocation never changes a published token.
 trusted internal func entry(pos state: &mut State, pos index: usize) -> &mut Entry
     uses(intrinsic, raw_memory)
 {
@@ -26,30 +24,12 @@ trusted internal func entry(pos state: &mut State, pos index: usize) -> &mut Ent
     trusted core.target.abort();
 }
 
+// The low half of a registration is the index of its row. Zero stands for a task that isn't registered anymore.
 trusted internal func index_of(pos state: &mut State, pos registration: u64) -> usize
 {
     let index = std.numeric.truncate_to<usize, u64>(registration & 0xffffffff);
 
-    if index == 0
-    {
-        return 0;
-    }
-
-    if let ?entries = state.entries
-    {
-        if index > entries.initialized
-        {
-            return 0;
-        }
-    }
-    else
-    {
-        return 0;
-    }
-
-    let row = entry(state, index);
-
-    if row.generation != std.numeric.truncate_to<u32, u64>(registration >> 32) || row.phase == 3
+    if index == 0 || entry(state, index).registration != registration
     {
         return 0;
     }
@@ -57,69 +37,64 @@ trusted internal func index_of(pos state: &mut State, pos registration: u64) -> 
     return index;
 }
 
-trusted internal func try_admit(
-    pos owner: &Reference,
-    pos prepared: &mut Prepared,
-    pos task: u64,
-    pos parent: u64,
-    pos lane: Lane,
-    pos driver: Lane?
-) -> Result<u64, Growth>
+// Makes sure that the first `rows` rows exist. A task has the row with the index of its cell, so the arena calls this
+// before it adds cells, and registering a task never needs storage.
+trusted internal func cover(pos owner: &Reference, pos rows: usize) -> bool
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    let value = trusted domain(owner);
-    let mut guard = trusted lock(value);
-    let state = guard.get();
+    let mut entries: std.memory.RawBuffer<Entry>? = none;
+    let mut queues: std.memory.RawBuffer<Queue>? = none;
 
     while true
     {
-        let kept = state.reserved;
-
-        match consume grow(state, prepared, kept)
+        let request =
         {
-            case Ok(ready)
+            let mut guard = trusted lock(trusted domain(owner));
+
+            yield match consume add_rows(guard.get(), &mut entries, &mut queues, rows)
             {
-                if !ready
-                {
-                    return Ok(0);
-                }
-            }
-            case Error(request) { return Error(request); }
-        }
+                case Ok(ready) { return ready; }
+                case Error(request) { yield request; }
+            };
+        };
 
-        let registration = take_entry(state, task, parent, lane, driver);
-
-        if registration != 0
+        // The storage that growing replaced is released here, outside the lock.
+        let prepared = match request
         {
-            return Ok(registration);
+            case Growth.Entries(capacity)
+            {
+                entries = bray.runtime.bootstrap.heap.try_buffer<Entry>(capacity);
+
+                yield entries.is_present();
+            }
+            case Growth.Queues(capacity)
+            {
+                queues = bray.runtime.bootstrap.heap.try_buffer<Queue>(capacity);
+
+                yield queues.is_present();
+            }
+        };
+
+        if !prepared
+        {
+            return false;
         }
     }
 }
 
-// Leaves more than `kept` rows available, or requests the storage that it still needs.
-trusted internal func grow(pos state: &mut State, pos prepared: &mut Prepared, pos kept: usize) -> Result<bool, Growth>
-    uses(intrinsic)
+trusted internal func add_rows(
+    pos state: &mut State,
+    pos prepared_entries: &mut(std.memory.RawBuffer<Entry>?),
+    pos prepared_queues: &mut(std.memory.RawBuffer<Queue>?),
+    pos rows: usize
+) -> Result<bool, Growth>
 {
-    while state.available <= kept
+    while state.rows < rows
     {
-        let capacity = if let ?entries = state.entries
+        match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut state.entries, prepared_entries)
         {
-            yield entries.capacity;
-        }
-        else
-        {
-            yield 0;
-        };
-
-        if capacity >= 0xffffffff
-        {
-            return Ok(false);
-        }
-
-        match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut state.entries, &mut prepared.entries)
-        {
-            case Error(required) { return Error(Growth.Entries(required)); }
+            case Error(required) { return Error(Growth.Entries(first_capacity(required))); }
             case Ok(ready)
             {
                 if !ready
@@ -129,96 +104,88 @@ trusted internal func grow(pos state: &mut State, pos prepared: &mut Prepared, p
             }
         }
 
-        let entry_capacity = if let ?entries = state.entries
+        match consume bray.runtime.bootstrap.heap.reserve<Queue>(&mut state.queues, prepared_queues)
         {
-            yield entries.capacity;
-        }
-        else
-        {
-            yield trusted core.target.abort();
-        };
-
-        match consume bray.runtime.bootstrap.heap.reserve<Queue>(&mut state.queues, &mut prepared.queues)
-        {
-            case Error(required) { return Error(Growth.Queues(required)); }
+            case Error(required) { return Error(Growth.Queues(first_capacity(required))); }
             case Ok(ready)
             {
                 if !ready
                 {
                     return Ok(false);
                 }
-            }
-        }
-
-        if let ?mut queues = state.queues
-        {
-            while queues.initialized < entry_capacity
-            {
-                let next = state.free_queue;
-
-                internal std.memory.initialize_spare<Queue>(&mut queues, empty_queue(next));
-                state.free_queue = queues.initialized;
             }
         }
 
         if let ?mut entries = state.entries
         {
-            while entries.initialized < entries.capacity && entries.initialized < 0xffffffff
-            {
-                let next = state.free;
-
-                internal std.memory.initialize_spare<Entry>(&mut entries, empty_entry(next));
-                state.free = entries.initialized;
-                state.available += 1;
-            }
+            internal std.memory.initialize_spare<Entry>(&mut entries, vacant_entry());
         }
+
+        if let ?mut queues = state.queues
+        {
+            internal std.memory.initialize_spare<Queue>(&mut queues, empty_queue(state.free_queue));
+        }
+
+        state.rows += 1;
+        state.free_queue = state.rows;
     }
 
     return Ok(true);
 }
 
-// Registers the task in the next available row. Zero means that the row had used up its generations.
-trusted internal func take_entry(
-    pos state: &mut State,
-    pos task: u64,
-    pos parent: u64,
-    pos lane: Lane,
-    pos driver: Lane?
-) -> u64
-{
-    let index = state.free;
-    let row = entry(state, index);
-    let next = row.next;
+// The first slab of the task arena has this many cells.
+internal const FIRST_ROWS: usize = 16;
 
-    let generation = if row.generation == std.numeric.U32_MAX
+internal func first_capacity(pos required: usize) -> usize
+    executes(pure, total)
+{
+    return if required < FIRST_ROWS
     {
-        yield 0;
+        yield FIRST_ROWS;
     }
     else
     {
-        row.generation += 1;
-        row.phase = 0;
+        yield required;
+    };
+}
+
+// Adds a task, which is ready at once, to the row that its registration names.
+trusted internal func register(
+    pos owner: &Reference,
+    pos registration: u64,
+    pos task: u64,
+    pos parent: u64,
+    pos lane: Lane,
+    pos driver: Lane?,
+    pos follower: Follower
+)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+    uses(intrinsic)
+{
+    let value = trusted domain(owner);
+
+    {
+        let mut guard = trusted lock(value);
+        let state = guard.get();
+        let index = std.numeric.truncate_to<usize, u64>(registration & 0xffffffff);
+        let row = entry(state, index);
+
+        if row.registration != 0
+        {
+            trusted core.target.abort();
+        }
+
+        row.registration = registration;
         row.task = task;
         row.awaited = 0;
         row.waiter = 0;
         row.lane = lane;
-        row.next = 0;
-        row.previous = 0;
         row.pending = 0;
-        row.cause = 0;
-        row.wakes = 0;
         row.slot = false;
         row.watched = false;
         row.driver = driver;
 
-        yield row.generation;
-    };
-
-    state.free = next;
-    state.available -= 1;
-
-    if generation != 0
-    {
         let started_by = index_of(state, parent);
 
         set_parent(state, index, started_by);
@@ -227,55 +194,9 @@ trusted internal func take_entry(
         {
             state.movable += 1;
         }
+
+        enqueue(state, index, WAKE_EXPLICIT);
     }
 
-    return if generation == 0
-    {
-        yield 0;
-    }
-    else
-    {
-        yield std.numeric.truncate_to<u64, u32>(generation) << 32 | std.numeric.truncate_to<u64, usize>(index);
-    };
-}
-
-// The first growth admits as many registrations as the first task arena slab
-// has cells. Started tasks then reuse registration backing until their task
-// cells also need growth, instead of growing the table with every early start.
-internal const FIRST_ENTRIES: usize = 16;
-
-// The native borrow retains this exact domain while disjoint arena backing is
-// prepared. Old prepared buffers are disposed here, outside every collection
-// acquisition, and cannot revoke the scheduler's independent allocation.
-trusted internal func prepare_growth(pos owner: &Reference, pos prepared: &mut Prepared, pos request: Growth) -> bool
-    requires(trusted retained(owner = owner))
-    ensures(trusted retained(owner = owner))
-{
-    match consume request
-    {
-        case Growth.Entries(capacity)
-        {
-            prepared.entries = bray.runtime.bootstrap.heap.try_buffer<Entry>(first_capacity(capacity));
-
-            return prepared.entries.is_present();
-        }
-        case Growth.Queues(capacity)
-        {
-            prepared.queues = bray.runtime.bootstrap.heap.try_buffer<Queue>(first_capacity(capacity));
-
-            return prepared.queues.is_present();
-        }
-    }
-}
-
-// Queues grow with entries, so both tables apply the same first capacity.
-internal func first_capacity(pos required: usize) -> usize
-    executes(pure, total)
-{
-    if required < FIRST_ENTRIES
-    {
-        return FIRST_ENTRIES;
-    }
-
-    return required;
+    announce(value, ready_audience(lane, follower));
 }

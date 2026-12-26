@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.execution;
 
+using core.atomic;
 using core.memory;
 using core.target;
 using std.memory;
@@ -116,18 +117,14 @@ trusted internal func root_execution(
 
             let owner = trusted bray.runtime.bootstrap.task.take_retained(reference);
             let token = trusted root_frame(&frame);
-            let status = trusted token.start_frame(selected, &owner, lane, outcome, secured = false);
+            let status = trusted token.start_frame(selected, &owner, lane, outcome);
             let admission = trusted publish_admission(&owner, status);
 
-            if status != 0
+            // The returned handle carries the claim of a started task.
+            if status != 0 && trusted bray.runtime.bootstrap.task.destroy_claim(owner) != 0
             {
-                if trusted destroy_reference(selected, &owner) != 0
-                {
-                    trusted core.target.abort();
-                }
+                trusted core.target.abort();
             }
-
-            trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
             break admission;
         };
@@ -167,12 +164,12 @@ trusted internal func root_execution(
 
 impl bray.runtime.bootstrap.activation.Producer
 {
+    // Everything that can fail comes first, so a task that has the frame never gives it back.
     trusted internal consume func start_frame(
         pos selected: &Current,
         pos reference: &bray.runtime.bootstrap.task.Reference,
         pos driver: bray.runtime.bootstrap.scheduler.Lane?,
-        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-        secured: bool
+        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
     ) -> u32
         requires(
             trusted view_owned(owner = &selected.acquisition),
@@ -193,7 +190,54 @@ impl bray.runtime.bootstrap.activation.Producer
         {
             ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
         }
+        uses(intrinsic)
     {
+        let active = trusted context(selected);
+        let origin = active.thread;
+
+        let initial = match consume trusted bray.runtime.bootstrap.activation.requirements.read(&self, 0, 0, 0, origin)
+        {
+            case ?value { yield value; }
+            case none { return 3; }
+        };
+
+        let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
+
+        // The same thread has just admitted the task.
+        if !trusted same_execution(execution, trusted bound_execution(selected))
+        {
+            trusted core.target.abort();
+        }
+
+        if core.atomic.load<usize, 1>(&(trusted domain(execution)).owners) == 0
+        {
+            return 4;
+        }
+
+        let (lane, status) = trusted select_lane(execution, 0, &initial, driver);
+
+        if status != 0
+        {
+            return status;
+        }
+
+        let staffed = lane.placement != 0 || trusted takes_movable(selected);
+
+        if !staffed
+        {
+            let failure = trusted demand_worker(execution, bray.runtime.bootstrap.worker.DEMAND);
+
+            if failure.stage != 0
+            {
+                trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.ReportOutcome>(
+                    outcome,
+                    bray.runtime.bootstrap.worker.failure_outcome(&failure)
+                );
+
+                return 5;
+            }
+        }
+
         {
             let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
             let control = guard.get();
@@ -202,22 +246,41 @@ impl bray.runtime.bootstrap.activation.Producer
             {
                 return 3;
             }
+
+            // The selected lane applies to this frame and the origin that its requirements came with.
+            let authorize = trusted lambda(pos token: &bray.runtime.bootstrap.activation.Producer, pos origin: u64)
+                requires(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
+                ensures(
+                    trusted bray.runtime.bootstrap.activation.entry_authorized(
+                        owner = &token.acquisition,
+                        origin = origin
+                    )
+                )
+                executes(pure, total) {};
+
+            trusted authorize(&self, initial.origin);
+
+            let root = trusted bray.runtime.bootstrap.activation.begin(self, initial.origin);
+
+            bray.runtime.bootstrap.task.publish(control, root, initial);
         }
 
-        let prepared = trusted prepare_start(selected, reference, self);
+        trusted bray.runtime.bootstrap.scheduler.register(
+            trusted scheduler_reference(execution),
+            trusted bray.runtime.bootstrap.task.registration_of(reference),
+            trusted bray.runtime.bootstrap.task.source_claim(reference),
+            core.atomic.load<u64, 0>(&active.registration),
+            lane,
+            driver,
+            trusted follower_of(selected, execution)
+        );
 
-        return match consume prepared
+        // The worker that was found can have blocked before the task was there.
+        if !staffed
         {
-            case Ok(value)
-            {
-                let mut preparation = value;
-                let status = trusted commit_preparation(&mut preparation, driver, outcome, secured = secured);
+            _ = trusted demand_worker(execution, bray.runtime.bootstrap.worker.REPLACE);
+        }
 
-                trusted release_preparation(preparation);
-
-                yield status;
-            }
-            case Error(status) { yield status; }
-        };
+        return 0;
     }
 }

@@ -21,7 +21,8 @@ trusted internal func read(
     let mut cursor = trusted bray.runtime.bootstrap.activation.select_inactive(token);
     let descriptor = trusted bray.runtime.bootstrap.activation.execution.describe(&mut cursor);
 
-    if state >= descriptor.states || operation >= 5 || operation == 3 && argument >=
+    if state >= descriptor.states || operation > bray.runtime.bootstrap.activation.callback.MOVE || operation ==
+        bray.runtime.bootstrap.activation.callback.RESOLVE && argument >=
         bray.runtime.bootstrap.activation.callback.EXIT_COUNT
     {
         return none;

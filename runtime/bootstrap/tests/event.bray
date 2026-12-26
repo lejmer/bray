@@ -84,7 +84,7 @@ trusted func an_event_belongs_to_one_runtime()
 trusted func a_signal_wakes_every_waiter()
 {
     let (owner, name) = event();
-    let tasks = bray.runtime.bootstrap.tests.task_cell.arena();
+    let tasks = bray.runtime.bootstrap.tests.task_cell.execution();
     let first = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
     let second = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
 
@@ -101,7 +101,7 @@ trusted func a_signal_wakes_every_waiter()
 
     trusted bray.runtime.bootstrap.tests.task_cell.end_task(first);
     trusted bray.runtime.bootstrap.tests.task_cell.end_task(second);
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
+    trusted bray.runtime.bootstrap.tests.task_cell.close(tasks);
 
     assert(destroy(RUNTIME, name) == 0);
 
@@ -112,7 +112,7 @@ trusted func a_signal_wakes_every_waiter()
 trusted func a_withdrawn_wait_leaves_the_other_waiters_in_place()
 {
     let (owner, name) = event();
-    let tasks = bray.runtime.bootstrap.tests.task_cell.arena();
+    let tasks = bray.runtime.bootstrap.tests.task_cell.execution();
     let first = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
     let second = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
     let third = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
@@ -148,7 +148,7 @@ trusted func a_withdrawn_wait_leaves_the_other_waiters_in_place()
     trusted bray.runtime.bootstrap.tests.task_cell.end_task(first);
     trusted bray.runtime.bootstrap.tests.task_cell.end_task(second);
     trusted bray.runtime.bootstrap.tests.task_cell.end_task(third);
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
+    trusted bray.runtime.bootstrap.tests.task_cell.close(tasks);
 
     assert(destroy(RUNTIME, name) == 0);
 
@@ -160,7 +160,7 @@ trusted func a_withdrawn_wait_leaves_the_other_waiters_in_place()
 trusted func the_end_of_an_event_wakes_its_waiters()
 {
     let (owner, name) = event();
-    let tasks = bray.runtime.bootstrap.tests.task_cell.arena();
+    let tasks = bray.runtime.bootstrap.tests.task_cell.execution();
     let first = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
     let second = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
 
@@ -175,14 +175,14 @@ trusted func the_end_of_an_event_wakes_its_waiters()
 
     trusted bray.runtime.bootstrap.tests.task_cell.end_task(first);
     trusted bray.runtime.bootstrap.tests.task_cell.end_task(second);
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
+    trusted bray.runtime.bootstrap.tests.task_cell.close(tasks);
 }
 
 // The runtime does not know the thread that sends the signal.
 @test
 trusted func a_signal_from_a_foreign_thread_is_never_lost()
 {
-    let tasks = bray.runtime.bootstrap.tests.task_cell.arena();
+    let tasks = bray.runtime.bootstrap.tests.task_cell.execution();
     let mut round: u32 = 0;
 
     while round < 64
@@ -213,7 +213,7 @@ trusted func a_signal_from_a_foreign_thread_is_never_lost()
         round += 1;
     }
 
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
+    trusted bray.runtime.bootstrap.tests.task_cell.close(tasks);
 }
 
 internal func signal_from_thread(pos name: usize)

@@ -254,6 +254,7 @@ impl Compilation {
         self.extend_codegen_types(demanded, None, &mut type_realization, None, &mut instance_type_mappings)?;
 
         let symbols = self.classify_codegen_symbols(symbols, &mut type_realization)?;
+        let operations = self.classify_variadic_calls(operations, &mut type_realization)?;
 
         let types: Vec<_> = type_mappings.into_values().collect();
 

@@ -155,10 +155,10 @@ trusted internal func duplicate_reference(pos owner: &Reference) -> Reference
     };
 }
 
-// Zero means that the scheduler doesn't know the task.
-trusted internal func scheduler_registration(pos owner: &Reference) -> u64
+// The registration of the task with the scheduler, which doesn't know it before its start or after its end.
+trusted internal func registration_of(pos owner: &Reference) -> u64
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    return core.atomic.load<u64, 1>(&(trusted cell(owner)).scheduled);
+    return (trusted cell(owner)).identity;
 }

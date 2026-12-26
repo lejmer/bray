@@ -191,7 +191,7 @@ trusted internal func retire_context(pos owner: bray.runtime.bootstrap.host.Exec
         let value = trusted owned_context(&owner);
 
         if core.atomic.load<u32, 0>(&value.phase) != 2 || core.atomic.load<usize, 0>(&value.views) != 0 ||
-            core.atomic.load<usize, 0>(&value.task) != 0 || core.atomic.load<usize, 0>(&value.invocation) != 0
+            core.atomic.load<usize, 0>(&value.task) != 0 || core.atomic.load<usize, 0>(&value.frame) != 0
         {
             trusted core.target.abort();
         }

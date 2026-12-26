@@ -50,15 +50,15 @@ trusted internal func admit_source_task(
         trusted bray.runtime.bootstrap.task.resolution_owner_option(owner = &result.0)
     )
 {
-    let execution = trusted domain(bound_execution(selected));
+    let execution = trusted bound_execution(selected);
 
     let reference = if secured
     {
-        yield trusted bray.runtime.bootstrap.task.admit_secured(&execution.arena);
+        yield trusted bray.runtime.bootstrap.task.admit_secured(execution);
     }
     else
     {
-        yield match consume catch trusted bray.runtime.bootstrap.task.admit(&execution.arena)
+        yield match consume catch trusted bray.runtime.bootstrap.task.admit(execution)
         {
             case Ok(acquired) { yield acquired; }
             case Error(_) { return (none, 4); }
@@ -70,11 +70,5 @@ trusted internal func admit_source_task(
         return (none, 4);
     }
 
-    let owner = trusted bray.runtime.bootstrap.task.take_retained(reference);
-
-    trusted bray.runtime.bootstrap.task.attach_execution(&owner, trusted pin(bound_execution(selected)));
-
-    let source: bray.runtime.bootstrap.task.Reference? = owner;
-
-    return (source, 0);
+    return (reference, 0);
 }

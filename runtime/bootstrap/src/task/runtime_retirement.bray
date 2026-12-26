@@ -162,7 +162,6 @@ trusted internal func close_runtime_admission(
 
     control.source_owner = false;
     control.phase = Phase.Resolved;
-    control.retirement = Retirement.Complete;
 
-    return (release(control), control.failure_records);
+    return (trusted end_references(reference, control, count = 1), control.failure_records);
 }

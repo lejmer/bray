@@ -17,7 +17,7 @@ const DATABASE_MEMBER: &str = "-tz.o";
 
 pub(super) fn audit(root: &Path, output: &Path, toolchain: &Path, target: NativeTarget) -> Result<(), BuildError> {
     let temporal = platform_archive(toolchain, target, PlatformServiceRole::TimeDateValidate)?;
-    let temporal_include = root.join("crates/bray-platform-abi/native/temporal/include");
+    let temporal_include = root.join("crates/bray-platform-abi-temporal/native/temporal/include");
 
     let output = output.join("provider-retention");
 

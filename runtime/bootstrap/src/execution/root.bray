@@ -59,7 +59,8 @@ trusted internal func root_observation(pos handle: u64) -> bray.runtime.bootstra
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
-    let result = trusted wait_for_outcome(&handle);
+    let owner = trusted bray.runtime.bootstrap.task.borrow_source_claim(&handle);
+    let result = trusted wait_for_outcome(&owner);
 
     _ = bray.runtime.bootstrap.entry.test_host.notify(bray.runtime.bootstrap.entry.test_host.Event.Ended);
 
@@ -99,31 +100,6 @@ trusted internal func publish_start_failure(
     {
         bray.runtime.bootstrap.entry.test_host.publish_outcome(&runtime_failure(status));
     }
-}
-
-trusted internal func root_observation_action(
-    pos selected: &Current,
-    pos handle: &u64
-) -> bray.runtime.bootstrap.ReportOutcome
-    requires(
-        trusted view_owned(owner = &selected.acquisition),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted resolution_input(owner = handle),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-{
-    if selected.status != 0
-    {
-        return runtime_failure(selected.status);
-    }
-
-    let owner = trusted bray.runtime.bootstrap.task.retain_source_claim(handle);
-    let outcome = trusted observe_reference(selected, &owner);
-
-    trusted bray.runtime.bootstrap.task.dispose_reference(owner);
-
-    return outcome;
 }
 
 trusted internal func observe_reference(
@@ -176,6 +152,7 @@ trusted internal func observe_reference(
     }
 }
 
+// Ends the claim of a root whose outcome the host took.
 @abi(c)
 trusted internal func root_completion(pos handle: u64) -> u32
     requires(
@@ -184,106 +161,11 @@ trusted internal func root_completion(pos handle: u64) -> u32
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
+    ensures(!trusted resolution_input(owner = &handle))
 {
-    let mut nested = std.memory.uninit<Context>();
-    let scope = trusted root_scope(&mut nested);
-
-    let result = if scope.status == 0
-    {
-        yield trusted root_completion_action(trusted entry_current(&scope), &handle);
-    }
-    else
-    {
-        yield scope.status;
-    };
-
-    let ended = trusted finish_entry_scope(scope);
-
-    return if result != 0
-    {
-        yield result;
-    }
-    else
-    {
-        yield ended;
-    };
-}
-
-trusted internal func root_completion_action(pos selected: &Current, pos handle: &u64) -> u32
-    requires(
-        trusted view_owned(owner = &selected.acquisition),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted resolution_input(owner = handle),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-{
-    if selected.status != 0
-    {
-        return selected.status;
-    }
-
-    let owner = trusted bray.runtime.bootstrap.task.retain_source_claim(handle);
-    let resolved = trusted retire_reference(selected, &owner);
-
-    let result = if resolved == 0
-    {
-        yield trusted destroy_reference(selected, &owner);
-    }
-    else
-    {
-        yield resolved;
-    };
-
-    trusted bray.runtime.bootstrap.task.dispose_reference(owner);
-
-    return result;
-}
-
-trusted internal func retire_reference(
-    pos selected: &Current,
-    pos reference: &bray.runtime.bootstrap.task.Reference
-) -> u32
-    requires(
-        trusted view_owned(owner = &selected.acquisition),
-        selected.status == 0,
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    ensures(
-        trusted view_owned(owner = &selected.acquisition),
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference)
-    )
-    when(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    {
-        ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    }
-{
-    trusted begin_wait(selected, reference);
-
-    let owner = trusted bray.runtime.bootstrap.task.execution_reference(reference);
-
-    loop
-    {
-        let seen = trusted waiter_changes(selected, owner);
-
-        trusted fail_observed_task(reference);
-
-        let status = trusted bray.runtime.bootstrap.task.retire_reference(reference);
-
-        if status != 6
-        {
-            return status;
-        }
-
-        _ = trusted wake_reference(reference, bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
-
-        trusted wait_for_task(selected, reference, seen);
-    }
+    return trusted bray.runtime.bootstrap.task.destroy_claim(
+        trusted bray.runtime.bootstrap.task.take_source_claim(&handle)
+    );
 }
 
 // Lets the end of the task wake this thread. The task below a nested wait depends on the awaited one, so an outer wait
@@ -308,26 +190,22 @@ trusted internal func begin_wait(pos selected: &Current, pos reference: &bray.ru
     }
 {
     let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
-    let registration = trusted bray.runtime.bootstrap.task.scheduler_registration(reference);
-
-    trusted bray.runtime.bootstrap.scheduler.watch_registration(trusted scheduler_reference(execution), registration);
-
-    let waiter = (trusted context(selected)).waiter;
-
-    if waiter == 0
-    {
-        return;
-    }
 
     // The registrations of different executions can't be compared.
-    if trusted same_execution(execution, trusted bound_execution(selected))
+    let waiter: u64 = if trusted same_execution(execution, trusted bound_execution(selected))
     {
-        trusted bray.runtime.bootstrap.scheduler.link_registration(
-            trusted scheduler_reference(execution),
-            registration,
-            waiter
-        );
+        yield (trusted context(selected)).waiter;
     }
+    else
+    {
+        yield 0;
+    };
+
+    trusted bray.runtime.bootstrap.scheduler.watch_registration(
+        trusted scheduler_reference(execution),
+        trusted bray.runtime.bootstrap.task.registration_of(reference),
+        waiter
+    );
 }
 
 // The waiter borrows the source claim while driving its retained execution.
@@ -358,7 +236,7 @@ trusted internal func wait_for_task(
 {
     let within: u64? = if (trusted context(selected)).nested
     {
-        yield trusted bray.runtime.bootstrap.task.scheduler_registration(reference);
+        yield trusted bray.runtime.bootstrap.task.registration_of(reference);
     }
     else
     {

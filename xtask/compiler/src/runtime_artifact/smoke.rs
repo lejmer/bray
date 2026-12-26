@@ -360,6 +360,21 @@ fn compile_smoke(
 
     command.args(["--edition", "2024", "--target", target.as_str()]);
 
+    // Bray links its own products with LLD too. The components refer to each other in both directions, which the default
+    // linker of some hosts can't resolve, because it reads each archive only once and in order.
+    let linker = match target.object_format() {
+        bray_target::ObjectFormat::Coff => DiagnosticLlvmToolRole::CoffLinker,
+        _ => DiagnosticLlvmToolRole::CompilerDriver,
+    };
+
+    let linker = llvm_tool_path(linker).map_err(CommandError::NativeCompilerToolUnavailable)?;
+
+    command.arg("-C").arg(format!("linker={}", linker.display()));
+
+    if target.object_format() != bray_target::ObjectFormat::Coff {
+        command.args(["-C", "link-arg=-fuse-ld=lld"]);
+    }
+
     command.arg("-C").arg(format!("link-arg={}", resident.display()));
 
     for archive in archives {

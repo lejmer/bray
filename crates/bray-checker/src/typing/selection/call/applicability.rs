@@ -9,7 +9,7 @@ use bray_symbols::{
     CallableTypeData, ImplementationSelection, ReceiverMode, TypeData, TypeId,
 };
 
-use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
+use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 use super::super::{
     CallableCandidate, ImplementationSelectionEvidence, ReceiverCapability, SelectionCandidateKey,
@@ -65,7 +65,7 @@ where
         &mut |receiver| selected_receiver = receiver,
         &mut |argument| selected_arguments.push(argument),
         &mut |witness| witnesses.push(witness),
-    ) {
+    )? {
         CandidateApplicability::Applicable { abi, constness, phase_behaviors } => {
             // The durable selection owns Arc-backed candidate data after the probe ends.
             let key = candidate.key().clone();
@@ -134,7 +134,7 @@ pub(super) fn check_candidate_applicability<C>(
     on_receiver: &mut impl FnMut(Option<SelectedReceiver>),
     on_argument: &mut impl FnMut(SelectedArgument),
     on_witness: &mut impl FnMut(SelectedImplementationWitness),
-) -> CandidateApplicability
+) -> CheckerQueryResult<CandidateApplicability, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -147,7 +147,9 @@ where
             .and_then(bray_symbols::TypeCondition::of_implementation)
             .is_some()
     {
-        return CandidateApplicability::Incompatible(SelectionCandidateRejectionReason::TypeConditionOutsideWith);
+        return Ok(CandidateApplicability::Incompatible(
+            SelectionCandidateRejectionReason::TypeConditionOutsideWith,
+        ));
     }
 
     if matches!(candidate.resolution().target(), BoundCallableTarget::Predicate(_))
@@ -159,7 +161,9 @@ where
                 | crate::SemanticUnitContext::TargetGate(_)
         )
     {
-        return CandidateApplicability::Incompatible(SelectionCandidateRejectionReason::PredicateOutsideContract);
+        return Ok(CandidateApplicability::Incompatible(
+            SelectionCandidateRejectionReason::PredicateOutsideContract,
+        ));
     }
 
     let callable_type = callable_type(request, candidate.callable_type());
@@ -192,9 +196,9 @@ where
 
     match generic_arguments_are_compatible(request, input.generic_arguments, candidate.resolution().target()) {
         Compatibility::No(reason) => {
-            return CandidateApplicability::Incompatible(reason);
+            return Ok(CandidateApplicability::Incompatible(reason));
         }
-        Compatibility::Recovered => return CandidateApplicability::Recovered,
+        Compatibility::Recovered => return Ok(CandidateApplicability::Recovered),
         Compatibility::Yes => {}
     }
 
@@ -208,33 +212,37 @@ where
             .or_else(|| candidate.declaration_signature().and_then(CallableSignature::receiver)),
     ) {
         ReceiverApplicability::Incompatible(reason) => {
-            return CandidateApplicability::Incompatible(reason);
+            return Ok(CandidateApplicability::Incompatible(reason));
         }
-        ReceiverApplicability::Recovered => return CandidateApplicability::Recovered,
+        ReceiverApplicability::Recovered => return Ok(CandidateApplicability::Recovered),
         ReceiverApplicability::Applicable(receiver) => on_receiver(receiver),
     }
 
-    let recovered = match map_arguments(request, input, callable_type, candidate, on_argument) {
+    let recovered = match map_arguments(request, input, callable_type, candidate, on_argument)? {
         ArgumentMapping::Mapped { recovered } => recovered,
         ArgumentMapping::Rejected(reason) => {
-            return CandidateApplicability::Incompatible(SelectionCandidateRejectionReason::CallableArgument(reason));
+            return Ok(CandidateApplicability::Incompatible(
+                SelectionCandidateRejectionReason::CallableArgument(reason),
+            ));
         }
     };
 
     if recovered {
-        return CandidateApplicability::Recovered;
+        return Ok(CandidateApplicability::Recovered);
     }
 
     let Some(()) = visit_selected_witnesses(candidate.resolution(), candidate.implementation_selections(), on_witness)
     else {
-        return CandidateApplicability::Incompatible(SelectionCandidateRejectionReason::RequiredImplementation);
+        return Ok(CandidateApplicability::Incompatible(
+            SelectionCandidateRejectionReason::RequiredImplementation,
+        ));
     };
 
-    CandidateApplicability::Applicable {
+    Ok(CandidateApplicability::Applicable {
         abi: callable_type.abi(),
         constness: callable_type.constness(),
         phase_behaviors: callable_type.phase_behaviors().clone(),
-    }
+    })
 }
 
 #[derive(Clone)]

@@ -1193,7 +1193,10 @@ mod tests {
                 CodegenParameterMapping::direct(
                     scalar,
                     Some(CodegenIntegerExtension::Sign),
-                    [CodegenValueAttribute::NoUndef],
+                    [
+                        CodegenValueAttribute::NoUndef,
+                        CodegenValueAttribute::StackAlignment16,
+                    ],
                 ),
                 CodegenParameterMapping::indirect(
                     pointer,
@@ -1253,6 +1256,7 @@ mod tests {
 
         assert!(declaration.contains("sret(i32)"));
         assert!(declaration.contains("signext"));
+        assert!(declaration.contains("alignstack(16)"));
         assert!(declaration.contains("byval(i32)"));
         assert!(declaration.contains("..."));
 

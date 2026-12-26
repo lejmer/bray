@@ -201,20 +201,24 @@ jobs:
       - name: Verify every target's source and the reproducibility of the bundle
         if: ${{ !cancelled() }}
         run: ./target/ci/xtask-compiler standard-library verify
-      # Compares the operating-system declarations with the headers of the runner. The headers have other
-      # revisions than the pinned ones, so the probes are only compiled.
-      - name: Compile the operating-system binding probes
+      # Compares the operating-system declarations with the headers of the runner. The headers of Linux and Windows
+      # have other revisions than the pinned ones, so those probes are only compiled. The macOS runner has the pinned
+      # SDK, so its own probe runs.
+      - name: Check the operating-system binding probes
         if: ${{ !cancelled() }}
         shell: bash
         run: |
-          probe() { ./target/ci/xtask-compiler standard-library os-bindings probe --compile-only "$@"; }
+          probe() { ./target/ci/xtask-compiler standard-library os-bindings probe "$@"; }
 
           if [ "$RUNNER_OS" = Windows ]; then
             for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
-              probe --target "$target" --sdk-root "$WindowsSdkDir" --compiler-root "$VCToolsInstallDir"
+              probe --compile-only --target "$target" --sdk-root "$WindowsSdkDir" --compiler-root "$VCToolsInstallDir"
             done
+          elif [ "$RUNNER_OS" = macOS ]; then
+            probe --sdk-root "$SDKROOT"
+            probe --compile-only --target x86_64-apple-darwin --sdk-root "$SDKROOT"
           else
-            probe --sdk-root /
+            probe --compile-only --sdk-root /
           fi
       - name: Run the native execution readiness checks
         if: ${{ !cancelled() }}
@@ -224,7 +228,8 @@ jobs:
   # conformance failure fails the job. That includes a hello world executable more than 5% larger
   # than its Rust peer. Timings from shared runners are not compared.
   performance-corpus:
-    if: ${{ inputs.full }}
+    # The C++ peers need static application runtimes, which macOS doesn't have.
+    if: ${{ inputs.full && !startsWith(inputs.os, 'macos-') }}
     needs: build
     runs-on: ${{ inputs.os }}
     timeout-minutes: 120

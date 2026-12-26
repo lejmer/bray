@@ -18,8 +18,8 @@ use super::line_ending;
 use super::model::{FormatTextError, FormattedSource, SourceSyntaxErrors};
 use super::rewrite::simplify_nested_conditionals;
 use super::syntax::{
-    braced_body_is_empty, compact_match_arm_body_is_empty, ends_with_documentation_comment, is_close_delimiter,
-    is_declaration_clause_keyword, is_open_delimiter, required_token_text, required_trivia_text,
+    braced_body_is_empty, compact_match_arm_body_is_empty, is_close_delimiter, is_declaration_clause_keyword,
+    is_documentation_comment, is_open_delimiter, required_token_text, required_trivia_text,
 };
 use super::writer::FormatWriter;
 use crate::{FormatterConfiguration, FormatterDecision, FormatterRule};
@@ -649,12 +649,12 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         }
     }
 
-    fn write_trivia(&mut self, trivia: &[SyntaxTrivia]) {
+    fn write_trivia(&mut self, trivia: impl Iterator<Item = SyntaxTrivia>) {
         let mut line_breaks = 0_u8;
-        let mut saw_comment = false;
+        let mut last_comment = None;
 
         for item in trivia {
-            let text = required_trivia_text(item, self.source_text);
+            let text = required_trivia_text(&item, self.source_text);
 
             if item.kind() == SyntaxKind::WhitespaceTrivia {
                 let item_line_breaks = line_ending::count(text);
@@ -689,7 +689,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             });
 
             line_breaks = 0;
-            saw_comment = true;
+            last_comment = Some(item.kind());
 
             if !self.writer.is_line_start() && self.configuration.is_enabled(FormatterRule::CommentPlacement) {
                 self.writer.request_space();
@@ -702,9 +702,9 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             }
         }
 
-        if saw_comment {
+        if let Some(last_comment) = last_comment {
             // A Braydoc comment stays next to the declaration it documents.
-            let documents_next = ends_with_documentation_comment(trivia)
+            let documents_next = is_documentation_comment(last_comment)
                 && self.configuration.is_enabled(FormatterRule::CommentPlacement);
 
             self.apply_trivia_line_breaks(if documents_next {

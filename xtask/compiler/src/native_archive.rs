@@ -7,6 +7,8 @@ use std::process::{Command, Output};
 use bray_base::NonEmptySharedStr;
 use bray_symbols::{NativeLinkKind, NativeLinkRequirement};
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
+use object::macho;
+use object::read::macho::{FatArch, MachOFatFile32};
 
 pub(crate) struct RustStaticLibrary {
     archive: PathBuf,
@@ -102,8 +104,8 @@ pub(crate) fn build_thin_lto_rust_static_library(
     build_rust_static_library_with_configuration(root, target, package, profile, NativeCompilation::ThinLto)
 }
 
-/// Locates the LLVM compiler-rt builtins that implement the calls LLVM code generation emits.
-pub(crate) fn target_compiler_support(target: NativeTarget) -> Result<PathBuf, BuildError> {
+/// Reads the archive of LLVM compiler-rt builtins that implement the calls LLVM code generation emits.
+pub(crate) fn target_compiler_support(target: NativeTarget) -> Result<Vec<u8>, BuildError> {
     let driver = bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
         .map_err(|error| BuildError::CompilerSupport(error.to_string()))?;
 
@@ -127,11 +129,38 @@ pub(crate) fn target_compiler_support(target: NativeTarget) -> Result<PathBuf, B
 
     let archive = PathBuf::from(archive.trim());
 
-    if !archive.is_file() {
-        return Err(BuildError::CompilerSupport(format!("missing at {}", archive.display())));
+    let bytes = fs::read(&archive)
+        .map_err(|error| BuildError::CompilerSupport(format!("could not read {}: {error}", archive.display())))?;
+
+    match universal_member(&bytes, target) {
+        Ok(None) => Ok(bytes),
+        Ok(Some(member)) => Ok(member.to_vec()),
+        Err(error) => Err(BuildError::CompilerSupport(format!("{} {error}", archive.display()))),
+    }
+}
+
+/// Selects the archive of one macOS target from a universal file, which holds one archive for each architecture.
+fn universal_member(bytes: &[u8], target: NativeTarget) -> Result<Option<&[u8]>, String> {
+    let architecture = match target {
+        NativeTarget::Aarch64MacOs => (macho::CPU_TYPE_ARM64, macho::CPU_SUBTYPE_ARM64_ALL),
+        NativeTarget::X86_64MacOs => (macho::CPU_TYPE_X86_64, macho::CPU_SUBTYPE_X86_64_ALL),
+        _ => return Ok(None),
+    };
+
+    if !bytes.starts_with(&macho::FAT_MAGIC.to_be_bytes()) {
+        return Ok(None);
     }
 
-    Ok(archive)
+    let universal = MachOFatFile32::parse(bytes).map_err(|error| format!("is not a universal file: {error}"))?;
+
+    universal
+        .arches()
+        .iter()
+        .find(|member| (member.cputype(), member.cpusubtype()) == architecture)
+        .ok_or_else(|| format!("has no archive for {}", target.as_str()))?
+        .data(bytes)
+        .map(Some)
+        .map_err(|error| format!("has an invalid archive for {}: {error}", target.as_str()))
 }
 
 #[derive(Clone, Copy)]
@@ -259,7 +288,7 @@ pub(crate) fn configure_c_toolchain(
                 bray_llvm_toolchain::tool_path(root, tools.archiver),
             )
             .env(target_environment("CFLAGS", target), &flags)
-            .env(target_environment("CXXFLAGS", target), flags);
+            .env(target_environment("CXXFLAGS", target), cpp_compiler_flags(flags, target));
 
         return;
     }
@@ -301,6 +330,23 @@ fn c_compiler_flags(root: &Path, target: NativeTarget, compilation: NativeCompil
     }
 
     flags
+}
+
+/// Compiled products link the C++ library of the macOS SDK. The headers of the pinned toolchain are newer and use
+/// functions that this library does not have, so the C++ sources take the headers of the same SDK.
+fn cpp_compiler_flags(flags: String, target: NativeTarget) -> String {
+    if target.object_format() != bray_target::ObjectFormat::MachO {
+        return flags;
+    }
+
+    let Some(sdk) = std::env::var_os("SDKROOT") else {
+        return flags;
+    };
+
+    let sdk = sdk.to_str().expect("the path of the macOS SDK must contain UTF-8");
+    let headers = format_c_flags([format!("-stdlib++-isystem{sdk}/usr/include/c++/v1")]);
+
+    format!("{flags} {headers}")
 }
 
 fn format_c_flags(flags: impl IntoIterator<Item = String>) -> String {
@@ -479,7 +525,7 @@ mod tests {
 
     use super::{
         NativeCompilation, NativeTools, c_compiler_flags, native_tools, parse_native_link_arguments,
-        rust_compiler_flags, thin_lto_flags,
+        rust_compiler_flags, thin_lto_flags, universal_member,
     };
 
     #[test]
@@ -510,6 +556,50 @@ mod tests {
                 archiver: "llvm-ar",
             }
         );
+    }
+
+    #[test]
+    fn universal_files_supply_the_archive_of_the_target() {
+        use bray_target::NativeTarget;
+
+        // Each entry names the processor, its variant, the offset, the size and the alignment. The second variant of
+        // Arm is arm64e, which Bray does not support.
+        let words = [
+            0xcafe_babe_u32,
+            3,
+            0x0100_000c,
+            0x8000_0002,
+            68,
+            4,
+            0,
+            0x0100_000c,
+            0,
+            72,
+            4,
+            0,
+            0x0100_0007,
+            3,
+            76,
+            4,
+            0,
+        ];
+
+        let mut universal = words.iter().flat_map(|word| word.to_be_bytes()).collect::<Vec<_>>();
+
+        universal.extend_from_slice(b"arm!arm.x86.");
+
+        assert_eq!(
+            universal_member(&universal, NativeTarget::Aarch64MacOs),
+            Ok(Some(b"arm.".as_slice()))
+        );
+
+        assert_eq!(
+            universal_member(&universal, NativeTarget::X86_64MacOs),
+            Ok(Some(b"x86.".as_slice()))
+        );
+
+        assert_eq!(universal_member(b"!<arch>\n", NativeTarget::Aarch64MacOs), Ok(None));
+        assert!(universal_member(&universal[..60], NativeTarget::Aarch64MacOs).is_err());
     }
 
     #[test]

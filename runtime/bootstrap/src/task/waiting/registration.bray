@@ -11,9 +11,9 @@ using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.host.product;
 
-// One ordinary noncopy owner retains both the collection and the waiter.
+// One ordinary noncopy owner retains both the event and the waiter.
 // Directory links are bookkeeping under the resident acquisition. They do not
-// confer ownership or authorize source result observation.
+// confer ownership.
 internal struct WaitRegistration
 {
     resources: WaitResources;
@@ -25,25 +25,17 @@ internal struct WaitRegistration
 // complete carrier owns both retained endpoints.
 internal struct WaitResources
 {
-    target: WaitTarget;
+    event: bray.runtime.bootstrap.event.Reference;
     waiter: Reference;
-}
-
-internal union WaitTarget
-{
-    Task(pos reference: Reference);
-    Event(pos reference: bray.runtime.bootstrap.event.Reference);
 }
 
 // Ownership belongs to the acquired component values. It does not assert that
 // the mutable slots reached through their pointers keep their old contents.
 internal predicate registration_owned(owner: &WaitResources) = retained(owner = &owner.waiter) && owned_reference(
     owner = &owner.waiter
-) && (owner.target matches WaitTarget.Task(_) && retained(owner = task_wait_target(&owner.target)) && owned_reference(
-    owner = task_wait_target(&owner.target)
-) || owner.target matches WaitTarget.Event(_) && bray.runtime.bootstrap.event.retained(
-    owner = event_wait_target(&owner.target)
-) && bray.runtime.bootstrap.event.owned_reference(owner = event_wait_target(&owner.target)));
+) && bray.runtime.bootstrap.event.retained(owner = &owner.event) && bray.runtime.bootstrap.event.owned_reference(
+    owner = &owner.event
+);
 
 internal predicate optional_registration(owner: &(WaitRegistration?)) = owner matches none || owner matches ?_ &&
     registration_owned(owner = &registration_value(owner).resources);
@@ -55,187 +47,6 @@ internal const func registration_value(pos owner: &(WaitRegistration?)) -> &Wait
     {
         case ?registration { yield &registration; }
         case none { panic("missing wait registration"); }
-    };
-}
-
-internal const func task_wait_target(pos owner: &WaitTarget) -> &Reference
-    requires(owner matches WaitTarget.Task(_))
-{
-    return match owner
-    {
-        case WaitTarget.Task(reference) { yield &reference; }
-        case WaitTarget.Event(_) { panic("missing task wait target"); }
-    };
-}
-
-internal const func event_wait_target(pos owner: &WaitTarget) -> &bray.runtime.bootstrap.event.Reference
-    requires(owner matches WaitTarget.Event(_))
-{
-    return match owner
-    {
-        case WaitTarget.Event(reference) { yield &reference; }
-        case WaitTarget.Task(_) { panic("missing event wait target"); }
-    };
-}
-
-trusted internal func registration_target(pos owner: &WaitRegistration) -> &Reference
-    requires(trusted registration_owned(owner = &owner.resources))
-    ensures(trusted retained(owner = result))
-    writes()
-    uses(intrinsic)
-{
-    return match owner.resources.target
-    {
-        case WaitTarget.Task(_) { yield task_wait_target(&owner.resources.target); }
-        case WaitTarget.Event(_) { yield trusted core.target.abort(); }
-    };
-}
-
-// The resident acquisition excludes notification commitment. The borrowed
-// native input keeps this observed cell live until checking returns.
-trusted internal func check_wait(pos observed: &Reference) -> (u32, bool)
-    requires(trusted retained(owner = observed))
-{
-    let mut guard = trusted lock_cell(observed);
-    let child = guard.get();
-
-    if !child.source_owner || child.phase matches Phase.Admitted
-    {
-        return (7, false);
-    }
-
-    return if child.phase matches Phase.Terminal(_) | Phase.Resolved
-    {
-        yield (0, false);
-    }
-    else
-    {
-        yield (6, true);
-    };
-}
-
-// Both native inputs retain their actual cells through the resident lease.
-// Admission duplicates those owners, without another directory lookup.
-trusted internal func admit_wait(pos child: &Reference, pos parent: &Reference) -> WaitRegistration
-    requires(trusted retained(owner = child), trusted retained(owner = parent))
-    ensures(trusted registration_owned(owner = &result.resources))
-{
-    let observed = trusted duplicate_reference(child);
-    let waiter = trusted duplicate_reference(parent);
-
-    return
-    {
-        resources =
-        {
-            target = WaitTarget.Task(observed),
-            waiter = waiter
-        },
-        previous = no_wait_link(),
-        next = no_wait_link()
-    };
-}
-
-trusted internal func publish_wait(
-    pos mut registration: WaitRegistration,
-    pos lease: &bray.runtime.bootstrap.host.HostLease
-) -> (u32, WaitRegistration?)
-    requires(
-        trusted registration_owned(owner = &registration.resources),
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
-    ensures(
-        trusted optional_registration(owner = &result.1),
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
-    borrows(registration)
-    uses(intrinsic)
-{
-    let waiter = trusted registration_waiter(&registration);
-    let child = trusted registration_target(&registration);
-    let parent = trusted wait_link(waiter);
-
-    {
-        let mut access = trusted task_slot_access(waiter, lease);
-        let slot = trusted link_slot(lease, &mut access);
-
-        if let ?existing = slot.registration
-        {
-            let status: u32 = if same_task_wait(&existing, child)
-            {
-                yield 6;
-            }
-            else
-            {
-                yield 3;
-            };
-
-            let rejected: WaitRegistration? = registration;
-
-            return (status, rejected);
-        }
-    }
-
-    let head =
-    {
-        let mut access = trusted task_slot_access(child, lease);
-        let slot = trusted link_slot(lease, &mut access);
-
-        yield slot.terminal_waiters;
-    };
-
-    if !head.empty()
-    {
-        let mut access = trusted task_head_access(child, lease);
-        let slot = trusted link_slot(lease, &mut access);
-
-        if let ?mut prior = slot.registration
-        {
-            prior.previous = parent;
-        }
-        else
-        {
-            trusted core.target.abort();
-        }
-    }
-
-    {
-        let mut access = trusted task_slot_access(child, lease);
-        let slot = trusted link_slot(lease, &mut access);
-
-        slot.terminal_waiters = parent;
-    }
-
-    registration.next = head;
-    trusted store_registration(registration, lease);
-
-    return (6, none);
-}
-
-trusted internal func same_task_wait(pos owner: &WaitRegistration, pos child: &Reference) -> bool
-{
-    return match owner.resources.target
-    {
-        case WaitTarget.Task(reference) { yield same_task(&reference, child); }
-        case WaitTarget.Event(_) { yield false; }
-    };
-}
-
-// The registration retains this event independently of its external name.
-// A local carrier lends that storage under the resident acquisition.
-trusted internal func event_reference(pos owner: &WaitRegistration) -> &bray.runtime.bootstrap.event.Reference
-    requires(trusted registration_owned(owner = &owner.resources))
-    ensures(
-        trusted bray.runtime.bootstrap.event.retained(owner = result),
-        trusted registration_owned(owner = &owner.resources)
-    )
-    writes()
-    uses(intrinsic)
-{
-    return match owner.resources.target
-    {
-        case WaitTarget.Event(_) { yield event_wait_target(&owner.resources.target); }
-        case WaitTarget.Task(_) { yield trusted core.target.abort(); }
     };
 }
 

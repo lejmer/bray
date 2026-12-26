@@ -28,7 +28,7 @@ trusted internal func release_slot(pos owner: &Reference, pos registration: u64)
             return 0;
         }
 
-        if row.phase != 2
+        if !(row.phase matches Phase.Runs)
         {
             trusted core.target.abort();
         }
@@ -65,7 +65,7 @@ trusted internal func acquire_slot(pos owner: &Reference, pos registration: u64)
 
     let row = entry(state, index);
 
-    if row.phase != 2 || row.slot
+    if !(row.phase matches Phase.Runs) || row.slot
     {
         trusted core.target.abort();
     }

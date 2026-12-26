@@ -159,6 +159,83 @@ typedef struct
     uint64_t wide;
 } BrayNestedRecord;
 
+// The first arguments fill the registers of every supported ABI, so the rest also covers the layout of the stack.
+BRAY_EXPORT int32_t bray_foreign_wrapped_scalars(
+    int a,
+    int b,
+    int c,
+    int d,
+    int e,
+    int f,
+    int g,
+    int h,
+    int i,
+    int j,
+    signed char k,
+    unsigned short l,
+    double m
+)
+{
+    int registers = a == 1 && b == 2 && c == 3 && d == 4 && e == 5 && f == 6 && g == 7 && h == 8;
+
+    return registers && i == 9 && j == -10 && k == -11 && l == 65524 && m == 13.5;
+}
+
+BRAY_EXPORT double bray_foreign_wrapped_double(double value)
+{
+    return value + 1;
+}
+
+// Repeats the structures until they no longer fit in registers.
+BRAY_EXPORT int32_t bray_foreign_variadic_values(int32_t count, ...)
+{
+    int32_t correct = 1;
+    va_list arguments;
+
+    va_start(arguments, count);
+
+    correct &= va_arg(arguments, double) == 1.5;
+    correct &= va_arg(arguments, int) == -3;
+    correct &= va_arg(arguments, int) == 65535;
+
+    for (int32_t index = 0; index < count; index += 1)
+    {
+        BraySmallRecord scalars = va_arg(arguments, BraySmallRecord);
+        BrayFloatPair floats = va_arg(arguments, BrayFloatPair);
+        BrayMixedRecord mixed = va_arg(arguments, BrayMixedRecord);
+        BrayLargeRecord large = va_arg(arguments, BrayLargeRecord);
+
+        correct &= scalars.narrow == -5 && scalars.unsigned_narrow == 7 && scalars.signed_value == index;
+        correct &= floats.first == 1.25f && floats.second == 2.5f;
+        correct &= mixed.integer == index && mixed.real == 6.5;
+        correct &= large.first == 1 && large.second == 2 && large.third == 3;
+    }
+
+    va_end(arguments);
+
+    return correct;
+}
+
+BRAY_EXPORT unsigned __int128 bray_foreign_wide(int32_t before, unsigned __int128 value, int32_t after)
+{
+    return value + (unsigned)(before + after);
+}
+
+// Returns all bits of the argument that C may rely on.
+BRAY_EXPORT int32_t bray_foreign_wrapped_flag(_Bool value)
+{
+    uint8_t bits;
+
+    memcpy(&bits, &value, sizeof(bits));
+
+    return bits;
+}
+
+BRAY_EXPORT int32_t bray_foreign_widened(int8_t narrow, uint16_t unsigned_narrow)
+{
+    return (int32_t)narrow + (int32_t)unsigned_narrow;
+}
+
 BRAY_EXPORT BrayByteTriple bray_foreign_byte_triple(BrayByteTriple value)
 {
     if (value.first != 5 || value.second != 7 || value.third != 9)

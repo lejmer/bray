@@ -135,15 +135,9 @@ trusted internal func retain_registration_driver(
     let state = guard.get();
     let index = index_of(state, registration);
 
-    if index == 0
-    {
-        // Observation can retire the terminal binding before native return.
-        return;
-    }
-
     let row = entry(state, index);
 
-    if row.phase != 2 || !row.slot
+    if !(row.phase matches Phase.Runs) || !row.slot
     {
         trusted core.target.abort();
     }
@@ -227,6 +221,7 @@ internal func same_lane(pos first: Lane, pos second: Lane) -> bool
 // The caller lends its active dispatch lane. Observing a thread identity alone
 // never creates main-lane authority.
 internal func compatible(pos current: Lane, pos required: Requirements, pos thread: u64) -> bool
+    executes(pure, total)
 {
     if required.affinity == 1 && (thread == 0 || required.origin != thread)
     {
@@ -239,4 +234,12 @@ internal func compatible(pos current: Lane, pos required: Requirements, pos thre
     }
 
     return true;
+}
+
+// The main thread joins an execution that another thread may have formed.
+trusted internal func join_main(pos owner: &Reference, pos thread: u64)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    core.atomic.store<u64, 2>(&(trusted domain(owner)).main, thread);
 }

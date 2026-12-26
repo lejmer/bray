@@ -6,7 +6,7 @@ use bray_bound_tree::{
 use bray_symbols::{CallablePosition, CallableSignature, CallableTypeData, TypeData};
 
 use crate::typing::inference::is_never;
-use crate::{CheckerRequestContext, CheckerUnitView};
+use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 use super::super::input::{InputMatch, match_input};
 use super::super::{CallableCandidate, SelectionCallableArgumentRejection};
@@ -21,13 +21,16 @@ pub(super) enum ArgumentMapping {
     Rejected(SelectionCallableArgumentRejection),
 }
 
-pub(super) fn map_arguments(
-    request: CheckerUnitView<'_, impl CheckerRequestContext + ?Sized>,
+pub(super) fn map_arguments<C>(
+    request: CheckerUnitView<'_, C>,
     input: CandidateInput<'_>,
     callable: &CallableTypeData,
     candidate: &CallableCandidate,
     on_argument: &mut impl FnMut(SelectedArgument),
-) -> ArgumentMapping {
+) -> CheckerQueryResult<ArgumentMapping, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
     let CandidateInput { types, mode, arguments, formed_views, is_final, .. } = input;
     let parameters = callable.parameters();
 
@@ -39,7 +42,7 @@ pub(super) fn map_arguments(
     let parameter_indices =
         match map_argument_parameter_indices_for_diagnostic(arguments, parameters, callable.is_variadic()) {
             Ok(indices) => indices,
-            Err(reason) => return ArgumentMapping::Rejected(reason),
+            Err(reason) => return Ok(ArgumentMapping::Rejected(reason)),
         };
 
     let mut supplied = vec![None; parameters.len()];
@@ -53,7 +56,7 @@ pub(super) fn map_arguments(
         let Some(parameter_index) = parameter_index else {
             recovered |= actual.is_recovered();
 
-            let conversion = variadic_argument_conversion(request, actual.ty());
+            let conversion = variadic_argument_conversion(request, actual.ty())?;
 
             let ordinal = super::super::capacity::selection_ordinal_u32(source_ordinal);
 
@@ -85,12 +88,12 @@ pub(super) fn map_arguments(
             InputMatch::Rejected(actual) => {
                 let ordinal = super::super::capacity::selection_ordinal_u64(source_ordinal);
 
-                return ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Type {
+                return Ok(ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Type {
                     name: argument.name().map(bray_diagnostics::DiagnosticName::of),
                     ordinal,
                     expected,
                     actual,
-                });
+                }));
             }
             InputMatch::Unknown => {
                 recovered = true;
@@ -133,14 +136,14 @@ pub(super) fn map_arguments(
         if let Some(index) = supplied.iter().position(Option::is_none) {
             let ordinal = super::super::capacity::selection_ordinal_u64(index);
 
-            return ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Missing {
+            return Ok(ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Missing {
                 name: bray_diagnostics::DiagnosticName::of(parameters[index].name()),
                 ordinal,
                 expected: parameters[index].ty(),
-            });
+            }));
         }
 
-        return ArgumentMapping::Mapped { recovered };
+        return Ok(ArgumentMapping::Mapped { recovered });
     };
 
     let mut seen_parameters = BTreeSet::new();
@@ -159,11 +162,11 @@ pub(super) fn map_arguments(
         if mode == CallableSelectionMode::Overload {
             let ordinal = super::super::capacity::selection_ordinal_u64(index);
 
-            return ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Missing {
+            return Ok(ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Missing {
                 name: bray_diagnostics::DiagnosticName::of(parameters[index].name()),
                 ordinal,
                 expected: parameters[index].ty(),
-            });
+            }));
         }
 
         let Some((_, provider)) = defaults
@@ -173,11 +176,11 @@ pub(super) fn map_arguments(
         else {
             let ordinal = super::super::capacity::selection_ordinal_u64(index);
 
-            return ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Missing {
+            return Ok(ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Missing {
                 name: bray_diagnostics::DiagnosticName::of(parameters[index].name()),
                 ordinal,
                 expected: parameters[index].ty(),
-            });
+            }));
         };
 
         let Ok(ordinal) = u32::try_from(index) else {
@@ -194,7 +197,7 @@ pub(super) fn map_arguments(
         });
     }
 
-    ArgumentMapping::Mapped { recovered }
+    Ok(ArgumentMapping::Mapped { recovered })
 }
 
 fn map_argument_parameter_indices_for_diagnostic(
@@ -315,15 +318,18 @@ pub(crate) fn map_argument_parameter_indices(
     Some(mapped)
 }
 
-fn variadic_argument_conversion<C>(request: CheckerUnitView<'_, C>, source: bray_symbols::TypeId) -> SelectedConversion
+fn variadic_argument_conversion<C>(
+    request: CheckerUnitView<'_, C>,
+    source: bray_symbols::TypeId,
+) -> CheckerQueryResult<SelectedConversion, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(target) = super::super::operation::c_variadic_promotion_target(request, source) else {
-        return SelectedConversion::new(source, source, ConversionTarget::Identity);
+    let Some(target) = super::super::operation::c_variadic_promotion_target(request, source)? else {
+        return Ok(SelectedConversion::new(source, source, ConversionTarget::Identity));
     };
 
-    SelectedConversion::new(source, target, ConversionTarget::CVariadicPromotion)
+    Ok(SelectedConversion::new(source, target, ConversionTarget::CVariadicPromotion))
 }
 
 pub(super) fn expression_type(

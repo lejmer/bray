@@ -60,6 +60,7 @@ pub(crate) fn value_attribute(
         CodegenValueAttribute::NoAlias => ("noalias", 0),
         CodegenValueAttribute::NonNull => ("nonnull", 0),
         CodegenValueAttribute::NoUndef => ("noundef", 0),
+        CodegenValueAttribute::StackAlignment16 => ("alignstack", 16),
         CodegenValueAttribute::ReadOnly => ("readonly", 0),
         CodegenValueAttribute::Aligned(bytes) => ("align", bytes.get()),
         CodegenValueAttribute::Dereferenceable(bytes) => ("dereferenceable", bytes.get()),

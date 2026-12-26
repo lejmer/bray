@@ -282,12 +282,7 @@ trusted internal func secure_execution(pos owner: &Reference, pos count: usize) 
 {
     let value = trusted domain(owner);
 
-    if !trusted bray.runtime.bootstrap.task.secure_cells(&value.arena, count)
-    {
-        return false;
-    }
-
-    if !trusted bray.runtime.bootstrap.scheduler.secure_entries(trusted scheduler_reference(owner), count)
+    if !trusted bray.runtime.bootstrap.task.secure_cells(owner, count)
     {
         return false;
     }
