@@ -380,7 +380,7 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::RuntimeObservations => Diagnostic::RuntimeObservations,
         Field::NativeDirection => Diagnostic::NativeDirection,
         Field::NativeBoundaryKind => Diagnostic::NativeBoundaryKind,
-        Field::NativeSymbolIdentity => Diagnostic::NativeSymbolIdentity,
+        Field::NativeSymbolName => Diagnostic::NativeSymbolName,
         Field::NativeSymbolVersion => Diagnostic::NativeSymbolVersion,
         Field::NativeSymbolBinding => Diagnostic::NativeSymbolBinding,
         Field::NativeSymbolPresence => Diagnostic::NativeSymbolPresence,

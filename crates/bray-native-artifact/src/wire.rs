@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use bray_base::{NonEmptySharedStr, WireDecodeError, WireEncoder, WireReader};
 use bray_symbols::{
-    NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity,
-    NativeSymbolPresence, StaticStorageDuration,
+    NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence,
+    StaticStorageDuration,
 };
 use bray_target::NativeTarget;
 
@@ -60,9 +60,6 @@ const LAZY_ARCHIVE_SUMMARY: u8 = 2;
 const ORDINARY_SELECTION: u8 = 0;
 const FALLBACK_SELECTION: u8 = 1;
 const COMDAT_SELECTION: u8 = 2;
-
-const NAME_IDENTITY: u8 = 0;
-const ORDINAL_IDENTITY: u8 = 1;
 
 /// Invalid or unsupported native index encoding.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -221,6 +218,10 @@ impl<'index> Encoder<'index> {
         self.wire.write_count(position);
     }
 
+    fn symbol_name(&mut self, name: &'index NonEmptySharedStr) {
+        self.name(Some(name.as_str()));
+    }
+
     fn unit(&mut self, unit: &'index NativeUnit) {
         self.wire.write_bytes(&unit.digest().bytes());
         self.choice(&UNIT_KINDS, &unit.kind());
@@ -259,18 +260,18 @@ impl<'index> Encoder<'index> {
             }
             NativeUnitSummary::Opaque { provided, references } => {
                 self.wire.write_u8(OPAQUE_SUMMARY);
-                self.items(provided, Self::identity);
+                self.items(provided, Self::symbol_name);
                 self.items(references, Self::symbol);
             }
             NativeUnitSummary::LazyArchive { members, imports, .. } => {
                 self.wire.write_u8(LAZY_ARCHIVE_SUMMARY);
 
                 self.items(members, |encoder, member| {
-                    encoder.items(member.provided(), Self::identity);
+                    encoder.items(member.provided(), Self::symbol_name);
                     encoder.items(member.references(), Self::symbol);
                 });
 
-                self.items(imports, Self::identity);
+                self.items(imports, Self::symbol_name);
             }
         }
     }
@@ -281,31 +282,18 @@ impl<'index> Encoder<'index> {
             NativeDefinitionSelection::Fallback => self.wire.write_u8(FALLBACK_SELECTION),
             NativeDefinitionSelection::Comdat { group, rule, associative_with } => {
                 self.wire.write_u8(COMDAT_SELECTION);
-                self.identity(group);
+                self.symbol_name(group);
                 self.choice(&COMDAT_RULES, rule);
-                self.items(associative_with.as_slice(), Self::identity);
+                self.items(associative_with.as_slice(), Self::symbol_name);
             }
         }
     }
 
     fn symbol(&mut self, symbol: &'index NativeSymbolContract) {
-        self.identity(symbol.identity());
+        self.symbol_name(symbol.name());
         self.name(symbol.version());
         self.choice(&BINDINGS, &symbol.binding());
         self.choice(&PRESENCES, &symbol.presence());
-    }
-
-    fn identity(&mut self, identity: &'index NativeSymbolIdentity) {
-        match identity {
-            NativeSymbolIdentity::Name(name) => {
-                self.wire.write_u8(NAME_IDENTITY);
-                self.name(Some(name.as_str()));
-            }
-            NativeSymbolIdentity::Ordinal(ordinal) => {
-                self.wire.write_u8(ORDINAL_IDENTITY);
-                self.wire.write_u64(*ordinal);
-            }
-        }
     }
 }
 
@@ -395,18 +383,18 @@ impl Decoder<'_> {
                 roots: self.items(|decoder| decoder.choice(&ROOTS))?,
             }),
             OPAQUE_SUMMARY => Ok(NativeUnitSummary::Opaque {
-                provided: self.items(Self::identity)?,
+                provided: self.items(Self::name)?,
                 references: self.items(Self::symbol)?,
             }),
             LAZY_ARCHIVE_SUMMARY => {
                 let members: Vec<_> = self.items(|decoder| {
-                    let provided: Vec<_> = decoder.items(Self::identity)?;
+                    let provided: Vec<_> = decoder.items(Self::name)?;
                     let references: Vec<_> = decoder.items(Self::symbol)?;
 
                     Ok(NativeArchiveMember::new(provided, references))
                 })?;
 
-                let imports: Vec<_> = self.items(Self::identity)?;
+                let imports: Vec<_> = self.items(Self::name)?;
 
                 Ok(NativeUnitSummary::lazy_archive(members, imports))
             }
@@ -419,9 +407,9 @@ impl Decoder<'_> {
             ORDINARY_SELECTION => Ok(NativeDefinitionSelection::Ordinary),
             FALLBACK_SELECTION => Ok(NativeDefinitionSelection::Fallback),
             COMDAT_SELECTION => {
-                let group = self.identity()?;
+                let group = self.name()?;
                 let rule = self.choice(&COMDAT_RULES)?;
-                let mut parents: Vec<_> = self.items(Self::identity)?;
+                let mut parents: Vec<_> = self.items(Self::name)?;
                 let associative_with = parents.pop();
 
                 if !parents.is_empty() {
@@ -435,18 +423,10 @@ impl Decoder<'_> {
     }
 
     fn symbol(&mut self) -> Result<NativeSymbolContract, WireError> {
-        let identity = self.identity()?;
+        let name = self.name()?;
         let version = self.optional_name()?;
         let binding = self.choice(&BINDINGS)?;
 
-        Ok(NativeSymbolContract::new(identity, version, binding, self.choice(&PRESENCES)?))
-    }
-
-    fn identity(&mut self) -> Result<NativeSymbolIdentity, WireError> {
-        match self.wire.read_u8()? {
-            NAME_IDENTITY => Ok(NativeSymbolIdentity::Name(self.name()?)),
-            ORDINAL_IDENTITY => Ok(NativeSymbolIdentity::Ordinal(self.wire.read_u64()?)),
-            _ => Err(WireError::InvalidValue),
-        }
+        Ok(NativeSymbolContract::new(name, version, binding, self.choice(&PRESENCES)?))
     }
 }

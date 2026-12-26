@@ -222,10 +222,8 @@ impl Compilation {
 
         let provided = provided_symbols.iter().map(|(name, &binding)| {
             (
-                bray_symbols::NativeSymbolIdentity::Name(
-                    bray_base::NonEmptySharedStr::try_new(target.object_symbol_name(name.as_ref()).as_ref())
-                        .expect("mapped provided symbol must be nonempty"),
-                ),
+                bray_base::NonEmptySharedStr::try_new(target.object_symbol_name(name.as_ref()).as_ref())
+                    .expect("mapped provided symbol must be nonempty"),
                 binding,
             )
         });

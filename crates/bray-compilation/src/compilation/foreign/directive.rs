@@ -12,7 +12,7 @@ use bray_symbols::{
     AnySymbolId, CallableContractSet, ConstantExpressionExpectedType, ConstantExpressionOccurrence,
     ConstantExpressionOccurrenceKey, DirectiveArgumentName, DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface,
     DirectiveTemplate, NamedTypeSymbolId, NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding,
-    NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence, StructSymbolId, TrustedCapabilitySymbolId,
+    NativeSymbolContract, NativeSymbolPresence, StructSymbolId, TrustedCapabilitySymbolId,
 };
 
 use super::super::Compilation;
@@ -193,7 +193,7 @@ pub(super) fn foreign_symbol_contract(
     cancellation: &CancellationToken,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Option<NativeSymbolContract>, FactQueryError> {
-    let arguments = match named_arguments(directive, &["name", "ordinal", "version", "binding", "presence"]) {
+    let arguments = match named_arguments(directive, &["name", "version", "binding", "presence"]) {
         Ok(arguments) => arguments,
         Err(error) => {
             diagnostics.add(invalid_native_symbol_directive(
@@ -206,41 +206,21 @@ pub(super) fn foreign_symbol_contract(
         }
     };
 
-    let identity = match (arguments.get("name"), arguments.get("ordinal")) {
-        (None, None) => {
-            diagnostics.add(invalid_native_symbol_directive(
-                directive.syntax(),
-                DiagnosticNativeSymbolDirectiveProblem::MissingIdentity,
-                None,
-            ));
+    let Some(argument) = arguments.get("name") else {
+        diagnostics.add(invalid_native_symbol_directive(
+            directive.syntax(),
+            DiagnosticNativeSymbolDirectiveProblem::Argument(DiagnosticDirectiveArgumentProblem::Missing {
+                name: directive_argument_name("name"),
+            }),
+            None,
+        ));
 
-            return Ok(None);
-        }
-        (Some(name), Some(ordinal)) => {
-            diagnostics.add(invalid_native_symbol_directive(
-                ordinal.expression().syntax(),
-                DiagnosticNativeSymbolDirectiveProblem::ConflictingIdentity,
-                Some(name.expression().syntax()),
-            ));
+        return Ok(None);
+    };
 
-            return Ok(None);
-        }
-        (Some(argument), None) => {
-            let name = directive_nonempty_string_argument(compilation, argument, cancellation, diagnostics, "name")?;
-
-            let Some(name) = name else {
-                return Ok(None);
-            };
-
-            NativeSymbolIdentity::Name(name)
-        }
-        (None, Some(argument)) => {
-            let Some(ordinal) = directive_integer_argument(compilation, argument, cancellation, diagnostics)? else {
-                return Ok(None);
-            };
-
-            NativeSymbolIdentity::Ordinal(ordinal)
-        }
+    let Some(name) = directive_nonempty_string_argument(compilation, argument, cancellation, diagnostics, "name")?
+    else {
+        return Ok(None);
     };
 
     let version = match arguments.get("version") {
@@ -282,28 +262,29 @@ pub(super) fn foreign_symbol_contract(
 
     let support = compilation.requested_target().profile().properties().native_symbols();
 
-    let unsupported = match &identity {
-        NativeSymbolIdentity::Ordinal(_) if !support.ordinals() => Some("ordinal"),
-        _ if version.is_some() && !support.versions() => Some("version"),
-        _ if binding == NativeSymbolBinding::Weak && !support.weak_binding() => Some("binding"),
-        _ => None,
+    let unsupported = if version.is_some() && !support.versions() {
+        Some("version")
+    } else if binding == NativeSymbolBinding::Weak && !support.weak_binding() {
+        Some("binding")
+    } else {
+        None
     };
 
-    if let Some(name) = unsupported {
+    if let Some(option) = unsupported {
         let anchor = arguments
-            .get(name)
+            .get(option)
             .map_or(directive.syntax(), |argument| argument.expression().syntax());
 
         diagnostics.add(invalid_native_symbol_directive(
             anchor,
-            DiagnosticNativeSymbolDirectiveProblem::UnsupportedTargetOption { name: directive_argument_name(name) },
+            DiagnosticNativeSymbolDirectiveProblem::UnsupportedTargetOption { name: directive_argument_name(option) },
             None,
         ));
 
         return Ok(None);
     }
 
-    Ok(Some(NativeSymbolContract::new(identity, version, binding, presence)))
+    Ok(Some(NativeSymbolContract::new(name, version, binding, presence)))
 }
 
 fn directive_nonempty_string_argument(
@@ -329,55 +310,6 @@ fn directive_nonempty_string_argument(
     }
 
     Ok(value)
-}
-
-fn directive_integer_argument(
-    compilation: &Compilation,
-    argument: &DirectiveArgumentTemplate,
-    cancellation: &CancellationToken,
-    diagnostics: &mut DiagnosticBag,
-) -> Result<Option<u64>, FactQueryError> {
-    let usize_type = compilation
-        .available_compiler_known_symbols()
-        .representation_symbol::<StructSymbolId>(RepresentationRole::ScalarUsize)
-        .ok_or_else(|| {
-            missing_foreign_data(
-                ForeignQueryContext::CompilerKnownRepresentation { role: RepresentationRole::ScalarUsize, ty: None },
-                ForeignDataKind::RepresentationSymbol,
-            )
-        })?;
-
-    let usize_type = named_type(compilation.semantic_value_store()?, NamedTypeSymbolId::Struct(usize_type));
-
-    let expression = argument.expression();
-
-    // The parser already reported what is missing.
-    if expression.syntax().is_recovered() {
-        return Ok(None);
-    }
-
-    let occurrence = ConstantExpressionOccurrence::new(
-        ConstantExpressionOccurrenceKey::new(expression.owner(), expression.syntax()),
-        ConstantExpressionExpectedType::Resolved(usize_type?),
-    );
-
-    let key = compilation.embedded_constant_key(occurrence)?;
-    let value = compilation.embedded_constant_evaluation(key, cancellation)?;
-    let value = value.result();
-
-    diagnostics.add_range(value.diagnostics().iter().cloned());
-
-    if value.diagnostics().has_errors() {
-        return Ok(None);
-    }
-
-    let data = compilation.semantic_value_store()?.constant_value_data(value.value().value());
-
-    let bray_symbols::ConstantValueKind::Integer(value) = data.kind() else {
-        return Ok(None);
-    };
-
-    Ok(value.to_u64())
 }
 
 fn directive_choice<T: Copy>(

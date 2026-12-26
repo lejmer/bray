@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
-use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence};
+use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence};
 use object::{
     ComdatKind, Object, ObjectComdat, ObjectSection, ObjectSymbol, SectionFlags, SectionKind, SymbolKind, SymbolSection,
 };
@@ -37,7 +37,7 @@ fn add_fallback_definitions(
     if unique.values().any(|implementation| {
         !definitions
             .iter()
-            .any(|definition| definition.symbol().identity().name() == Some(implementation.as_str()))
+            .any(|definition| definition.symbol().name().as_str() == implementation.as_str())
     }) {
         // An alternate name may lead outside the unit or through another alias.
         // Preserve every reference when that foreign resolution contract is unknown.
@@ -47,18 +47,13 @@ fn add_fallback_definitions(
     for (name, _) in unique {
         if definitions
             .iter()
-            .any(|definition| definition.symbol().identity().name() == Some(name.as_str()))
+            .any(|definition| definition.symbol().name().as_str() == name.as_str())
         {
             continue;
         }
 
         definitions.insert(NativeDefinition::new(
-            NativeSymbolContract::new(
-                NativeSymbolIdentity::Name(name),
-                None,
-                NativeSymbolBinding::Weak,
-                NativeSymbolPresence::Required,
-            ),
+            NativeSymbolContract::new(name, None, NativeSymbolBinding::Weak, NativeSymbolPresence::Required),
             NativeDefinitionSelection::Fallback,
         ));
     }
@@ -73,7 +68,7 @@ pub fn scan_object_unit_summary(bytes: &[u8]) -> Result<NativeUnitSummary, objec
 
     let (provided, mut references) = object_symbols(&file);
 
-    references.retain(|reference| !provided.contains(reference.identity()));
+    references.retain(|reference| !provided.contains(reference.name()));
 
     let Some(comdats) = object_comdats(&file) else {
         return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
@@ -187,7 +182,7 @@ pub fn scan_object_unit_summary(bytes: &[u8]) -> Result<NativeUnitSummary, objec
             }
 
             let contract = NativeSymbolContract::new(
-                NativeSymbolIdentity::Name(name),
+                name,
                 None,
                 if symbol.is_weak() {
                     NativeSymbolBinding::Weak
@@ -217,7 +212,7 @@ fn object_comdats(file: &object::File<'_>) -> Option<HashMap<object::SectionInde
             _ => return None,
         };
 
-        let group = NativeSymbolIdentity::Name(NonEmptySharedStr::try_new(comdat.name().ok()?)?);
+        let group = NonEmptySharedStr::try_new(comdat.name().ok()?)?;
 
         let primary = file.symbol_by_index(comdat.symbol()).ok()?.section_index()?;
 
@@ -262,7 +257,7 @@ pub fn scan_object_archive_summary(bytes: &[u8]) -> Result<NativeUnitSummary, ob
             imports.extend(
                 std::iter::once(format!("__imp_{symbol}"))
                     .chain(thunk)
-                    .filter_map(|name| NonEmptySharedStr::try_new(name.as_str()).map(NativeSymbolIdentity::Name)),
+                    .filter_map(|name| NonEmptySharedStr::try_new(name.as_str())),
             );
 
             continue;
@@ -330,7 +325,7 @@ fn lazy_member_directives(section: &object::Section<'_, '_>) -> bool {
     })
 }
 
-fn object_symbols(file: &object::File<'_>) -> (BTreeSet<NativeSymbolIdentity>, BTreeSet<NativeSymbolContract>) {
+fn object_symbols(file: &object::File<'_>) -> (BTreeSet<NonEmptySharedStr>, BTreeSet<NativeSymbolContract>) {
     let mut provided = BTreeSet::new();
     let mut references = BTreeSet::new();
 
@@ -339,8 +334,6 @@ fn object_symbols(file: &object::File<'_>) -> (BTreeSet<NativeSymbolIdentity>, B
             continue;
         };
 
-        let identity = NativeSymbolIdentity::Name(name);
-
         if symbol.is_undefined() {
             let (binding, presence) = if symbol.is_weak() {
                 (NativeSymbolBinding::Weak, NativeSymbolPresence::Optional)
@@ -348,9 +341,9 @@ fn object_symbols(file: &object::File<'_>) -> (BTreeSet<NativeSymbolIdentity>, B
                 (NativeSymbolBinding::Strong, NativeSymbolPresence::Required)
             };
 
-            references.insert(NativeSymbolContract::new(identity, None, binding, presence));
+            references.insert(NativeSymbolContract::new(name, None, binding, presence));
         } else {
-            provided.insert(identity);
+            provided.insert(name);
         }
     }
 
@@ -374,12 +367,10 @@ fn scan_symbol_references(symbols: &str) -> BTreeSet<NativeSymbolContract> {
             continue;
         };
 
-        let identity = NativeSymbolIdentity::Name(name);
-
         match class {
             "U" => {
                 references.insert(NativeSymbolContract::new(
-                    identity,
+                    name,
                     None,
                     NativeSymbolBinding::Strong,
                     NativeSymbolPresence::Required,
@@ -387,20 +378,20 @@ fn scan_symbol_references(symbols: &str) -> BTreeSet<NativeSymbolContract> {
             }
             "w" | "v" => {
                 references.insert(NativeSymbolContract::new(
-                    identity,
+                    name,
                     None,
                     NativeSymbolBinding::Weak,
                     NativeSymbolPresence::Optional,
                 ));
             }
             "T" | "D" | "B" | "R" | "S" | "G" | "W" | "V" | "I" | "i" | "u" => {
-                provided.insert(identity);
+                provided.insert(name);
             }
             _ => {}
         }
     }
 
-    references.retain(|reference| !provided.contains(reference.identity()));
+    references.retain(|reference| !provided.contains(reference.name()));
 
     references
 }
@@ -417,7 +408,7 @@ pub fn summarize_native_unit(
         || definitions.iter().any(|definition| {
             definition.selection() != &NativeDefinitionSelection::Fallback
                 && references.iter().any(|reference| {
-                    reference.identity() == definition.symbol().identity()
+                    reference.name() == definition.symbol().name()
                         && reference.presence() == NativeSymbolPresence::Required
                 })
         })
@@ -428,7 +419,7 @@ pub fn summarize_native_unit(
             definitions
                 .iter()
                 .filter(|d| d.selection() != &NativeDefinitionSelection::Fallback)
-                .map(|d| d.symbol().identity().clone()),
+                .map(|d| d.symbol().name().clone()),
             references,
         );
     }
@@ -525,8 +516,8 @@ mod tests {
         assert!(members.is_empty());
 
         assert_eq!(
-            imports.iter().map(|symbol| symbol.name()).collect::<Vec<_>>(),
-            [Some("WakeByAddressAll"), Some("__imp_WakeByAddressAll")]
+            imports.iter().map(|symbol| symbol.as_str()).collect::<Vec<_>>(),
+            ["WakeByAddressAll", "__imp_WakeByAddressAll"]
         );
 
         assert_eq!(provided, imports);
@@ -603,7 +594,7 @@ mod tests {
 
         assert!(matches!(summary, NativeUnitSummary::Opaque { .. }));
         assert_eq!(summary.references().len(), 1);
-        assert_eq!(summary.references()[0].identity().name(), Some("callback"));
+        assert_eq!(summary.references()[0].name().as_str(), "callback");
     }
 
     #[test]
@@ -613,19 +604,11 @@ mod tests {
 
         assert_eq!(references.len(), 2);
 
-        assert!(
-            references
-                .iter()
-                .any(|reference| reference.identity().name() == Some("required")
-                    && reference.presence() == bray_symbols::NativeSymbolPresence::Required)
-        );
+        assert!(references.iter().any(|reference| reference.name().as_str() == "required"
+            && reference.presence() == bray_symbols::NativeSymbolPresence::Required));
 
-        assert!(
-            references
-                .iter()
-                .any(|reference| reference.identity().name() == Some("optional")
-                    && reference.presence() == bray_symbols::NativeSymbolPresence::Optional)
-        );
+        assert!(references.iter().any(|reference| reference.name().as_str() == "optional"
+            && reference.presence() == bray_symbols::NativeSymbolPresence::Optional));
     }
 
     #[test]
@@ -692,8 +675,8 @@ mod tests {
                 assert_eq!(*actual, rule);
 
                 assert_eq!(
-                    associative_with.as_ref().and_then(|symbol| symbol.name()),
-                    (definition.symbol().identity().name() == Some("associated")).then_some("entry")
+                    associative_with.as_ref().map(|symbol| symbol.as_str()),
+                    (definition.symbol().name().as_str() == "associated").then_some("entry")
                 );
             }
         }

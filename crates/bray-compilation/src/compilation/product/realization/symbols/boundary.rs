@@ -320,10 +320,7 @@ impl Compilation {
         let contract = self.foreign_callable_contract_with_cancellation(function, cancellation)?;
 
         if let Some(contract) = contract.value() {
-            let name = contract
-                .symbol()
-                .object_name()
-                .unwrap_or_else(|| panic!("checked native InvalidSymbolName contract failed"));
+            let name = contract.symbol().object_name();
 
             return native_boundary_mapping(&name, contract.direction(), contract.symbol().binding()).map(Some);
         }
@@ -331,10 +328,7 @@ impl Compilation {
         let boundary = self.imported_native_boundary_with_cancellation(function.into(), cancellation)?;
 
         if let Some(boundary) = boundary {
-            let name = boundary
-                .symbol()
-                .object_name()
-                .unwrap_or_else(|| panic!("checked native InvalidSymbolName contract failed"));
+            let name = boundary.symbol().object_name();
 
             return native_boundary_mapping(&name, boundary.direction(), boundary.symbol().binding()).map(Some);
         }

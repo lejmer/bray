@@ -74,7 +74,7 @@ impl OptimizationCatalog {
                         .units()
                         .iter()
                         .flat_map(|unit| unit.summary().defined_symbols().chain(unit.summary().fallback_symbols()))
-                        .filter_map(|identity| identity.name().map(str::to_owned))
+                        .map(|name| name.as_str().to_owned())
                         .collect(),
                 })
             })

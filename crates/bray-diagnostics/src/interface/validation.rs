@@ -131,7 +131,7 @@ define_interface_validation_fields! {
     RuntimeObservations => "runtime_observations", "Producer runtime observation mode tag.";
     NativeDirection => "native_direction", "Direction tag of a native boundary.";
     NativeBoundaryKind => "native_boundary_kind", "Kind tag of a native boundary.";
-    NativeSymbolIdentity => "native_symbol_identity", "Identity shape tag of a native symbol.";
+    NativeSymbolName => "native_symbol_name", "Name of a native symbol.";
     NativeSymbolVersion => "native_symbol_version", "Version presence tag of a native symbol.";
     NativeSymbolBinding => "native_symbol_binding", "Binding tag of a native symbol.";
     NativeSymbolPresence => "native_symbol_presence", "Presence tag of a native symbol.";

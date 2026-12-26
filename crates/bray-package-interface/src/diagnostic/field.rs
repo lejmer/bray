@@ -196,7 +196,7 @@ pub enum InterfaceValidationField {
     /// Kind tag of a native boundary.
     NativeBoundaryKind,
     /// Identity shape tag of a native symbol.
-    NativeSymbolIdentity,
+    NativeSymbolName,
     /// Version presence tag of a native symbol.
     NativeSymbolVersion,
     /// Binding tag of a native symbol.

@@ -6,7 +6,7 @@ use bray_native_artifact::{
     NativeComdatSelection, NativeDefinition, NativeDefinitionSelection, NativeRoot, NativeUnitSummary, alternate_name,
     scan_object_unit_summary, summarize_native_unit,
 };
-use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence};
+use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence};
 use bray_target::{NativeTarget, ObjectFormat};
 use inkwell::comdat::ComdatSelectionKind;
 use inkwell::context::Context;
@@ -58,7 +58,7 @@ fn module_summary(module: &Module<'_>, target: NativeTarget) -> Result<NativeUni
             && let Some(name) = alias_name(line)
             && let Some(name) = object_symbol(target, &name)
         {
-            aliases_provided.insert(NativeSymbolIdentity::Name(name));
+            aliases_provided.insert(name);
         }
 
         // LLVM prints module assembly as a `module asm` header followed by one string per line.
@@ -109,7 +109,7 @@ fn module_summary(module: &Module<'_>, target: NativeTarget) -> Result<NativeUni
             let optional = linkage == Linkage::ExternalWeak;
 
             references.insert(NativeSymbolContract::new(
-                NativeSymbolIdentity::Name(name),
+                name,
                 None,
                 if optional {
                     NativeSymbolBinding::Weak
@@ -141,9 +141,7 @@ fn module_summary(module: &Module<'_>, target: NativeTarget) -> Result<NativeUni
         let selection = if let Some(comdat) = value.get_comdat() {
             match groups.get(&comdat.as_mut_ptr()) {
                 Some(group) => NativeDefinitionSelection::Comdat {
-                    group: NativeSymbolIdentity::Name(
-                        NonEmptySharedStr::try_new(*group).expect("COMDAT must be named"),
-                    ),
+                    group: NonEmptySharedStr::try_new(*group).expect("COMDAT must be named"),
                     rule: match comdat.get_selection_kind() {
                         ComdatSelectionKind::Any => NativeComdatSelection::Any,
                         ComdatSelectionKind::ExactMatch => NativeComdatSelection::ExactMatch,
@@ -167,7 +165,7 @@ fn module_summary(module: &Module<'_>, target: NativeTarget) -> Result<NativeUni
 
         definitions.insert(NativeDefinition::new(
             NativeSymbolContract::new(
-                NativeSymbolIdentity::Name(name),
+                name,
                 None,
                 if weak {
                     NativeSymbolBinding::Weak
@@ -214,7 +212,7 @@ fn module_summary(module: &Module<'_>, target: NativeTarget) -> Result<NativeUni
         NativeUnitSummary::opaque_with_providers(
             definitions
                 .iter()
-                .map(|definition| definition.symbol().identity().clone())
+                .map(|definition| definition.symbol().name().clone())
                 .chain(aliases_provided),
             references,
         )
@@ -386,22 +384,12 @@ mod tests {
             }
 
             assert_eq!(
-                observed
-                    .defined_symbols()
-                    .map(|s| s.name().expect("fixture symbol inventory must contain the selected symbol"))
-                    .collect::<BTreeSet<_>>(),
+                observed.defined_symbols().map(|s| s.as_str()).collect::<BTreeSet<_>>(),
                 expected_provided
             );
 
             assert_eq!(
-                observed
-                    .references()
-                    .iter()
-                    .map(|s| s
-                        .identity()
-                        .name()
-                        .expect("fixture symbol inventory must contain the selected symbol"))
-                    .collect::<BTreeSet<_>>(),
+                observed.references().iter().map(|s| s.name().as_str()).collect::<BTreeSet<_>>(),
                 expected_references
             );
 
@@ -448,13 +436,13 @@ mod tests {
 
             let provider = definitions
                 .iter()
-                .find(|d| d.symbol().identity().name() == Some(name.as_ref()))
+                .find(|d| d.symbol().name().as_str() == name.as_ref())
                 .expect("fixture lookup must find its expected value");
 
             assert_eq!(provider.symbol().binding(), NativeSymbolBinding::Weak);
 
             assert!(
-                matches!(provider.selection(), NativeDefinitionSelection::Comdat { group, rule: NativeComdatSelection::Largest, associative_with: None } if group.name() == Some("larger"))
+                matches!(provider.selection(), NativeDefinitionSelection::Comdat { group, rule: NativeComdatSelection::Largest, associative_with: None } if group.as_str() == "larger")
             );
         }
     }
@@ -561,13 +549,17 @@ mod tests {
             archive
                 .references()
                 .iter()
-                .any(|reference| reference.identity().name() == Some("provider"))
+                .any(|reference| reference.name().as_str() == "provider")
         );
 
-        assert_eq!(references[0].identity().name(), Some("provider"));
+        assert_eq!(references[0].name().as_str(), "provider");
 
-        assert!(definitions.iter().any(|d| d.symbol().identity().name() == Some("provider")
-            && d.selection() == &NativeDefinitionSelection::Fallback));
+        assert!(
+            definitions
+                .iter()
+                .any(|d| d.symbol().name().as_str() == "provider"
+                    && d.selection() == &NativeDefinitionSelection::Fallback)
+        );
 
         assert!(matches!(
             summary(ir, NativeTarget::X86_64LinuxGnu),
@@ -607,10 +599,7 @@ mod tests {
         );
 
         assert_eq!(
-            observed
-                .defined_symbols()
-                .map(|s| s.name().expect("fixture symbol inventory must contain the selected symbol"))
-                .collect::<BTreeSet<_>>(),
+            observed.defined_symbols().map(|s| s.as_str()).collect::<BTreeSet<_>>(),
             BTreeSet::from(["_a b", "unmangled"])
         );
     }
@@ -633,9 +622,7 @@ mod tests {
         assert_eq!(
             observed
                 .defined_symbols()
-                .map(|symbol| symbol
-                    .name()
-                    .expect("fixture symbol inventory must contain the selected symbol"))
+                .map(|symbol| symbol.as_str())
                 .collect::<BTreeSet<_>>(),
             BTreeSet::from(["_base", "_redirect value", "_table"])
         );
@@ -645,7 +632,7 @@ mod tests {
             observed.references().iter().cloned(),
         );
 
-        assert_eq!(archive.references()[0].identity().name(), Some("_outside"));
+        assert_eq!(archive.references()[0].name().as_str(), "_outside");
     }
 
     #[test]
@@ -683,16 +670,13 @@ mod tests {
 
             assert!(matches!(observed, NativeUnitSummary::Opaque { .. }));
 
-            assert!(observed.defined_symbols().any(|symbol| symbol.name() == Some(&entry)));
+            assert!(observed.defined_symbols().any(|symbol| symbol.as_str() == entry));
 
             assert_eq!(
                 observed
                     .references()
                     .iter()
-                    .map(|symbol| symbol
-                        .identity()
-                        .name()
-                        .expect("fixture symbol inventory must contain the selected symbol"))
+                    .map(|symbol| symbol.name().as_str())
                     .collect::<BTreeSet<_>>(),
                 BTreeSet::from([dependency.as_ref()]),
             );

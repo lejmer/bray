@@ -307,12 +307,12 @@ impl Compilation {
                 missing_foreign_data(ForeignQueryContext::Function(function.id()), ForeignDataKind::SourceAnchor)
             })?;
 
-            match native_symbols.entry(contract.symbol().identity().clone()) {
+            match native_symbols.entry(contract.symbol().name().clone()) {
                 std::collections::btree_map::Entry::Vacant(entry) => {
                     entry.insert(vec![anchor]);
                 }
                 std::collections::btree_map::Entry::Occupied(mut entry) => {
-                    diagnostics.add(duplicate_native_symbol(anchor, contract.symbol().identity(), entry.get()));
+                    diagnostics.add(duplicate_native_symbol(anchor, contract.symbol(), entry.get()));
 
                     entry.get_mut().push(anchor);
                 }
@@ -347,12 +347,12 @@ impl Compilation {
                 missing_foreign_data(ForeignQueryContext::Static(static_symbol.id()), ForeignDataKind::SourceAnchor)
             })?;
 
-            match native_symbols.entry(contract.symbol().identity().clone()) {
+            match native_symbols.entry(contract.symbol().name().clone()) {
                 std::collections::btree_map::Entry::Vacant(entry) => {
                     entry.insert(vec![anchor]);
                 }
                 std::collections::btree_map::Entry::Occupied(mut entry) => {
-                    diagnostics.add(duplicate_native_symbol(anchor, contract.symbol().identity(), entry.get()));
+                    diagnostics.add(duplicate_native_symbol(anchor, contract.symbol(), entry.get()));
 
                     entry.get_mut().push(anchor);
                 }
@@ -610,9 +610,9 @@ mod tests {
                 .as_ref()
                 .expect("fixture optional value must be present")
                 .symbol()
-                .identity()
-                .name(),
-            Some("value_native")
+                .name()
+                .as_str(),
+            "value_native"
         );
 
         assert!(
@@ -651,7 +651,7 @@ extern trusted func native_read(pos value: i32) -> i32
         };
 
         assert_eq!(contract.direction(), ForeignCallableDirection::Import);
-        assert_eq!(contract.symbol().identity().name(), Some("native_read"));
+        assert_eq!(contract.symbol().name().as_str(), "native_read");
         assert_eq!(contract.links().len(), 1);
         assert_eq!(contract.links()[0].name(), "c");
     }
@@ -705,38 +705,6 @@ func weak_export() -> i32
             .unwrap_or_else(|| panic!("weak native export must publish its contract"));
 
         assert_eq!(contract.symbol().binding(), NativeSymbolBinding::Weak);
-    }
-
-    #[test]
-    fn symbol_ordinals_are_unsupported_on_windows() {
-        let library = NonEmptySharedStr::try_new("ordinals").expect("fixture library name must be nonempty");
-
-        let options = CompilationOptions::new(
-            WorkerBudget::serial(),
-            bray_symbols::ProductKind::Library,
-            crate::SelectedTarget::for_native(bray_target::NativeTarget::X86_64WindowsMsvc),
-        )
-        .with_native_link_inputs([NativeLinkRequirement::new(library, NativeLinkKind::Dynamic)]);
-
-        let compilation = compilation_with_options(
-            r#"trusted module app;
-
-@link(name = "ordinals")
-@symbol(ordinal = 15)
-@abi(c)
-extern trusted func by_ordinal(pos value: i32) -> i32
-    uses(foreign_call);
-"#,
-            options,
-        );
-
-        let result = compilation
-            .foreign_callable_contract(source_function(&compilation, "by_ordinal"))
-            .unwrap_or_else(|error| panic!("foreign contract must be available: {error:?}"));
-
-        assert!(result.value().is_none());
-
-        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingInvalidNativeSymbolDirective);
     }
 
     #[test]
@@ -860,8 +828,8 @@ extern trusted internal async func flush(pos handle: i32, pos extra: bool) -> i3
         };
 
         assert_eq!(
-            contract.symbol().identity().name(),
-            Some(PlatformServiceRole::StandardOutputFlush.native_symbol()),
+            contract.symbol().name().as_str(),
+            PlatformServiceRole::StandardOutputFlush.native_symbol(),
         );
     }
 
@@ -978,7 +946,7 @@ extern trusted func native_read() -> i32
             panic!("valid foreign import must publish a contract");
         };
 
-        assert_eq!(contract.symbol().identity().name(), Some("native_read"));
+        assert_eq!(contract.symbol().name().as_str(), "native_read");
         assert_eq!(contract.links()[0].name(), "native");
     }
 
@@ -1080,7 +1048,7 @@ extern trusted func native_read() -> i32
             panic!("valid foreign import must publish a contract");
         };
 
-        assert_eq!(contract.symbol().identity().name(), Some("native_read"));
+        assert_eq!(contract.symbol().name().as_str(), "native_read");
     }
 
     #[test]
@@ -1155,6 +1123,40 @@ extern trusted func native_read() -> i32
                 name: bray_testing::diagnostic_name("unsupported"),
             },)
         );
+    }
+
+    #[test]
+    fn symbol_directives_require_a_name() {
+        let compilation = compilation_with_link(
+            r#"trusted module app;
+
+@link(name = "native")
+@symbol(binding = strong)
+@abi(c)
+extern trusted func native_read() -> i32
+    uses(foreign_call);
+"#,
+            "native",
+        );
+
+        let result = compilation
+            .foreign_callable_contract(source_function(&compilation, "native_read"))
+            .unwrap_or_else(|error| panic!("foreign contract query must complete: {error:?}"));
+
+        assert!(result.value().is_none());
+
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingInvalidNativeSymbolDirective);
+
+        let diagnostic = result.diagnostics().iter().next().expect("the missing name must be diagnosed");
+
+        assert!(diagnostic.args().iter().any(|argument| matches!(
+            argument.value(),
+            DiagnosticArgValue::NativeSymbolDirectiveProblem(
+                bray_diagnostics::DiagnosticNativeSymbolDirectiveProblem::Argument(
+                    bray_diagnostics::DiagnosticDirectiveArgumentProblem::Missing { .. }
+                )
+            )
+        )));
     }
 
     #[test]

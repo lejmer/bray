@@ -306,7 +306,7 @@ fn with_unowned_providers(
                 .filter(|definition| definition.selection() != &NativeDefinitionSelection::Fallback)
             {
                 providers
-                    .entry(definition.symbol().identity())
+                    .entry(definition.symbol().name())
                     .or_default()
                     .push(NativeUnitLocation { artifact, digest: unit.digest() });
             }
@@ -326,7 +326,7 @@ fn with_unowned_providers(
             .expect("selected dependency must belong to its native index");
 
         for reference in unit.summary().references() {
-            let Some(candidates) = providers.get(reference.identity()) else {
+            let Some(candidates) = providers.get(reference.name()) else {
                 continue;
             };
 

@@ -99,12 +99,7 @@ callback, code pointer, data pointer, borrow, or owned dynamic-symbol view retai
 
 `@symbol(...)` describes the target symbol identity and resolution policy for callable and data declarations.
 
-Exactly one of these identity options is supplied:
-
-- `name = "..."` selects an exact target symbol name
-- `ordinal = N` selects a target-supported symbol ordinal
-
-The optional standard options are:
+The required option `name = "..."` selects an exact target symbol name. The optional standard options are:
 
 - `version = "..."`
 - `binding = strong` or `binding = weak`
@@ -120,11 +115,11 @@ unresolved.
 Weak binding controls target link selection. Optional presence controls whether an unresolved symbol is accepted. They
 are independent contracts.
 
-The selected target profile validates which names, ordinals, versions, bindings, presence modes, import forms, export
-forms, and combinations are available. `presence = optional` is available for imported data symbols, whose raw-pointer
-access can represent absence. Imported callable declarations use required presence, while optional dynamically loaded
-functions use a raw function pointer obtained through the native symbol owner's checked lookup and conversion. An export
-always defines its symbol.
+The selected target profile validates which names, versions, bindings, presence modes, import forms, export forms, and
+combinations are available. `presence = optional` is available for imported data symbols, whose raw-pointer access can
+represent absence. Imported callable declarations use required presence, while optional dynamically loaded functions use
+a raw function pointer obtained through the native symbol owner's checked lookup and conversion. An export always
+defines its symbol.
 
 ## Dynamic data and code symbols
 

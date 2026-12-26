@@ -64,8 +64,7 @@ pub(super) fn native_resolution_detail(
             failure_detail(
                 reason,
                 [crate::fact::diagnostic_context::name_field(
-                    "symbol",
-                    symbol.identity(),
+                    "symbol", symbol,
                 )],
             )
         }

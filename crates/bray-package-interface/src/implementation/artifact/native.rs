@@ -194,11 +194,9 @@ fn symbol_in_unit(unit: &NativeUnit, symbol: &str) -> bool {
     match unit.summary() {
         NativeUnitSummary::Exact { definitions, .. } => definitions
             .iter()
-            .any(|definition| definition.symbol().identity().name() == Some(symbol)),
+            .any(|definition| definition.symbol().name().as_str() == symbol),
         NativeUnitSummary::Opaque { .. } => unit.kind() == NativeUnitKind::OpaqueArchive,
-        NativeUnitSummary::LazyArchive { provided, .. } => {
-            provided.iter().any(|identity| identity.name() == Some(symbol))
-        }
+        NativeUnitSummary::LazyArchive { provided, .. } => provided.iter().any(|name| name.as_str() == symbol),
     }
 }
 

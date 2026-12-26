@@ -424,7 +424,7 @@ fn packed_native_index_above_sixteen_mib_has_its_own_bounded_metadata_budget() {
 
             NativeDefinition::new(
                 NativeSymbolContract::new(
-                    bray_symbols::NativeSymbolIdentity::Name(name),
+                    name,
                     None,
                     bray_symbols::NativeSymbolBinding::Strong,
                     bray_symbols::NativeSymbolPresence::Required,

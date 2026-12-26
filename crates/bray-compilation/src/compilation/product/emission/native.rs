@@ -18,7 +18,7 @@ use bray_package_interface::{
     InterfaceValidationLimits, PackageImplementationArtifact, PackageImplementationSpecializationKey,
     PackageInterfaceExportBundle,
 };
-use bray_symbols::{NativeSymbolIdentity, SymbolKeyData};
+use bray_symbols::SymbolKeyData;
 use bray_target::{NativeTarget, ObjectFormat};
 
 use super::diagnostics::ProductEmissionErrorKind;
@@ -489,15 +489,9 @@ fn exact_native_binding_symbol(
     definitions: &[bray_native_artifact::NativeDefinition],
     object_name: &str,
 ) -> Option<NonEmptySharedStr> {
-    // NativeUnit canonicalization orders names lexically before ordinal identities.
-    let position = definitions
-        .partition_point(|definition| definition.symbol().identity().name().is_some_and(|name| name < object_name));
-
-    let definition = definitions.get(position)?;
-
-    let NativeSymbolIdentity::Name(name) = definition.symbol().identity() else {
-        return None;
-    };
+    // A unit orders its definitions by name.
+    let position = definitions.partition_point(|definition| definition.symbol().name().as_str() < object_name);
+    let name = definitions.get(position)?.symbol().name();
 
     (name.as_str() == object_name).then(|| name.clone())
 }
@@ -657,9 +651,7 @@ mod tests {
     use bray_native_artifact::{
         NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeUnit, NativeUnitKind, NativeUnitSummary,
     };
-    use bray_symbols::{
-        NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence, PackageIdentity,
-    };
+    use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence, PackageIdentity};
 
     use super::{bitcode_groups, exact_native_binding_symbol};
     use crate::compilation::product::codegen::reuse::SelectedNativePayload;
@@ -827,17 +819,8 @@ mod tests {
     }
 
     #[test]
-    fn exact_binding_names_ignore_versions_and_selection_and_skip_ordinals() {
+    fn exact_binding_names_ignore_versions_and_selection() {
         let unit = exact_unit([
-            NativeDefinition::new(
-                NativeSymbolContract::new(
-                    NativeSymbolIdentity::Ordinal(17),
-                    None,
-                    NativeSymbolBinding::Strong,
-                    NativeSymbolPresence::Required,
-                ),
-                NativeDefinitionSelection::Ordinary,
-            ),
             definition("zeta", None, NativeDefinitionSelection::Ordinary),
             definition("beta", Some("V2"), NativeDefinitionSelection::Ordinary),
             definition("alpha", None, NativeDefinitionSelection::Ordinary),
@@ -848,9 +831,9 @@ mod tests {
             panic!("test unit must have exact definitions");
         };
 
-        for candidate in ["", "17", "aardvark", "alpha", "beta", "delta", "zeta", "zz"] {
+        for candidate in ["", "aardvark", "alpha", "beta", "delta", "zeta", "zz"] {
             let expected = definitions.iter().find_map(|definition| {
-                let name = definition.symbol().identity().name()?;
+                let name = definition.symbol().name().as_str();
 
                 (name == candidate).then(|| name.to_owned())
             });
@@ -878,7 +861,7 @@ mod tests {
         };
 
         for definition in definitions.iter() {
-            let expected = definition.symbol().identity().name().expect("test definition must have a name");
+            let expected = definition.symbol().name().as_str();
 
             let actual = exact_native_binding_symbol(definitions, expected)
                 .expect("every named definition in the mandatory unit must resolve");
@@ -893,7 +876,7 @@ mod tests {
     fn definition(name: &str, version: Option<&str>, selection: NativeDefinitionSelection) -> NativeDefinition {
         NativeDefinition::new(
             NativeSymbolContract::new(
-                NativeSymbolIdentity::Name(shared_name(name)),
+                shared_name(name),
                 version.map(shared_name),
                 NativeSymbolBinding::Weak,
                 NativeSymbolPresence::Required,

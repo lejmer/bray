@@ -353,7 +353,7 @@ func main() -> i32
         assert_eq!(
             definitions
                 .iter()
-                .filter(|definition| definition.symbol().identity().name() == Some(name.as_str()))
+                .filter(|definition| definition.symbol().name().as_str() == name.as_str())
                 .count(),
             1,
             "static definition {name} must have one owning unit"
@@ -402,7 +402,7 @@ func main() -> i32
         })
         .filter_map(|definition| match definition.selection() {
             bray_native_artifact::NativeDefinitionSelection::Comdat { rule, .. } => {
-                Some((definition.symbol().identity().name()?.to_owned(), *rule))
+                Some((definition.symbol().name().as_str().to_owned(), *rule))
             }
             _ => None,
         })

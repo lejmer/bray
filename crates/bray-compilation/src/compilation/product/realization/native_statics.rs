@@ -75,7 +75,7 @@ impl Compilation {
                     let mut hasher = StableDigestHasher::new();
 
                     hasher.write(b"bray.codegen-native-storage-reference");
-                    contract.symbol.identity().hash(&mut hasher);
+                    contract.symbol.name().hash(&mut hasher);
                     dependencies.insert(hasher.finalize());
 
                     independent |= contract.symbol.presence() == bray_symbols::NativeSymbolPresence::Optional
@@ -172,11 +172,8 @@ impl Compilation {
                 let pointee_type =
                     self.resolve_codegen_type(template.value().declared_type(), selected.substitution(), cancellation)?;
 
-                let name = contract
-                    .symbol
-                    .object_name()
-                    .and_then(BinarySymbolName::try_new)
-                    .unwrap_or_else(|| panic!("checked native InvalidSymbolName contract failed"));
+                let name = BinarySymbolName::try_new(contract.symbol.object_name())
+                    .expect("checked native static must have a valid symbol name");
 
                 mappings.push(CodegenNativeStaticMapping::new(
                     instance.key().clone(),

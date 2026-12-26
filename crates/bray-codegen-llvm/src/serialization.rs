@@ -213,7 +213,7 @@ mod tests {
                         unit.summary()
                             .references()
                             .iter()
-                            .any(|reference| { reference.identity().name() == Some(symbol) })
+                            .any(|reference| { reference.name().as_str() == symbol })
                     );
                 }
 

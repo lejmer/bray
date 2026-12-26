@@ -323,12 +323,8 @@ impl DiagnosticNameSource for ModulePathKey {
     }
 }
 
-/// Ordinal native symbols use the `@ordinal` export spelling.
-impl DiagnosticNameSource for crate::NativeSymbolIdentity {
+impl DiagnosticNameSource for crate::NativeSymbolContract {
     fn diagnostic_name(&self) -> Cow<'_, str> {
-        match self {
-            Self::Name(name) => Cow::Borrowed(name.as_str()),
-            Self::Ordinal(ordinal) => Cow::Owned(format!("@{ordinal}")),
-        }
+        Cow::Borrowed(self.name().as_str())
     }
 }

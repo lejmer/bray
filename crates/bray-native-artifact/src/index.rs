@@ -100,7 +100,7 @@ impl NativeArtifactIndex {
                 }
 
                 if definitions.windows(2).any(|pair| {
-                    pair[0].symbol().identity() == pair[1].symbol().identity()
+                    pair[0].symbol().name() == pair[1].symbol().name()
                         && pair[0].symbol().version() == pair[1].symbol().version()
                 }) {
                     return Err(NativeIndexError::DuplicateDefinition(unit.digest()));
@@ -112,7 +112,7 @@ impl NativeArtifactIndex {
                         NativeDefinitionSelection::Comdat {
                             associative_with: Some(parent),
                             ..
-                        } if !definitions.iter().any(|candidate| candidate.symbol().identity() == parent)
+                        } if !definitions.iter().any(|candidate| candidate.symbol().name() == parent)
                     )
                 }) {
                     return Err(NativeIndexError::InvalidAssociation(unit.digest()));
@@ -477,8 +477,7 @@ mod tests {
 
     use bray_base::NonEmptySharedStr;
     use bray_symbols::{
-        NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity,
-        NativeSymbolPresence,
+        NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence,
     };
     use bray_target::NativeTarget;
 
@@ -498,12 +497,12 @@ mod tests {
     }
 
     fn symbol(
-        identity: NativeSymbolIdentity,
+        symbol: NonEmptySharedStr,
         version: Option<&str>,
         binding: NativeSymbolBinding,
         presence: NativeSymbolPresence,
     ) -> NativeSymbolContract {
-        NativeSymbolContract::new(identity, version.map(name), binding, presence)
+        NativeSymbolContract::new(symbol, version.map(name), binding, presence)
     }
 
     fn exact(
@@ -536,7 +535,7 @@ mod tests {
         let archive_id = digest(&archive);
 
         let definition = symbol(
-            NativeSymbolIdentity::Name(name("entry")),
+            name("entry"),
             Some("VERSION_2"),
             NativeSymbolBinding::Strong,
             NativeSymbolPresence::Required,
@@ -548,14 +547,14 @@ mod tests {
                 NativeDefinition::new(
                     definition.clone(),
                     NativeDefinitionSelection::Comdat {
-                        group: NativeSymbolIdentity::Name(name("group")),
+                        group: name("group"),
                         rule: NativeComdatSelection::ExactMatch,
-                        associative_with: Some(NativeSymbolIdentity::Ordinal(17)),
+                        associative_with: Some(name("associated")),
                     },
                 ),
                 NativeDefinition::new(
                     symbol(
-                        NativeSymbolIdentity::Ordinal(17),
+                        name("associated"),
                         None,
                         NativeSymbolBinding::Weak,
                         NativeSymbolPresence::Required,
@@ -564,7 +563,7 @@ mod tests {
                 ),
             ],
             vec![symbol(
-                NativeSymbolIdentity::Ordinal(23),
+                name("optional"),
                 None,
                 NativeSymbolBinding::Weak,
                 NativeSymbolPresence::Optional,
@@ -586,7 +585,7 @@ mod tests {
             archive_id,
             NativeUnitKind::OpaqueArchive,
             NativeUnitSummary::opaque([symbol(
-                NativeSymbolIdentity::Name(name("external_boundary")),
+                name("external_boundary"),
                 None,
                 NativeSymbolBinding::Strong,
                 NativeSymbolPresence::Required,
@@ -622,13 +621,9 @@ mod tests {
     #[test]
     fn opaque_member_inventory_roundtrips_without_suppressing_deferred_providers() {
         use bray_base::NonEmptySharedStr;
-        use bray_symbols::{NativeSymbolContract, NativeSymbolIdentity};
+        use bray_symbols::NativeSymbolContract;
 
-        let name = |value: &str| {
-            NativeSymbolIdentity::Name(
-                NonEmptySharedStr::try_new(value).expect("fixture non empty shared str must be valid"),
-            )
-        };
+        let name = |value: &str| NonEmptySharedStr::try_new(value).expect("fixture non empty shared str must be valid");
 
         let required = |value: &str| {
             NativeSymbolContract::required_name(
@@ -686,7 +681,7 @@ mod tests {
 
     #[test]
     fn opaque_constructors_publish_unique_provider_and_reference_sets() {
-        let provider = NativeSymbolIdentity::Name(name("provided"));
+        let provider = name("provided");
         let reference = NativeSymbolContract::required_name(name("external"));
 
         for summary in [
@@ -1049,16 +1044,11 @@ mod tests {
         let orphan = exact(
             digest(b"orphan association"),
             vec![NativeDefinition::new(
-                symbol(
-                    NativeSymbolIdentity::Name(name("child")),
-                    None,
-                    NativeSymbolBinding::Strong,
-                    NativeSymbolPresence::Required,
-                ),
+                symbol(name("child"), None, NativeSymbolBinding::Strong, NativeSymbolPresence::Required),
                 NativeDefinitionSelection::Comdat {
-                    group: NativeSymbolIdentity::Name(name("group")),
+                    group: name("group"),
                     rule: NativeComdatSelection::Any,
-                    associative_with: Some(NativeSymbolIdentity::Name(name("missing_parent"))),
+                    associative_with: Some(name("missing_parent")),
                 },
             )],
             Vec::new(),
@@ -1134,17 +1124,8 @@ mod tests {
             let unit = exact(
                 id,
                 vec![NativeDefinition::new(
-                    symbol(
-                        NativeSymbolIdentity::Name(name("entry")),
-                        None,
-                        NativeSymbolBinding::Strong,
-                        NativeSymbolPresence::Required,
-                    ),
-                    NativeDefinitionSelection::Comdat {
-                        group: NativeSymbolIdentity::Name(name("group")),
-                        rule,
-                        associative_with: None,
-                    },
+                    symbol(name("entry"), None, NativeSymbolBinding::Strong, NativeSymbolPresence::Required),
+                    NativeDefinitionSelection::Comdat { group: name("group"), rule, associative_with: None },
                 )],
                 Vec::new(),
                 Vec::new(),
@@ -1176,7 +1157,7 @@ mod large_metadata_tests {
     use crate::{NativeContentDigest, NativeUnit, NativeUnitKind, NativeUnitSummary};
     use crate::{NativeDefinition, NativeDefinitionSelection};
     use bray_base::NonEmptySharedStr;
-    use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence};
+    use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence};
     use bray_target::NativeTarget;
 
     #[test]
@@ -1195,7 +1176,7 @@ mod large_metadata_tests {
                 NativeUnitSummary::Exact {
                     definitions: vec![NativeDefinition::new(
                         NativeSymbolContract::new(
-                            NativeSymbolIdentity::Name(symbol),
+                            symbol,
                             None,
                             NativeSymbolBinding::Strong,
                             NativeSymbolPresence::Required,
