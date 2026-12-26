@@ -86,6 +86,8 @@ define_diagnostic_categories! {
     ProjectManifestUnknownSourceRoot,
     /// A Bray product selects a target not declared by its workspace.
     ProjectManifestUnknownTarget,
+    /// A Bray workspace target selects a CPU that the target does not offer.
+    ProjectManifestUnknownCpu,
     /// A Bray target predicate names a property outside the language-defined target profile.
     ProjectManifestUnknownTargetPredicateProperty,
     /// A Bray target predicate supplies a literal category its property does not accept.
@@ -918,6 +920,7 @@ impl DiagnosticKind {
             Self::ProjectManifestUndeclaredFeature => 1225,
             Self::ProjectManifestUnknownSourceRoot => 1226,
             Self::ProjectManifestUnknownTarget => 1227,
+            Self::ProjectManifestUnknownCpu => 1241,
             Self::ProjectManifestUnknownTargetPredicateProperty => 1228,
             Self::ProjectManifestTargetPredicateValueKindMismatch => 1237,
             Self::ProjectManifestUnexpectedTestedLibrary => 1229,
@@ -1357,6 +1360,7 @@ impl DiagnosticKind {
             Self::ProjectManifestUndeclaredFeature => "project_manifest_undeclared_feature",
             Self::ProjectManifestUnknownSourceRoot => "project_manifest_unknown_source_root",
             Self::ProjectManifestUnknownTarget => "project_manifest_unknown_target",
+            Self::ProjectManifestUnknownCpu => "project_manifest_unknown_cpu",
             Self::ProjectManifestUnknownTargetPredicateProperty => "project_manifest_unknown_target_predicate_property",
             Self::ProjectManifestTargetPredicateValueKindMismatch => {
                 "project_manifest_target_predicate_value_kind_mismatch"

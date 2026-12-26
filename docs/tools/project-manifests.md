@@ -75,6 +75,25 @@ The workspace manifest records the complete package inventory and build-wide sel
 root. Target entries map a workspace-local defined name to an exact compiler-facing target identity. No target is
 inferred from the host.
 
+A target entry can also select the oldest CPU that the program has to run on:
+
+```json
+{
+  "name": "modern",
+  "identity": "x86_64-unknown-linux-gnu",
+  "cpu": "x86-64-v3"
+}
+```
+
+Without `cpu`, the program runs on every CPU of the target. A newer CPU can make a program faster, but the program then
+fails on older machines. The specification lists the [CPUs of each target][target-cpus]. `native` is not one of them,
+because the same project would then build a different program on each machine.
+
+[target-cpus]: ../language/targets-layout-abi-and-raw-memory/target-control-and-inline-assembly.md#target-properties-and-feature-gates
+
+Several entries can have the same identity when their CPUs differ. A product that selects all of them is built once for
+each. The standard library and the runtime are always the ones built for the oldest CPU.
+
 The optional workspace `package` object supplies metadata that package manifests may explicitly inherit. Its `version`
 is a Semantic Versioning value. The workspace itself is not a package and does not acquire a package identity or version
 from this object.

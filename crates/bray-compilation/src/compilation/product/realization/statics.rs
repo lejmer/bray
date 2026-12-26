@@ -371,10 +371,9 @@ impl Compilation {
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<(CodegenStaticInstanceKey, BinarySymbolName), CodegenPreparationError> {
-        // The static identity retains the immutable target independently of the caller.
         let key = CodegenStaticInstanceKey::new(
             self.static_cleanup_order_key(instance, cancellation)?,
-            owner.key().target().clone(),
+            owner.key().target(),
             self.static_instance_template(instance.template().declaration())?
                 .value()
                 .duration(),

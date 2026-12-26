@@ -1,7 +1,7 @@
 use super::WorkspaceError;
 use super::sources::{WorkspaceSource, absolute_path, workspace_source};
 use super::state::{EncodedProduct, ProductState, Workspace};
-use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput};
+use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput, SelectedTarget};
 use bray_package_interface::{
     InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationLimits, InterfaceValidationPolicy,
     PackageImplementationArtifact, PackageImplementationArtifactBuildError, encode_package_interface,
@@ -11,7 +11,7 @@ use bray_source::{SourceInput, SourceOrigin};
 use bray_symbols::ProductIdentity;
 use bray_tooling::{
     ProductCompilationInputs, direct_product_dependencies, package_interface_export_request, product_dependencies,
-    project_interface_path, selected_target, source_inputs_from_file_arguments,
+    project_interface_path, source_inputs_from_file_arguments,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
@@ -51,7 +51,7 @@ impl Workspace {
 
         let product = self.project_product(identity).cloned().ok_or(WorkspaceError::ProductNotFound)?;
 
-        for dependency in direct_product_dependencies(&self.graph, &product, &self.target) {
+        for dependency in direct_product_dependencies(&self.graph, &product, self.target) {
             self.ensure_product_loaded(&dependency)?;
         }
 
@@ -107,10 +107,7 @@ impl Workspace {
         let dependencies = products
             .iter()
             .map(|(identity, product)| {
-                (
-                    identity.clone(),
-                    direct_product_dependencies(&self.graph, product, &self.target),
-                )
+                (identity.clone(), direct_product_dependencies(&self.graph, product, self.target))
             })
             .collect::<BTreeMap<_, _>>();
 
@@ -194,7 +191,7 @@ impl Workspace {
         product: &ProjectProduct,
         sources: Vec<SourceInput>,
     ) -> Result<CompilationRequest, WorkspaceError> {
-        let target = selected_target(&self.target).ok_or(WorkspaceError::UnsupportedTarget)?;
+        let target = SelectedTarget::for_native(self.target);
         let options = CompilationOptions::new(self.worker_budget, product.kind(), target);
 
         let mut request =
@@ -217,13 +214,13 @@ impl Workspace {
     }
 
     fn dependency_interfaces(&self, product: &ProjectProduct) -> Result<Vec<DependencyInterfaceInput>, WorkspaceError> {
-        product_dependencies(&self.graph, product, &self.target)
+        product_dependencies(&self.graph, product, self.target)
             .iter()
             .map(|identity| {
                 let interface_product = InterfaceProductIdentity::try_new(identity.name())
                     .ok_or_else(|| WorkspaceError::InvalidDependencyIdentity(identity.clone()))?;
 
-                let path = project_interface_path(&self.graph, &self.root, identity, &self.target)
+                let path = project_interface_path(&self.graph, &self.root, identity, self.target)
                     .ok_or_else(|| WorkspaceError::MissingDependencyPath(identity.clone()))?;
 
                 let dependency = self

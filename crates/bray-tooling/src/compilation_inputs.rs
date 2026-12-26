@@ -13,7 +13,7 @@ use bray_standard_library::{
     PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY, StandardLibraryRoot,
 };
 use bray_symbols::{PackageIdentity, ProductIdentity};
-use bray_target::TargetIdentity;
+use bray_target::BuildTarget;
 
 /// The inputs apart from sources that decide how one product compiles.
 ///
@@ -125,7 +125,7 @@ pub fn load_workspace_graph(
 pub fn product_dependencies(
     graph: &ProjectGraph,
     product: &ProjectProduct,
-    target: &TargetIdentity,
+    target: BuildTarget,
 ) -> BTreeSet<ProductIdentity> {
     let mut dependencies = BTreeSet::new();
     let mut pending = direct_product_dependencies(graph, product, target);
@@ -153,7 +153,7 @@ pub fn product_dependencies(
 pub fn direct_product_dependencies(
     graph: &ProjectGraph,
     product: &ProjectProduct,
-    target: &TargetIdentity,
+    target: BuildTarget,
 ) -> BTreeSet<ProductIdentity> {
     let standard_library_source = graph.source_authority().is_standard_library();
 
@@ -317,7 +317,7 @@ mod tests {
             .find(|product| product.identity().name() == "api")
             .expect("the standard library has an API test product");
 
-        let target = api.targets().first().expect("the API test product has a target");
+        let target = *api.targets().first().expect("the API test product has a target");
         let tested = api.tested_library().expect("the API test product tests a library");
 
         assert!(direct_product_dependencies(&graph, api, target).contains(tested));

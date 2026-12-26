@@ -174,7 +174,7 @@ fn maintenance_removes_uncommitted_first_publication_and_abandoned_staging() {
     let operation = crate::ManagedOperation::begin(
         output.path(),
         plan.request().product(),
-        plan.request().target(),
+        bray_target::NativeTarget::X86_64LinuxGnu.into(),
         &never_cancelled,
     )
     .expect("fixture operation must begin successfully");

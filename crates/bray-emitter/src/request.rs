@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bray_runtime_interface::ExecutableHostContract;
-use bray_target::TargetIdentity;
+use bray_target::{TargetCpu, TargetIdentity};
 
 use crate::{
     ArtifactKind, ArtifactRequirement, ManagedArtifactPath, OutputSinkId, ProductIdentity, ProductKind,
@@ -137,6 +137,7 @@ pub struct EmissionRequest {
     destination: RequestedArtifactDestination,
     artifacts: Arc<[RequestedArtifact]>,
     replacement: ReplacementPolicy,
+    storage_cpu: Option<TargetCpu>,
     storage_profile: Option<Arc<str>>,
     build_identity: Option<crate::ProductBuildIdentity>,
 }
@@ -188,9 +189,17 @@ impl EmissionRequest {
             destination,
             artifacts: artifacts.into(),
             replacement,
+            storage_cpu: None,
             storage_profile: None,
             build_identity: None,
         })
+    }
+
+    /// Records the CPU that the product is built for, for storage selection and accounting.
+    pub fn with_storage_cpu(mut self, cpu: TargetCpu) -> Self {
+        self.storage_cpu = Some(cpu);
+
+        self
     }
 
     /// Records the host-selected build profile for retention and storage accounting.
@@ -210,6 +219,11 @@ impl EmissionRequest {
     /// Returns the identity chain required to reuse this product generation.
     pub const fn build_identity(&self) -> Option<&crate::ProductBuildIdentity> {
         self.build_identity.as_ref()
+    }
+
+    /// Returns the CPU used for storage selection and accounting.
+    pub const fn storage_cpu(&self) -> Option<TargetCpu> {
+        self.storage_cpu
     }
 
     /// Returns the host-selected profile identity used for storage retention and accounting.

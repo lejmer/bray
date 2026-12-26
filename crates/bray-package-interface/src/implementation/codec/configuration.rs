@@ -4,7 +4,7 @@ use bray_runtime_interface::{
     RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
 };
 use bray_target::{
-    Endianness, ObjectFormat, TargetArchitecture, TargetIdentity, TargetMachineProperties,
+    Endianness, ObjectFormat, TargetArchitecture, TargetCpu, TargetIdentity, TargetMachineProperties,
     TargetMachinePropertiesError, TargetPropertyKind,
 };
 use std::hash::Hasher;
@@ -87,6 +87,7 @@ pub(super) fn read_configuration(
 
 fn write_target_properties(encoder: &mut WireEncoder, target: &PackageImplementationTargetProperties) {
     write_string(encoder, target.identity().as_str());
+    write_cpu(encoder, target.cpu());
     write_machine(encoder, target.machine());
     encoder.write_u16(u16::try_from(target.properties().len()).unwrap_or(u16::MAX));
 
@@ -124,6 +125,7 @@ fn read_target_properties(
         TargetIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::TargetIdentity)?)
             .expect("the string reader rejects an empty string");
 
+    let cpu = read_cpu(reader)?;
     let machine = read_machine(reader)?;
 
     let count = usize::from(reader.read_u16().map_err(wire_error(InterfaceValidationField::RecordCount))?);
@@ -200,24 +202,49 @@ fn read_target_properties(
         properties.push(PackageImplementationTargetProperty::new(kind, value));
     }
 
-    PackageImplementationTargetProperties::try_from_parts(identity, machine, properties).map_err(|error| match error {
-        TargetPropertiesError::ValueKind { property, expected, actual } => {
-            malformed(crate::InterfaceMalformedCause::TargetPropertyValueKind { property, expected, actual })
-        }
-        TargetPropertiesError::MachineMismatch(kind) => {
-            let defect = match kind {
-                TargetPropertyKind::IdentityName => Defect::TargetIdentityNameMismatch,
-                TargetPropertyKind::IdentityArchitecture => Defect::TargetArchitectureMismatch,
-                TargetPropertyKind::PointerBits => Defect::TargetPointerBitsMismatch,
-                TargetPropertyKind::PointerBytes => Defect::TargetPointerBytesMismatch,
-                TargetPropertyKind::EndianLittle => Defect::TargetLittleEndianMismatch,
-                TargetPropertyKind::EndianBig => Defect::TargetBigEndianMismatch,
-                kind => unreachable!("only machine-derived properties can disagree with the machine: {kind:?}"),
-            };
+    PackageImplementationTargetProperties::try_from_parts(identity, cpu, machine, properties).map_err(|error| {
+        match error {
+            TargetPropertiesError::ValueKind { property, expected, actual } => {
+                malformed(crate::InterfaceMalformedCause::TargetPropertyValueKind { property, expected, actual })
+            }
+            TargetPropertiesError::MachineMismatch(kind) => {
+                let defect = match kind {
+                    TargetPropertyKind::IdentityName => Defect::TargetIdentityNameMismatch,
+                    TargetPropertyKind::IdentityArchitecture => Defect::TargetArchitectureMismatch,
+                    TargetPropertyKind::PointerBits => Defect::TargetPointerBitsMismatch,
+                    TargetPropertyKind::PointerBytes => Defect::TargetPointerBytesMismatch,
+                    TargetPropertyKind::EndianLittle => Defect::TargetLittleEndianMismatch,
+                    TargetPropertyKind::EndianBig => Defect::TargetBigEndianMismatch,
+                    kind => unreachable!("only machine-derived properties can disagree with the machine: {kind:?}"),
+                };
 
-            invalid_semantic_value(InterfaceValidationField::TargetProperty, defect)
+                invalid_semantic_value(InterfaceValidationField::TargetProperty, defect)
+            }
         }
     })
+}
+
+fn write_cpu(encoder: &mut WireEncoder, cpu: TargetCpu) {
+    encoder.write_u8(match cpu {
+        TargetCpu::Generic => 0,
+        TargetCpu::X86_64 => 1,
+        TargetCpu::X86_64V2 => 2,
+        TargetCpu::X86_64V3 => 3,
+        TargetCpu::X86_64V4 => 4,
+        TargetCpu::AppleM1 => 5,
+    });
+}
+
+fn read_cpu(reader: &mut WireReader<'_>) -> Result<TargetCpu, InterfaceValidationError> {
+    match reader.read_u8().map_err(wire_error(InterfaceValidationField::Cpu))? {
+        0 => Ok(TargetCpu::Generic),
+        1 => Ok(TargetCpu::X86_64),
+        2 => Ok(TargetCpu::X86_64V2),
+        3 => Ok(TargetCpu::X86_64V3),
+        4 => Ok(TargetCpu::X86_64V4),
+        5 => Ok(TargetCpu::AppleM1),
+        actual => Err(invalid_discriminant(InterfaceValidationField::Cpu, u64::from(actual))),
+    }
 }
 
 fn write_machine(encoder: &mut WireEncoder, machine: &TargetMachineProperties) {

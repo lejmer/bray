@@ -84,6 +84,12 @@ impl Compilation {
                 package: bray_profile::ProfileText::of(&package_identity),
                 product,
                 target: bray_profile::ProfileText::of(options.selected_target().profile().identity()),
+                cpu: bray_profile::ProfileText::key(
+                    options
+                        .selected_target()
+                        .build_target()
+                        .map_or("custom", |target| target.cpu().as_str()),
+                ),
             };
 
             (configuration, context)

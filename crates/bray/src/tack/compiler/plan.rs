@@ -4,7 +4,7 @@ use std::path::Path;
 use bray_diagnostics::{DiagnosticBag, DiagnosticProjectCommandFailure, DiagnosticProjectOperation};
 use bray_project::ProjectProduct;
 use bray_symbols::ProductIdentity;
-use bray_target::TargetIdentity;
+use bray_target::BuildTarget;
 
 use super::traversal::ProjectCompiler;
 use crate::tack::error::operation_diagnostics;
@@ -111,7 +111,7 @@ impl<'project> ProjectCompiler<'project> {
     fn progress_packages(
         &self,
         product: &ProjectProduct,
-        target: &TargetIdentity,
+        target: BuildTarget,
         dependencies: &BTreeSet<ProductIdentity>,
         evidence: Option<&crate::tack::identity::TestProductBuildEvidence>,
         configuration: TackBuildConfiguration,

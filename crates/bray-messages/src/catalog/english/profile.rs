@@ -19,10 +19,11 @@ pub(crate) fn summary(report: &CompilationProfileReport) -> String {
 
     let _ = writeln!(
         output,
-        "Compiler profile: {}/{} ({})",
+        "Compiler profile: {}/{} ({}, {})",
         report.context.package.as_str(),
         report.context.product.as_str(),
-        report.context.target.as_str()
+        report.context.target.as_str(),
+        report.context.cpu.as_str()
     );
 
     let _ = writeln!(
@@ -81,10 +82,11 @@ pub(crate) fn comparison(comparison: CompilationProfileComparison<'_>) -> String
 
     let _ = writeln!(
         output,
-        "Compiler profile comparison: {}/{} ({})",
+        "Compiler profile comparison: {}/{} ({}, {})",
         after.context.package.as_str(),
         after.context.product.as_str(),
-        after.context.target.as_str()
+        after.context.target.as_str(),
+        after.context.cpu.as_str()
     );
 
     let _ = writeln!(

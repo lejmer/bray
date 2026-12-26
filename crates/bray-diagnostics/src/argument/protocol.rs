@@ -192,6 +192,8 @@ pub enum DiagnosticArgName {
     InterfaceValidationFailure,
     /// Exact invalid command selection.
     ProjectSelectionProblem,
+    /// CPU name that the selected target does not offer.
+    UnavailableCpu,
     /// Exact structured project command failure.
     ProjectCommandFailure,
     /// Exact source-generator failure.
@@ -395,6 +397,7 @@ impl DiagnosticArgName {
             Self::InterfaceSemanticProblem => "interface_semantic_problem",
             Self::InterfaceValidationFailure => "interface_validation_failure",
             Self::ProjectSelectionProblem => "project_selection_problem",
+            Self::UnavailableCpu => "unavailable_cpu",
             Self::ProjectGeneratorFailure => "project_generator_failure",
             Self::ProjectCommandFailure => "project_command_failure",
             Self::ProjectManifestField => "project_manifest_field",
@@ -517,6 +520,8 @@ pub enum DiagnosticArgValue {
     InterfaceValidationFailure(crate::DiagnosticInterfaceValidationFailure),
     /// Exact invalid command selection.
     ProjectSelectionProblem(crate::DiagnosticProjectSelectionProblem),
+    /// CPU name that the selected target does not offer.
+    UnavailableCpu(crate::DiagnosticUnavailableCpu),
     /// Exact structured project command failure.
     ProjectCommandFailure(crate::DiagnosticProjectCommandFailure),
     /// Exact source-generator failure.

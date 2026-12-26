@@ -1,5 +1,7 @@
+use std::hash::Hash;
+
 use crate::{
-    TargetIdentity, TargetMachineProperties, TargetProperties, TargetPropertyKind, TargetPropertyValue,
+    TargetCpu, TargetIdentity, TargetMachineProperties, TargetProperties, TargetPropertyKind, TargetPropertyValue,
     TargetScalarKind,
 };
 
@@ -7,6 +9,7 @@ use crate::{
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TargetProfile {
     identity: TargetIdentity,
+    cpu: TargetCpu,
     machine: TargetMachineProperties,
     properties: TargetProperties,
 }
@@ -79,6 +82,8 @@ impl std::error::Error for TargetProfileBuildError {}
 
 impl TargetProfile {
     /// Creates a target profile when its complete property groups are mutually consistent.
+    ///
+    /// The profile covers every CPU of its architecture.
     pub fn try_new(
         identity: TargetIdentity,
         machine: TargetMachineProperties,
@@ -152,12 +157,33 @@ impl TargetProfile {
             }
         }
 
-        Ok(Self { identity, machine, properties })
+        Ok(Self {
+            identity,
+            cpu: TargetCpu::oldest(machine.architecture()),
+            machine,
+            properties,
+        })
     }
 
     /// Returns the stable identity of this target profile.
     pub const fn identity(&self) -> &TargetIdentity {
         &self.identity
+    }
+
+    /// Returns the oldest CPU that a program for this profile has to run on.
+    pub const fn cpu(&self) -> TargetCpu {
+        self.cpu
+    }
+
+    pub(crate) fn with_cpu(self, cpu: TargetCpu) -> Self {
+        Self { cpu, ..self }
+    }
+
+    /// Hashes everything except the CPU, which a program built for another CPU can differ in.
+    pub fn hash_platform(&self, state: &mut impl std::hash::Hasher) {
+        self.identity.hash(state);
+        self.machine.hash(state);
+        self.properties.hash(state);
     }
 
     /// Returns the target's validated machine properties.

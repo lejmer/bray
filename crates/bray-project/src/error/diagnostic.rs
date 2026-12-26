@@ -75,6 +75,11 @@ pub(super) fn invalid_manifest_diagnostic(path: PathBuf, problem: ProjectManifes
             base(DiagnosticKind::ProjectManifestUnknownTarget, field)
                 .with_arg(DiagnosticArg::spelling(DiagnosticArgName::TargetTriple, target.clone()))
         }
+        ProjectManifestViolation::UnknownCpu { cpu } => {
+            Diagnostic::new(DiagnosticKind::ProjectManifestUnknownCpu, SeverityKind::Error)
+                .with_arg(DiagnosticArg::file_path(path.clone()))
+                .with_arg(DiagnosticArg::unavailable_cpu(cpu))
+        }
         ProjectManifestViolation::UnknownTargetPredicateProperty { field, property } => {
             base(DiagnosticKind::ProjectManifestUnknownTargetPredicateProperty, field)
                 .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, property.clone()))

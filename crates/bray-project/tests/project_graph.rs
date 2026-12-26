@@ -12,7 +12,7 @@ use bray_project::{
 };
 use bray_standard_library::PackageSourceAuthority;
 use bray_symbols::PackageIdentity;
-use bray_target::{TargetOutputKind, TargetPropertyKind};
+use bray_target::{TargetCpu, TargetOutputKind, TargetPropertyKind};
 use tempfile::TempDir;
 
 fn assert_manifest_problem(result: Result<ProjectGraph, ProjectLoadError>, expected: ProjectManifestProblemKind) {
@@ -126,7 +126,7 @@ fn manifests_load_an_exact_canonical_project_graph() {
         graph
             .targets()
             .iter()
-            .map(|target| (target.name(), target.identity().as_str()))
+            .map(|target| (target.name(), target.selection().native().as_str()))
             .collect::<Vec<_>>(),
         vec![
             ("native", "x86_64-unknown-linux-gnu"),
@@ -187,7 +187,7 @@ fn manifests_load_an_exact_canonical_project_graph() {
     let native_plan = graph
         .build_plans()
         .iter()
-        .find(|plan| plan.target().as_str() == "x86_64-unknown-linux-gnu")
+        .find(|plan| plan.target().native().as_str() == "x86_64-unknown-linux-gnu")
         .unwrap_or_else(|| panic!("native build plan must be present"));
 
     assert_eq!(
@@ -657,7 +657,7 @@ fn target_conditioned_dependencies_retain_predicates_and_per_target_orders() {
         dependency
             .active_targets()
             .iter()
-            .map(|target| target.as_str())
+            .map(|target| target.native().as_str())
             .collect::<Vec<_>>(),
         ["x86_64-unknown-linux-gnu"]
     );
@@ -1082,6 +1082,72 @@ fn project_selections_preserve_missing_root_unknown_source_and_unknown_target() 
     let target = manifest_diagnostic(load_project_graph(target_workspace.path()));
 
     bray_testing::assert_goal_state_diagnostic_kind(&target, DiagnosticKind::ProjectManifestUnknownTarget);
+}
+
+#[test]
+fn one_target_identity_can_be_selected_for_several_cpus() {
+    let workspace = TestWorkspace::new();
+
+    write_valid_workspace(workspace.path(), false);
+
+    replace(
+        workspace.path().join("bray-workspace.json"),
+        r#"{"name": "portable", "identity": "aarch64-pc-windows-msvc"}"#,
+        r#"{"name": "portable", "identity": "x86_64-unknown-linux-gnu", "cpu": "x86-64-v3"}"#,
+    );
+
+    let graph = load_project_graph(workspace.path()).unwrap_or_else(|error| panic!("CPU targets must load: {error:?}"));
+
+    assert_eq!(
+        graph
+            .targets()
+            .iter()
+            .map(|target| (target.name(), target.selection().cpu()))
+            .collect::<Vec<_>>(),
+        [
+            ("native", TargetCpu::X86_64),
+            ("portable", TargetCpu::X86_64V3)
+        ]
+    );
+
+    assert_eq!(graph.build_plans().len(), 2);
+}
+
+#[test]
+fn a_repeated_default_cpu_is_a_duplicate_target() {
+    let workspace = TestWorkspace::new();
+
+    write_valid_workspace(workspace.path(), false);
+
+    replace(
+        workspace.path().join("bray-workspace.json"),
+        r#"{"name": "portable", "identity": "aarch64-pc-windows-msvc"}"#,
+        r#"{"name": "portable", "identity": "x86_64-unknown-linux-gnu", "cpu": "x86-64"}"#,
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        &manifest_diagnostic(load_project_graph(workspace.path())),
+        DiagnosticKind::ProjectManifestDuplicateSelection,
+    );
+}
+
+#[test]
+fn cpu_names_outside_the_list_of_the_target_are_rejected() {
+    for cpu in ["native", "x86-64-v3"] {
+        let workspace = TestWorkspace::new();
+
+        write_valid_workspace(workspace.path(), false);
+
+        replace(
+            workspace.path().join("bray-workspace.json"),
+            r#""identity": "aarch64-pc-windows-msvc""#,
+            &format!(r#""identity": "aarch64-pc-windows-msvc", "cpu": "{cpu}""#),
+        );
+
+        let diagnostic = manifest_diagnostic(load_project_graph(workspace.path()));
+
+        bray_testing::assert_goal_state_diagnostic_kind(&diagnostic, DiagnosticKind::ProjectManifestUnknownCpu);
+    }
 }
 
 fn write_valid_workspace(root: &Path, reversed: bool) {

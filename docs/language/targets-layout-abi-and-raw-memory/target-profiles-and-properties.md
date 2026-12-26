@@ -19,6 +19,7 @@ The target profile is validated before checking:
 
 A target profile contains:
 
+- the [CPU](target-control-and-inline-assembly.md#target-properties-and-feature-gates),
 - target identity properties,
 - pointer properties,
 - scalar availability and scalar layout properties,
@@ -36,8 +37,9 @@ A target profile is immutable for one product compilation.
 
 All target properties used by a product come from that one selected target profile.
 
-The complete target-profile identity participates in every realized static instance identity. Distinct target profiles
-never share one static storage instance, even when the currently observed size and initializer bytes happen to match.
+The target profile participates in every realized static instance identity. Distinct target profiles never share one
+static storage instance, even when the currently observed size and initializer bytes happen to match. Profiles that
+differ only in their CPU are the exception. Packages built for different CPUs share their statics in one program.
 
 Every conforming target provides product-static storage. `@thread_local static` is available exactly when
 `target.platform.native_threads` is true. Such a profile provides target thread-local address identity, per-attachment

@@ -9,7 +9,7 @@ use bray_diagnostics::{
 use bray_emitter::ProductBuildIdentity;
 use bray_project::{ProjectGraph, ProjectProduct};
 use bray_symbols::ProductIdentity;
-use bray_target::TargetIdentity;
+use bray_target::BuildTarget;
 
 use super::error::operation_diagnostics;
 use super::model::TackBuildConfiguration;
@@ -43,7 +43,7 @@ pub(super) fn test_product_build_evidence(
     workspace_root: &Path,
     graph: &ProjectGraph,
     products: &[ProjectProduct],
-    target: &TargetIdentity,
+    target: BuildTarget,
     configuration: TackBuildConfiguration,
     native_link_inputs: &[String],
     toolchain: &Toolchain,
@@ -61,7 +61,7 @@ pub(super) fn test_product_build_evidence(
     let standard_library =
         bray_emitter::build_input_path_digest(standard_library_root.path()).map_err(identity_digest_diagnostics)?;
 
-    let runtime_metadata = toolchain.runtime_metadata(target);
+    let runtime_metadata = toolchain.runtime_metadata(&target.identity());
 
     let runtime_root = runtime_metadata
         .parent()
@@ -97,7 +97,7 @@ fn input_digest(
     workspace_root: &Path,
     graph: &ProjectGraph,
     products: &[ProjectProduct],
-    target: &TargetIdentity,
+    target: BuildTarget,
     configuration: TackBuildConfiguration,
     native_link_inputs: &[String],
 ) -> Result<ProductInputDigests, DiagnosticBag> {

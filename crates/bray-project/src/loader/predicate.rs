@@ -3,56 +3,45 @@ use std::path::Path;
 
 use bray_base::sorted_unique_shared_slice;
 use bray_diagnostics::DiagnosticProjectManifestField;
-use bray_target::{TargetIdentity, TargetPropertyKind};
+use bray_target::{BuildTarget, TargetPropertyKind};
 
 use crate::manifest::{ProjectDocumentText, TargetPredicateManifest, TargetPredicateValueManifest};
-use crate::{ProjectLoadError, ProjectTarget, TargetPredicate, TargetPredicateValue, TargetPredicateValueKind};
+use crate::{ProjectLoadError, TargetPredicate, TargetPredicateValue, TargetPredicateValueKind};
 
 pub(super) fn normalize_target_predicate(
     manifest: TargetPredicateManifest,
-    selected_targets: &[TargetIdentity],
-    targets: &[ProjectTarget],
+    selected_targets: &[BuildTarget],
     manifest_path: &Path,
 ) -> Result<TargetPredicate, ProjectLoadError> {
     match manifest {
         TargetPredicateManifest::All(manifest) => manifest
             .all
             .into_iter()
-            .map(|child| normalize_target_predicate(child, selected_targets, targets, manifest_path))
+            .map(|child| normalize_target_predicate(child, selected_targets, manifest_path))
             .collect::<Result<Vec<_>, _>>()
             .map(sorted_unique_shared_slice)
             .map(TargetPredicate::All),
         TargetPredicateManifest::Any(manifest) => manifest
             .any
             .into_iter()
-            .map(|child| normalize_target_predicate(child, selected_targets, targets, manifest_path))
+            .map(|child| normalize_target_predicate(child, selected_targets, manifest_path))
             .collect::<Result<Vec<_>, _>>()
             .map(sorted_unique_shared_slice)
             .map(TargetPredicate::Any),
         TargetPredicateManifest::Not(manifest) => {
-            normalize_target_predicate(*manifest.not, selected_targets, targets, manifest_path)
+            normalize_target_predicate(*manifest.not, selected_targets, manifest_path)
                 .map(Box::new)
                 .map(TargetPredicate::Not)
         }
         TargetPredicateManifest::Equals(manifest) => {
-            let (property, value) = normalize_target_comparison(
-                &manifest.property,
-                manifest.equals,
-                selected_targets,
-                targets,
-                manifest_path,
-            )?;
+            let (property, value) =
+                normalize_target_comparison(&manifest.property, manifest.equals, selected_targets, manifest_path)?;
 
             Ok(TargetPredicate::Equals(property, value))
         }
         TargetPredicateManifest::NotEquals(manifest) => {
-            let (property, value) = normalize_target_comparison(
-                &manifest.property,
-                manifest.not_equals,
-                selected_targets,
-                targets,
-                manifest_path,
-            )?;
+            let (property, value) =
+                normalize_target_comparison(&manifest.property, manifest.not_equals, selected_targets, manifest_path)?;
 
             Ok(TargetPredicate::NotEquals(property, value))
         }
@@ -61,7 +50,7 @@ pub(super) fn normalize_target_predicate(
 
             let values = manifest.values.into_iter().map(target_predicate_value).collect::<Vec<_>>();
 
-            validate_target_predicate_values(property, &values, selected_targets, targets, manifest_path)?;
+            validate_target_predicate_values(property, &values, selected_targets, manifest_path)?;
 
             Ok(TargetPredicate::In(property, sorted_unique_shared_slice(values)))
         }
@@ -71,14 +60,13 @@ pub(super) fn normalize_target_predicate(
 fn normalize_target_comparison(
     property: &ProjectDocumentText,
     value: TargetPredicateValueManifest,
-    selected_targets: &[TargetIdentity],
-    targets: &[ProjectTarget],
+    selected_targets: &[BuildTarget],
     manifest_path: &Path,
 ) -> Result<(TargetPropertyKind, TargetPredicateValue), ProjectLoadError> {
     let property = target_property(property, manifest_path)?;
     let value = target_predicate_value(value);
 
-    validate_target_predicate_values(property, std::slice::from_ref(&value), selected_targets, targets, manifest_path)?;
+    validate_target_predicate_values(property, std::slice::from_ref(&value), selected_targets, manifest_path)?;
 
     Ok((property, value))
 }
@@ -107,20 +95,12 @@ fn target_predicate_value(value: TargetPredicateValueManifest) -> TargetPredicat
 fn validate_target_predicate_values(
     property: TargetPropertyKind,
     values: &[TargetPredicateValue],
-    selected_targets: &[TargetIdentity],
-    targets: &[ProjectTarget],
+    selected_targets: &[BuildTarget],
     manifest_path: &Path,
 ) -> Result<(), ProjectLoadError> {
     for target in selected_targets {
-        let Some(target) = targets.iter().find(|candidate| candidate.identity() == target) else {
-            return Err(ProjectLoadError::unknown_target(
-                manifest_path.to_path_buf(),
-                DiagnosticProjectManifestField::ProductTargets,
-                DiagnosticSnippet::of(target),
-            ));
-        };
-
-        let value = target.profile().property(property);
+        let profile = target.profile();
+        let value = profile.property(property);
 
         if let Some(actual) = values
             .iter()

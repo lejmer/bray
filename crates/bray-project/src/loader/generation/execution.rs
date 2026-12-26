@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use bray_diagnostics::{DiagnosticIoErrorKind, DiagnosticProjectGeneratorFailure as Failure};
 
-use super::planning::{failure, selected_generator, target_profile};
+use super::planning::{failure, selected_generator};
 use crate::generator::execution::{cache_key, validate_outputs};
 use crate::{
     GeneratedSource, GeneratorHost, GeneratorInput, GeneratorInputIdentity, GeneratorRequest, ProjectBuildNode,
@@ -71,7 +71,7 @@ pub(in super::super) fn generate_sources(
             let source: &GeneratedSource = sources
                 .iter()
                 .find(|source: &&GeneratedSource| {
-                    source.generator() == input_generator && source.target() == target && source.output() == output
+                    source.generator() == input_generator && source.target() == *target && source.output() == output
                 })
                 .expect("generated dependencies must execute before their consumers");
 
@@ -87,7 +87,7 @@ pub(in super::super) fn generate_sources(
         let request = GeneratorRequest {
             generator,
             executable,
-            target: target_profile(graph, target),
+            target: *target,
             inputs: &inputs,
             policy_identity: &host.policy_identity,
         };

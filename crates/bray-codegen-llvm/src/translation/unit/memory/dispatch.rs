@@ -146,8 +146,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | CheckedMemoryOperationKind::CatastrophicAbort
             | CheckedMemoryOperationKind::DebuggerTrap
             | CheckedMemoryOperationKind::UnreachableTermination
-            | CheckedMemoryOperationKind::SpinLoopHint
-            | CheckedMemoryOperationKind::TargetFeatureEnabled { .. }) => self.translate_control_memory(kind),
+            | CheckedMemoryOperationKind::SpinLoopHint) => self.translate_control_memory(kind),
+            CheckedMemoryOperationKind::TargetFeatureEnabled { .. } => {
+                panic!("lowering answers target feature queries: {memory:?}")
+            }
             CheckedMemoryOperationKind::InlineAssembly { output, ref contract, .. } => {
                 self.translate_inline_assembly(id, operation, memory, **contract, output.is_none())
             }
@@ -319,9 +321,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.translate_spin_loop_hint()?;
 
                 Ok(None)
-            }
-            CheckedMemoryOperationKind::TargetFeatureEnabled { feature } => {
-                self.translate_target_feature(feature).map(Some)
             }
             ref unexpected => {
                 panic!("checked MIR memory translation violated an established compiler contract: {unexpected:?}")

@@ -37,7 +37,7 @@ pub(in crate::output::diagnostic::json) use path::DiagnosticPathJson;
 pub(in crate::output::diagnostic::json) use project::{
     DiagnosticExternalToolExitJson, DiagnosticLinkerDriverIdentityJson, DiagnosticProjectCommandFailureJson,
     DiagnosticProjectDependencyCycleMemberJson, DiagnosticProjectGeneratorFailureJson, DiagnosticProjectSelectionJson,
-    DiagnosticSourceInputJson, DiagnosticUnsupportedEmissionReasonJson,
+    DiagnosticSourceInputJson, DiagnosticUnsupportedEmissionReasonJson, UnavailableCpuJson,
 };
 pub(super) use report::write_json_diagnostic_groups;
 pub(crate) use report::write_json_diagnostics;

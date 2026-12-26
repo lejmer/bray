@@ -763,7 +763,6 @@ mod tests {
             (CheckedMemoryOperationKind::DebuggerTrap, 0, false),
             (CheckedMemoryOperationKind::UnreachableTermination, 0, false),
             (CheckedMemoryOperationKind::SpinLoopHint, 0, false),
-            (CheckedMemoryOperationKind::TargetFeatureEnabled { feature: constant }, 0, true),
             (
                 CheckedMemoryOperationKind::InlineAssembly {
                     inputs: ty,

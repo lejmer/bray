@@ -4,7 +4,7 @@ use std::{env, ffi::OsString, sync::Arc};
 
 #[cfg(feature = "compiler")]
 use bray_codegen::{CodegenFailure, codegen_failure_diagnostic};
-use bray_compilation::{PackageInterfaceExportRequest, SelectedTarget};
+use bray_compilation::PackageInterfaceExportRequest;
 #[cfg(feature = "compiler")]
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticKind, SeverityKind};
 #[cfg(feature = "compiler")]
@@ -22,6 +22,8 @@ use bray_package_interface::{
 };
 use bray_project::ProjectGraph;
 use bray_symbols::{PackageVersion, ProductIdentity};
+use bray_target::BuildTarget;
+#[cfg(feature = "compiler")]
 use bray_target::TargetIdentity;
 #[cfg(feature = "compiler")]
 use bray_target::{NativeTarget, ObjectFormat};
@@ -93,11 +95,6 @@ fn codegen_initialization_diagnostic(failure: CodegenFailure, target: &TargetIde
     codegen_failure_diagnostic(&bray_codegen_llvm::LlvmCodeGenerator::backend_identity(), target, &failure)
 }
 
-/// Resolves a compiler target from one exact project-selected target identity.
-pub fn selected_target(identity: &TargetIdentity) -> Option<SelectedTarget> {
-    SelectedTarget::for_identity(identity)
-}
-
 /// Creates the package-interface export request for a library product.
 pub fn package_interface_export_request(
     product: ProductIdentity,
@@ -139,12 +136,12 @@ pub fn project_interface_path(
     graph: &ProjectGraph,
     workspace_root: &Path,
     product: &ProductIdentity,
-    target: &TargetIdentity,
+    target: BuildTarget,
 ) -> Option<PathBuf> {
     let target_name = graph
         .targets()
         .iter()
-        .find(|candidate| candidate.identity() == target)
+        .find(|candidate| candidate.selection() == target)
         .map(bray_project::ProjectTarget::name)?;
 
     Some(

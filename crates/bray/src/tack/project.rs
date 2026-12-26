@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use bray_diagnostics::{DiagnosticBag, DiagnosticProjectSelectionProblem};
 use bray_project::{PackageRole, ProjectGraph, ProjectPackage, ProjectProduct, ProjectTarget};
 use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
-use bray_target::TargetIdentity;
+use bray_target::BuildTarget;
 use bray_tooling::CommandLineText;
 
 use crate::tack::error::selection_diagnostics;
@@ -21,7 +21,7 @@ pub(crate) enum ProductSelectionKind {
 pub(crate) struct PlannedProduct {
     product: ProductIdentity,
     target_name: String,
-    target: TargetIdentity,
+    target: BuildTarget,
 }
 
 impl PlannedProduct {
@@ -41,8 +41,8 @@ impl PlannedProduct {
         &self.target_name
     }
 
-    pub(crate) const fn target(&self) -> &TargetIdentity {
-        &self.target
+    pub(crate) const fn target(&self) -> BuildTarget {
+        self.target
     }
 }
 
@@ -62,7 +62,23 @@ pub(crate) fn select_products(
                 continue;
             }
 
-            products.extend(product_targets(graph, product, selected_target)?);
+            let planned = product_targets(graph, product, selected_target)?;
+
+            // Test results name the test product but not its target.
+            if kind == ProductSelectionKind::Test && planned.len() > 1 {
+                return Err(selection_diagnostics(DiagnosticProjectSelectionProblem::TestTargetAmbiguous {
+                    product: bray_diagnostics::DiagnosticName::of(&product.identity().local_name()),
+                    targets: planned
+                        .iter()
+                        .filter_map(|planned| {
+                            graph.targets().iter().find(|target| target.name() == planned.target_name())
+                        })
+                        .map(bray_diagnostics::DiagnosticName::of)
+                        .collect(),
+                }));
+            }
+
+            products.extend(planned);
         }
     }
 
@@ -161,7 +177,7 @@ fn product_targets(
     selected: Option<&ProjectTarget>,
 ) -> Result<Vec<PlannedProduct>, DiagnosticBag> {
     let targets = match selected {
-        Some(target) if product.targets().contains(target.identity()) => vec![target],
+        Some(target) if product.targets().contains(&target.selection()) => vec![target],
         Some(target) => {
             return Err(selection_diagnostics(
                 DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
@@ -173,14 +189,14 @@ fn product_targets(
         None => product
             .targets()
             .iter()
-            .map(|identity| {
+            .map(|selection| {
                 graph
                     .targets()
                     .iter()
-                    .find(|target| target.identity() == identity)
+                    .find(|target| target.selection() == *selection)
                     .ok_or_else(|| {
                         selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
-                            bray_diagnostics::DiagnosticSnippet::of(identity),
+                            bray_diagnostics::DiagnosticSnippet::of(selection),
                         ))
                     })
             })
@@ -192,7 +208,7 @@ fn product_targets(
         .map(|target| PlannedProduct {
             product: product.identity().clone(),
             target_name: target.name().to_owned(),
-            target: target.identity().clone(),
+            target: target.selection(),
         })
         .collect())
 }

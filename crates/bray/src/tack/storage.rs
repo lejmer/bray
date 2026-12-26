@@ -91,12 +91,13 @@ fn storage_selection(graph: &ProjectGraph, options: TackStorageOptions) -> Resul
     let target = options
         .target
         .map(|value| {
+            // A workspace target names one CPU. An identity covers all CPUs.
             graph
                 .targets()
                 .iter()
                 .find(|target| target.name() == value.as_str())
-                .map(|target| target.identity().clone())
-                .or_else(|| TargetIdentity::try_new(value.as_str()))
+                .map(|target| (target.selection().identity(), Some(target.selection().cpu())))
+                .or_else(|| Some((TargetIdentity::try_new(value.as_str())?, None)))
                 .ok_or_else(|| {
                     selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
                         bray_diagnostics::DiagnosticSnippet::of(&value),
@@ -105,9 +106,12 @@ fn storage_selection(graph: &ProjectGraph, options: TackStorageOptions) -> Resul
         })
         .transpose()?;
 
+    let (target, cpu) = target.unzip();
+
     Ok(StorageSelection {
         product,
         target,
+        cpu: cpu.flatten(),
         profile: options.profile,
         toolchain: options.toolchain,
         kind: options.kind,
@@ -163,10 +167,11 @@ impl<'a> StorageReport<'a> {
             };
 
             output.push_str(&format!(
-                "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
                 renderer.render(category_message(row.category)),
                 row.product.as_deref().unwrap_or("-"),
                 row.target.unwrap_or("-"),
+                row.cpu.unwrap_or("-"),
                 row.profile.unwrap_or("-"),
                 row.toolchain.unwrap_or("-"),
                 bytes,
@@ -184,6 +189,7 @@ struct StorageRow<'a> {
     category: StorageCategory,
     product: Option<String>,
     target: Option<&'a str>,
+    cpu: Option<&'static str>,
     profile: Option<&'a str>,
     toolchain: Option<&'a str>,
     bytes: Option<u64>,
@@ -198,6 +204,7 @@ impl<'a> StorageRow<'a> {
             category: row.category,
             product: row.product.as_ref().map(ToString::to_string),
             target: row.target.as_ref().map(|target| target.as_str()),
+            cpu: row.cpu.map(bray_target::TargetCpu::as_str),
             profile: row.profile.as_deref(),
             toolchain: row.toolchain.as_deref(),
             bytes: row.bytes,

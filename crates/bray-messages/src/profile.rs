@@ -37,6 +37,7 @@ mod tests {
                 package: bray_profile::ProfileText::of(&crate::test_support::fixture("example")),
                 product: bray_profile::ProfileText::of(&crate::test_support::fixture("application")),
                 target: bray_profile::ProfileText::of(&crate::test_support::fixture("x86_64-test")),
+                cpu: bray_profile::ProfileText::of(&crate::test_support::fixture("x86-64")),
             },
             trace_event_limit: None,
             elapsed_nanoseconds: 1_250_000,
@@ -85,7 +86,7 @@ mod tests {
 
         let output = renderer.summary(&report);
 
-        assert!(output.contains("Compiler profile: example/application"));
+        assert!(output.contains("Compiler profile: example/application (x86_64-test, x86-64)"));
         assert!(output.contains("Elapsed"));
         assert!(output.contains("1.25 ms"));
         assert!(output.contains("Worker occupancy"));

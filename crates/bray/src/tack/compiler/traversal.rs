@@ -7,7 +7,7 @@ use bray_diagnostics::{
 };
 use bray_project::{ProjectGraph, ProjectProduct};
 use bray_symbols::{ProductIdentity, ProductKind};
-use bray_target::{TargetIdentity, TargetOutputKind};
+use bray_target::{BuildTarget, TargetOutputKind};
 use bray_tooling::{MessageCatalogSelection, OutputFormat};
 
 use super::invocation::CompilerAction;
@@ -31,7 +31,7 @@ pub(crate) struct ProjectCompiler<'project> {
     pub(super) linker_map: bool,
     pub(super) inspections: Vec<TargetOutputKind>,
     pub(super) executor: &'project dyn ToolExecutor,
-    pub(super) interfaces: BTreeMap<(ProductIdentity, TargetIdentity), CheckedInterface>,
+    pub(super) interfaces: BTreeMap<(ProductIdentity, BuildTarget), CheckedInterface>,
 }
 
 pub(super) struct CheckedInterface {
@@ -169,7 +169,7 @@ impl<'project> ProjectCompiler<'project> {
 
                             let check = compiler.run_compiler(
                                 product,
-                                target,
+                                *target,
                                 CompilerAction::Check { interface: None, expected_source_digest: None },
                                 None,
                             );
@@ -326,7 +326,7 @@ impl<'project> ProjectCompiler<'project> {
     fn check_dependencies(
         &mut self,
         product: &ProjectProduct,
-        target: &TargetIdentity,
+        target: BuildTarget,
         outputs: &mut Vec<ToolOutput>,
         progress: Option<&BuildProgressSession<'_>>,
         evidence: Option<&crate::tack::identity::TestProductBuildEvidence>,
@@ -346,13 +346,13 @@ impl<'project> ProjectCompiler<'project> {
     fn ensure_dependency(
         &mut self,
         identity: &ProductIdentity,
-        target: &TargetIdentity,
+        target: BuildTarget,
         outputs: &mut Vec<ToolOutput>,
         progress: Option<&BuildProgressSession<'_>>,
         evidence: Option<&crate::tack::identity::TestProductBuildEvidence>,
         configuration: Option<TackBuildConfiguration>,
     ) -> Result<bool, DiagnosticBag> {
-        let key = (identity.clone(), target.clone());
+        let key = (identity.clone(), target);
 
         if self.interface_matches(identity, target, evidence, configuration) {
             return Ok(true);
@@ -362,7 +362,7 @@ impl<'project> ProjectCompiler<'project> {
 
         let product = self.project_product_by_identity(identity)?.clone();
 
-        if !product.targets().contains(target) {
+        if !product.targets().contains(&target) {
             return Err(selection_diagnostics(
                 DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
                     product: bray_diagnostics::DiagnosticName::of(&identity.local_name()),
@@ -382,7 +382,7 @@ impl<'project> ProjectCompiler<'project> {
                 .graph
                 .targets()
                 .iter()
-                .find(|candidate| candidate.identity() == target)
+                .find(|candidate| candidate.selection() == target)
                 .expect("selected dependency target must belong to the workspace")
                 .name();
 
@@ -449,11 +449,11 @@ impl<'project> ProjectCompiler<'project> {
     pub(super) fn interface_matches(
         &self,
         identity: &ProductIdentity,
-        target: &TargetIdentity,
+        target: BuildTarget,
         evidence: Option<&crate::tack::identity::TestProductBuildEvidence>,
         configuration: Option<TackBuildConfiguration>,
     ) -> bool {
-        let key = (identity.clone(), target.clone());
+        let key = (identity.clone(), target);
         let source_input_digest = evidence.and_then(|evidence| evidence.source_inputs(identity));
 
         self.interfaces.get(&key).is_some_and(|interface| {
