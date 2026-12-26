@@ -125,7 +125,6 @@ fn compute_tokens(
 
         for trivia in token
             .leading_trivia()
-            .iter()
             .chain(token.trailing_trivia())
             .filter(|trivia| is_comment(trivia.kind()) && trivia.range().overlaps(range))
         {

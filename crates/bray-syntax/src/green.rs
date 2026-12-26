@@ -3,11 +3,11 @@ use std::mem;
 use std::slice;
 use std::sync::Arc;
 
-use bray_base::shared_slice;
 use bray_source::{TextRange, TextSize};
 
 use crate::layout::is_body;
-use crate::{SyntaxKind, SyntaxToken, SyntaxTokenPresence, SyntaxTokenView, SyntaxTrivia};
+use crate::trivia::TriviaList;
+use crate::{SyntaxKind, SyntaxToken, SyntaxTokenPresence, SyntaxTokenView};
 
 /// Canonical immutable syntax tree node.
 ///
@@ -197,10 +197,9 @@ pub(crate) fn hidden_token(children: &[GreenElement]) -> Option<GreenElement> {
         kind: SyntaxKind::HiddenBodyToken,
         width: checked_sub(width, last.trailing_trivia_width(), "hidden body text end"),
         presence: SyntaxTokenPresence::Present,
-        full_width,
         // The hidden text shares the trivia of its outer tokens.
-        leading_trivia: Arc::clone(&first.leading_trivia),
-        trailing_trivia: Arc::clone(&last.trailing_trivia),
+        leading_trivia: first.leading_trivia.clone(),
+        trailing_trivia: last.trailing_trivia.clone(),
     }))
 }
 
@@ -264,7 +263,7 @@ impl GreenElement {
 
 impl From<SyntaxToken> for GreenElement {
     fn from(token: SyntaxToken) -> Self {
-        Self::Token(GreenToken::from_syntax_token(&token))
+        Self::Token(token.into_green())
     }
 }
 
@@ -274,35 +273,18 @@ impl From<GreenNode> for GreenElement {
     }
 }
 
-/// Width-only token stored by green syntax nodes.
+/// A token without its position, as green syntax nodes store it.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct GreenToken {
-    kind: SyntaxKind,
-    width: TextSize,
-    presence: SyntaxTokenPresence,
-    full_width: TextSize,
-    leading_trivia: Arc<[GreenTrivia]>,
-    trailing_trivia: Arc<[GreenTrivia]>,
+    pub(crate) kind: SyntaxKind,
+    pub(crate) presence: SyntaxTokenPresence,
+    /// The width of the token text.
+    pub(crate) width: TextSize,
+    pub(crate) leading_trivia: TriviaList,
+    pub(crate) trailing_trivia: TriviaList,
 }
 
 impl GreenToken {
-    fn from_syntax_token(token: &SyntaxToken) -> Self {
-        let leading_trivia = shared_slice(token.leading_trivia().iter().map(GreenTrivia::from_syntax_trivia));
-
-        let trailing_trivia = shared_slice(token.trailing_trivia().iter().map(GreenTrivia::from_syntax_trivia));
-
-        let full_width = full_width_for_token(token.range().len(), &leading_trivia, &trailing_trivia);
-
-        Self {
-            kind: token.kind(),
-            width: token.range().len(),
-            presence: token.presence(),
-            full_width,
-            leading_trivia,
-            trailing_trivia,
-        }
-    }
-
     pub(crate) fn kind(&self) -> SyntaxKind {
         self.kind
     }
@@ -316,7 +298,9 @@ impl GreenToken {
     }
 
     pub(crate) fn full_width(&self) -> TextSize {
-        self.full_width
+        let with_leading = checked_add(self.leading_trivia_width(), self.width, "green token width");
+
+        checked_add(with_leading, self.trailing_trivia_width(), "green token width")
     }
 
     /// Returns the range of the token text, without trivia, for a token whose trivia begins at `start`.
@@ -327,46 +311,11 @@ impl GreenToken {
     }
 
     pub(crate) fn leading_trivia_width(&self) -> TextSize {
-        trivia_width(&self.leading_trivia)
+        self.leading_trivia.width()
     }
 
     pub(crate) fn trailing_trivia_width(&self) -> TextSize {
-        trivia_width(&self.trailing_trivia)
-    }
-
-    pub(crate) fn syntax_token(&self, start: TextSize) -> SyntaxToken {
-        let (leading_trivia, token_start) = syntax_trivia_list(&self.leading_trivia, start);
-
-        let token_end = checked_add(token_start, self.width, "green token end");
-
-        let (trailing_trivia, _) = syntax_trivia_list(&self.trailing_trivia, token_end);
-
-        SyntaxToken::with_trivia_and_presence(
-            self.kind,
-            TextRange::new(token_start, token_end),
-            self.presence,
-            leading_trivia,
-            trailing_trivia,
-        )
-    }
-}
-
-/// Width-only trivia stored by green syntax tokens.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(crate) struct GreenTrivia {
-    kind: SyntaxKind,
-    width: TextSize,
-}
-
-impl GreenTrivia {
-    fn from_syntax_trivia(trivia: &SyntaxTrivia) -> Self {
-        Self { kind: trivia.kind(), width: trivia.range().len() }
-    }
-
-    fn syntax_trivia(&self, start: TextSize) -> SyntaxTrivia {
-        let end = checked_add(start, self.width, "green trivia end");
-
-        SyntaxTrivia::new(self.kind, TextRange::new(start, end))
+        self.trailing_trivia.width()
     }
 }
 
@@ -535,41 +484,6 @@ fn outer_token(mut children: &[GreenElement], from_end: bool) -> Option<&GreenTo
             GreenElement::Node(node) => children = node.children(),
         }
     }
-}
-
-fn trivia_width(trivia: &[GreenTrivia]) -> TextSize {
-    let mut width = TextSize::ZERO;
-
-    for item in trivia {
-        width = checked_add(width, item.width, "green trivia width");
-    }
-
-    width
-}
-
-fn full_width_for_token(width: TextSize, leading_trivia: &[GreenTrivia], trailing_trivia: &[GreenTrivia]) -> TextSize {
-    let mut full_width = width;
-
-    for trivia in leading_trivia.iter().chain(trailing_trivia.iter()) {
-        full_width = checked_add(full_width, trivia.width, "green token width");
-    }
-
-    full_width
-}
-
-fn syntax_trivia_list(trivia: &[GreenTrivia], start: TextSize) -> (Vec<SyntaxTrivia>, TextSize) {
-    let mut values = Vec::with_capacity(trivia.len());
-    let mut offset = start;
-
-    for green_trivia in trivia {
-        let syntax_trivia = green_trivia.syntax_trivia(offset);
-
-        offset = syntax_trivia.end();
-
-        values.push(syntax_trivia);
-    }
-
-    (values, offset)
 }
 
 pub(crate) fn checked_add(lhs: TextSize, rhs: TextSize, message: &'static str) -> TextSize {
