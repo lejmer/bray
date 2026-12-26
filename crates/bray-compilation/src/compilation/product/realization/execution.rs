@@ -165,7 +165,7 @@ impl Compilation {
         for (id, operation) in instance.mir().operations_with_ids() {
             if matches!(
                 operation.kind(),
-                MirOperationKind::Async(MirAsyncOperation::CreateFrame { call: _, .. })
+                MirOperationKind::Async(MirAsyncOperation::CreateFrame { .. })
             ) {
                 selected.insert(id, Vec::new());
                 continue;
