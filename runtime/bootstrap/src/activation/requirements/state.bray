@@ -1,6 +1,9 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.activation.requirements;
 
+using core.memory;
+using std.memory;
+
 @copy
 @layout(c)
 internal struct State
@@ -18,6 +21,47 @@ internal callable Query =
     trusted func(pos context: usize, pos state: u32, pos operation: u32, pos argument: usize) -> State
         requires(trusted query_context(context = context, state = state, operation = operation, argument = argument))
         ensures(trusted query_context(context = context, state = state, operation = operation, argument = argument));
+
+// Asks a frame what it needs for an operation. A frame that never needs a certain thread has no callback.
+trusted internal func query(
+    pos callback: DataPointer<u8>,
+    pos context: usize,
+    pos state: u32,
+    pos operation: u32,
+    pos argument: usize
+) -> State
+    uses(foreign_call, layout_reinterpret)
+{
+    if std.memory.is_null<u8>(callback)
+    {
+        return
+        {
+            affinity = 0,
+            lanes = 0
+        };
+    }
+
+    let pointer = trusted std.memory.function.from_data<Query>(callback);
+
+    let authorize = trusted lambda(
+        pos callback: FunctionPointer<Query>,
+        pos context: usize,
+        pos state: u32,
+        pos operation: u32,
+        pos argument: usize
+    )
+        ensures(
+            trusted core.memory.callable_address_valid<Query>(pointer = callback),
+            trusted query_context(context = context, state = state, operation = operation, argument = argument),
+        )
+        executes(pure, total) {};
+
+    authorize(pointer, context, state, operation, argument);
+
+    let selected = trusted std.memory.callable_from_pointer<Query>(pointer);
+
+    return trusted selected(context, state, operation, argument);
+}
 
 // Intersect the child's requirements with those retained by its suspended parent.
 // Incompatible origin threads reject admission before any ownership transition.
