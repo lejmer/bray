@@ -27,6 +27,7 @@ We should keep these off the "missing" list:
 - `none` as an unused bit pattern of a borrow, box, callable, slice, string, `bool`, `char`, union tag or nullable, also inside a struct, tuple or array
 - zero-size argument omission
 - borrow parameters that tell LLVM their alignment and size, that nothing else reaches the borrowed memory, and that a shared borrow only reads it
+- checked additions and subtractions under a condition without a jump
 - demand-based native selection
 - native library reuse
 - ThinLTO

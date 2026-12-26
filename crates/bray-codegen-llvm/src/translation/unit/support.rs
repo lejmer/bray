@@ -7,7 +7,7 @@ use inkwell::types::BasicTypeEnum;
 use inkwell::values::{AggregateValueEnum, BasicValueEnum, IntValue, PointerValue};
 use inkwell::{FloatPredicate, IntPredicate};
 
-pub(super) fn llvm<T>(result: Result<T, BuilderError>) -> Result<T, CodegenFailure> {
+pub(crate) fn llvm<T>(result: Result<T, BuilderError>) -> Result<T, CodegenFailure> {
     result.map_err(CodegenFailure::backend_library)
 }
 

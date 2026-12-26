@@ -588,13 +588,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ///
     /// The caller takes a filled outcome for a failure, so each path that fills it leaves through a propagation. LLVM
     /// can't always see that. It keeps the check of the caller when the unit wrote through a pointer that could be the
-    /// outcome as far as LLVM knows.
+    /// outcome as far as LLVM knows. A predicate is total, so no caller checks its outcome.
     fn assume_completed(&self, builder: &Builder<'context>) -> Result<(), CodegenFailure> {
         // Native code can call a function of another convention, and it does not promise an empty outcome.
         match self.panic_report_context {
             Some(outcome)
                 if self.signature.abi() == bray_symbols::CallableAbi::Bray
-                    && self.request.options().runs_backend_optimizations() =>
+                    && self.request.options().runs_backend_optimizations()
+                    && !matches!(self.unit.key(), bray_ir::MirUnitKey::Predicate(_)) =>
             {
                 crate::translation::panic::assume_empty_outcome(self.module, builder, outcome)
             }

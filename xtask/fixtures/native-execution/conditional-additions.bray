@@ -1,0 +1,96 @@
+module app;
+
+// Adds the values above a limit. A sum that already holds the maximum must only fail when something is added.
+func total_above(pos values: &[u32], pos limit: u32, pos start: u64) -> u64
+{
+    let mut total: u64 = start;
+
+    for value in values.*
+    {
+        if value.* > limit
+        {
+            total += value.* as u64;
+        }
+    }
+
+    return total;
+}
+
+// Counts up from one end of an integer type and down from the other.
+func balance(pos values: &[u32], pos limit: u32, pos above: usize, pos below: i32) -> (usize, i32)
+{
+    let mut more: usize = above;
+    let mut less: i32 = below;
+
+    for value in values.*
+    {
+        if value.* > limit
+        {
+            more += 1;
+        }
+        else
+        {
+            less -= 1;
+        }
+    }
+
+    return (more, less);
+}
+
+// Adds each value above a limit twice, so the second sum continues from the first one.
+func doubled_above(pos values: &[u32], pos limit: u32, pos start: u64) -> u64
+{
+    let mut total: u64 = start;
+
+    for value in values.*
+    {
+        if value.* > limit
+        {
+            total += value.* as u64;
+            total += value.* as u64;
+        }
+    }
+
+    return total;
+}
+
+func adds_too_much(pos values: &[u32], pos limit: u32, pos start: u64) -> bool
+{
+    let result: Result<u64, PanicReport> = catch total_above(values, limit, start);
+
+    return result matches Error(_);
+}
+
+func counts_too_far(pos values: &[u32], pos limit: u32, pos above: usize, pos below: i32) -> bool
+{
+    let result: Result<(usize, i32), PanicReport> = catch balance(values, limit, above, below);
+
+    return result matches Error(_);
+}
+
+func main()
+{
+    let values: [u32; 5] = [7, 1, 9, 2, 8];
+    let full: u64 = 18446744073709551615;
+    let most: usize = 18446744073709551615;
+    let least: i32 = -2147483648;
+
+    assert(total_above(&values[..], 5, 0) == 24, "a sum adds only the values that count");
+    assert(total_above(&values[..], 9, full) == full, "a full sum stays when nothing counts");
+    assert(total_above(&values[..], 5, full - 24) == full, "a sum can reach the maximum");
+    assert(adds_too_much(&values[..], 5, full - 23), "a sum can't pass the maximum");
+
+    assert(doubled_above(&values[..], 5, 1) == 49, "both sums count where the condition holds");
+    assert(doubled_above(&values[..], 9, full) == full, "neither sum counts where it doesn't hold");
+
+    let counted: (usize, i32) = balance(&values[..], 5, 0, 0);
+
+    assert(counted.0 == 3 && counted.1 == -2, "each value counts on one side");
+
+    let limits: (usize, i32) = balance(&values[..], 0, most - 5, least);
+
+    assert(limits.0 == most && limits.1 == least, "a side without values keeps its count");
+    assert(counts_too_far(&values[..], 0, most - 4, 0), "a count can't pass the maximum");
+    assert(counts_too_far(&values[..], 9, most, least + 4), "a count can't pass the minimum");
+    assert(!counts_too_far(&values[..], 9, most, least + 5), "a count can reach the minimum");
+}
