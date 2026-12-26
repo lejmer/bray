@@ -49,6 +49,13 @@ before provisioning LLVM or running Bray:
 export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
 ```
 
+The LLVM libraries for macOS contain bitcode that Apple's own compiler driver can't read. After provisioning LLVM, name
+the pinned driver as the linker for Cargo:
+
+```text
+export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$PWD/target/toolchains/llvm/active/bin/clang"
+```
+
 ## Validate or inspect the selected host
 
 ```text

@@ -330,6 +330,9 @@ fn extract_archive(staging: &Path, archive: &Path) -> Result<(), ToolchainError>
             "--exclude=*/lib/libclang.lib",
             "--exclude=*/lib/libclang[A-Za-z]*.lib",
             "--exclude=*/lib/libMLIR*.lib",
+            // The macOS archive has its own libc++ here, but its LLVM libraries belong to the one of the system. A
+            // linker that searches this directory would take the wrong one.
+            "--exclude=*/lib/libc++*",
         ])
         .output()
         .map_err(|error| ToolchainError::ProcessStart { program: "tar", error })?;
@@ -849,6 +852,8 @@ mod tests {
             ("lib/clangdMain.lib", false),
             ("lib/libclang.lib", false),
             ("lib/libMLIRIR.a", false),
+            ("lib/libc++.dylib", false),
+            ("lib/libc++abi.a", false),
             ("lib/clangAST.lib", false),
             ("lib/MLIRIR.lib", false),
             ("lib/libclangAST.lib", false),
