@@ -190,10 +190,7 @@ fn number(sum: &Sum) -> u128 {
 
         let magnitude = low | high << 64;
 
-        // The multiplier spreads the parts, so that different sums rarely get the same number.
-        let mixed = (*part as u128 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15_f39c_c060_5ced_c835);
-        let part = (mixed ^ (mixed >> 67)).wrapping_mul(0xda94_2042_e4dd_58b5_2c1b_3c6d_1234_5679);
-        let product = part.wrapping_mul(magnitude);
+        let product = part_number(*part).wrapping_mul(magnitude);
 
         if factor.sign() == Sign::Minus {
             number.wrapping_sub(product)
@@ -203,7 +200,43 @@ fn number(sum: &Sum) -> u128 {
     })
 }
 
+/// Spreads the parts over all numbers. A multiple of one part must not be the number of another one, as a single
+/// multiplication would make it.
+fn part_number(part: usize) -> u128 {
+    let [low, high] = [2 * part as u64, 2 * part as u64 + 1].map(|seed| {
+        let mut mixed = (seed + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+
+        mixed ^ (mixed >> 31)
+    });
+
+    u128::from(low) | u128::from(high) << 64
+}
+
 #[expect(clippy::cast_possible_truncation, reason = "the upper half depends on all bits of the number")]
 const fn hash(number: u128) -> u64 {
     (number ^ (number >> 64)) as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use num_bigint::BigInt;
+
+    use super::number;
+
+    #[test]
+    fn a_multiple_of_a_part_has_its_own_number() {
+        for part in 0..64 {
+            for factor in 2..=4 {
+                for other in (0..256).filter(|other| *other != part) {
+                    let [multiple, other] =
+                        [(part, factor), (other, 1)].map(|(part, factor)| number(&vec![(part, BigInt::from(factor))]));
+
+                    assert_ne!(multiple, other);
+                }
+            }
+        }
+    }
 }
