@@ -210,7 +210,7 @@ pub(super) fn runtime_source_contract_matches(
     }
 
     let condition = match condition.kind() {
-        bray_checker::ExecutionConditionKind::Trusted(inner) => inner.as_ref(),
+        bray_checker::ExecutionConditionKind::Trusted(inner) => inner,
         _ => condition,
     };
 

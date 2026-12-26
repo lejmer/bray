@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use bray_checker::{
     ExecutionCondition, ExecutionConditionKind, execution_condition_follows, execution_condition_from_type_term,
 };
@@ -140,7 +138,7 @@ pub(in crate::compilation) fn finalizer_has_nothing_to_do(
 
         ExecutionCondition::new(ExecutionConditionKind::VariantTest(
             result.success_variant(),
-            Arc::new(ExecutionCondition::result()),
+            ExecutionCondition::result(),
         ))
     });
 

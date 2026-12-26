@@ -560,10 +560,7 @@ fn still_equal(failing: &[Fact], tried: &mut HashSet<Fact>) -> Vec<Fact> {
         let (first, others) = values.split_first().expect("a group has a value");
 
         for value in others {
-            let candidate = (
-                ExecutionCondition::value_alias(first.as_ref().clone(), value.as_ref().clone()),
-                true,
-            );
+            let candidate = (ExecutionCondition::value_alias((*first).clone(), (*value).clone()), true);
 
             if tried.insert(candidate.clone()) {
                 equal.push(candidate);
@@ -583,7 +580,7 @@ fn payload_owners(condition: &ExecutionCondition) -> BTreeSet<(UnionVariantSymbo
         if let ExecutionConditionKind::Projection(StorageProjection::ActiveUnionPayloadField { variant, .. }, owner) =
             condition.kind()
         {
-            owners.insert((*variant, owner.as_ref().clone()));
+            owners.insert((*variant, owner.clone()));
         }
 
         pending.extend(condition.children());
@@ -606,10 +603,10 @@ fn used_as_index<'term>(terms: impl Iterator<Item = &'term ExecutionCondition>) 
         match term.kind() {
             ExecutionConditionKind::Element(_, index)
             | ExecutionConditionKind::Offset(_, index)
-            | ExecutionConditionKind::Updated { index, .. } => indices.extend([index.as_ref()]),
-            ExecutionConditionKind::Every { start, end, .. } => indices.extend([start.as_ref(), end.as_ref()]),
+            | ExecutionConditionKind::Updated { index, .. } => indices.extend([index]),
+            ExecutionConditionKind::Every { start, end, .. } => indices.extend([start, end]),
             ExecutionConditionKind::Slice { start, end, .. } => {
-                indices.extend(start.as_deref().into_iter().chain(end.as_deref()));
+                indices.extend(start.iter().chain(end));
             }
             _ => {}
         }
@@ -637,8 +634,8 @@ fn element_indices(
         if let ExecutionConditionKind::Updated { index, .. } = value.kind() {
             let first = replace(index, &|part| counters.get(part).cloned());
 
-            if first != **index {
-                indices.entry(index.as_ref().clone()).or_insert(first);
+            if first != *index {
+                indices.entry(index.clone()).or_insert(first);
             }
         }
 

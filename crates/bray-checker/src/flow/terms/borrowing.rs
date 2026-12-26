@@ -43,22 +43,20 @@ pub(super) fn map_borrows(
     }
 
     match term.kind() {
-        ExecutionConditionKind::Present(held) if leads_to_borrow(held) => {
-            map_borrows(held.as_ref().clone(), map).present()
-        }
+        ExecutionConditionKind::Present(held) if leads_to_borrow(held) => map_borrows(held.clone(), map).present(),
         ExecutionConditionKind::Constructed(base, parts) if leads_to_borrow(&term) => {
             let parts = parts
                 .iter()
                 .map(|(part, held)| (*part, map_borrows(held.clone(), map)))
                 .collect();
 
-            ExecutionCondition::constructed(map_borrows(base.as_ref().clone(), map), parts)
+            ExecutionCondition::constructed(map_borrows(base.clone(), map), parts)
         }
         ExecutionConditionKind::Updated { sequence, index, element } if leads_to_borrow(&term) => {
-            let sequence = map_borrows(sequence.as_ref().clone(), map);
-            let element = map_borrows(element.as_ref().clone(), map);
+            let sequence = map_borrows(sequence.clone(), map);
+            let element = map_borrows(element.clone(), map);
 
-            sequence.updated(index.as_ref().clone(), element)
+            sequence.updated(index.clone(), element)
         }
         _ => term,
     }

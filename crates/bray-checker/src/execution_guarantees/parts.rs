@@ -70,7 +70,7 @@ pub(crate) fn part_within(holder: &ExecutionCondition, value: &ExecutionConditio
     }
 
     let present = match base.kind() {
-        ExecutionConditionKind::Present(held) => Some((StorageProjection::NullableValue, held.as_ref())),
+        ExecutionConditionKind::Present(held) => Some((StorageProjection::NullableValue, held)),
         _ => None,
     };
 
@@ -191,7 +191,7 @@ impl ElementChoice {
         loop {
             let (step, whole) = match term.kind() {
                 ExecutionConditionKind::Projection(part, whole) => (TermStep::Part(*part), whole),
-                ExecutionConditionKind::Element(whole, index) => (TermStep::Element(index.as_ref().clone()), whole),
+                ExecutionConditionKind::Element(whole, index) => (TermStep::Element(index.clone()), whole),
                 _ => return None,
             };
 
@@ -205,7 +205,7 @@ impl ElementChoice {
 
             let (original, changed) = match (term.kind(), &step) {
                 (ExecutionConditionKind::Updated { sequence, index, element }, _) => {
-                    (sequence, vec![(TermStep::Element(index.as_ref().clone()), inside(element))])
+                    (sequence, vec![(TermStep::Element(index.clone()), inside(element))])
                 }
                 (ExecutionConditionKind::Constructed(base, elements), TermStep::Element(_)) => (
                     base,

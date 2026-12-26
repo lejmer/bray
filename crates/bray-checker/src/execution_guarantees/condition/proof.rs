@@ -67,7 +67,7 @@ impl ExecutionCondition {
                 // Instantiation has already frozen these ordinary input values.
                 // Use the same value evidence that proof reads, without promoting
                 // historical authority or observations of live borrowed storage.
-                condition.as_ref().clone().assume_proof(value, expose_trusted_truth, insert);
+                condition.clone().assume_proof(value, expose_trusted_truth, insert);
             }
             K::Trusted(condition) => {
                 // Keep the occurrence qualifier for contract implication and authority-bearing values.
@@ -76,7 +76,7 @@ impl ExecutionCondition {
                 }
 
                 if expose_trusted_truth {
-                    condition.as_ref().clone().assume_proof(value, true, insert);
+                    condition.clone().assume_proof(value, true, insert);
                 }
             }
             K::Operation(BoundOperator::LogicalNot, operands) if operands.len() == 1 => {

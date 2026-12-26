@@ -38,7 +38,7 @@ pub(crate) fn construction_condition(
 
     let base = match construction.target() {
         bray_bound_tree::ConstructionTarget::UnionVariant(variant) => {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(variant, std::sync::Arc::new(base)))
+            ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(variant, base))
         }
         _ => base,
     };

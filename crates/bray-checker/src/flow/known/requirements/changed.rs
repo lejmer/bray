@@ -126,9 +126,7 @@ impl Seen {
     /// element that changed.
     fn updated(&self) -> Option<[Self; 2]> {
         let parts = |term: &ExecutionCondition| match term.kind() {
-            ExecutionConditionKind::Updated { sequence, element, .. } => {
-                Some([sequence.as_ref().clone(), element.as_ref().clone()])
-            }
+            ExecutionConditionKind::Updated { sequence, element, .. } => Some([sequence.clone(), element.clone()]),
             _ => None,
         };
 

@@ -49,7 +49,7 @@ impl ExecutionCondition {
             match value.kind() {
                 crate::ExecutionConditionKind::Constructed(base, _) => value = base,
                 crate::ExecutionConditionKind::Observation { owner: base, .. }
-                    if **base != ExecutionCondition::unknown() =>
+                    if *base != ExecutionCondition::unknown() =>
                 {
                     value = base
                 }
@@ -134,7 +134,7 @@ impl ExecutionCondition {
                 }
                 crate::ExecutionConditionKind::Constructed(base, _)
                 | crate::ExecutionConditionKind::Observation { owner: base, .. }
-                    if **base != ExecutionCondition::unknown() =>
+                    if *base != ExecutionCondition::unknown() =>
                 {
                     value = base
                 }
@@ -213,7 +213,7 @@ impl ExecutionCondition {
                 | crate::ExecutionConditionKind::Present(value)
                 | crate::ExecutionConditionKind::Entry { condition: value, .. } => pending.push(value),
                 crate::ExecutionConditionKind::Observation { owner, contents: value, .. } => {
-                    pending.extend([owner.as_ref(), value.as_ref()])
+                    pending.extend([owner, value])
                 }
                 crate::ExecutionConditionKind::Constructed(base, fields) => {
                     pending.push(base);
@@ -262,12 +262,12 @@ impl ExecutionCondition {
     fn push_observations<'a>(&'a self, pending: &mut Vec<&'a Self>) {
         match self.kind() {
             crate::ExecutionConditionKind::ValueAlias(left, right)
-            | crate::ExecutionConditionKind::Element(left, right) => pending.extend([left.as_ref(), right.as_ref()]),
+            | crate::ExecutionConditionKind::Element(left, right) => pending.extend([left, right]),
             crate::ExecutionConditionKind::Slice { .. } | crate::ExecutionConditionKind::Every { .. } => {
                 pending.extend(self.children());
             }
             crate::ExecutionConditionKind::Updated { sequence, index, element } => {
-                pending.extend([sequence.as_ref(), index.as_ref(), element.as_ref()]);
+                pending.extend([sequence, index, element]);
             }
             crate::ExecutionConditionKind::Operation(_, operands)
             | crate::ExecutionConditionKind::Predicate(_, operands)
@@ -282,9 +282,7 @@ impl ExecutionCondition {
                 pending.push(subject);
             }
             crate::ExecutionConditionKind::Entry { condition, captured: false } => pending.push(condition),
-            crate::ExecutionConditionKind::Observation { owner, contents: value, .. } => {
-                pending.extend([owner.as_ref(), value.as_ref()])
-            }
+            crate::ExecutionConditionKind::Observation { owner, contents: value, .. } => pending.extend([owner, value]),
             crate::ExecutionConditionKind::Constructed(base, fields) => {
                 pending.push(base);
                 pending.extend(fields.iter().map(|(_, value)| value));
@@ -370,17 +368,13 @@ impl ExecutionCondition {
             match condition.kind() {
                 crate::ExecutionConditionKind::Descriptor(..) => {}
                 crate::ExecutionConditionKind::ValueAlias(left, right)
-                | crate::ExecutionConditionKind::Element(left, right) => {
-                    pending.extend([(left.as_ref(), live), (right.as_ref(), live)])
-                }
+                | crate::ExecutionConditionKind::Element(left, right) => pending.extend([(left, live), (right, live)]),
                 crate::ExecutionConditionKind::Slice { .. } | crate::ExecutionConditionKind::Every { .. } => {
                     pending.extend(condition.children().map(|part| (part, live)));
                 }
-                crate::ExecutionConditionKind::Updated { sequence, index, element } => pending.extend([
-                    (sequence.as_ref(), live),
-                    (index.as_ref(), live),
-                    (element.as_ref(), live),
-                ]),
+                crate::ExecutionConditionKind::Updated { sequence, index, element } => {
+                    pending.extend([(sequence, live), (index, live), (element, live)])
+                }
                 crate::ExecutionConditionKind::Borrowed(value) => pending.push((value, true)),
                 crate::ExecutionConditionKind::Entry { condition, captured: false } => pending.push((condition, true)),
                 crate::ExecutionConditionKind::Operation(_, operands)

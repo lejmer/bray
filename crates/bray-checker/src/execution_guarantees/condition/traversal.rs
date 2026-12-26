@@ -64,7 +64,7 @@ impl ExecutionCondition {
             K::Slice { sequence, start, end } => {
                 let sequence = map(sequence);
 
-                let [start, end] = [start, end].map(|bound| bound.as_deref().map(&mut map));
+                let [start, end] = [start, end].map(|bound| bound.as_ref().map(&mut map));
 
                 sequence.slice(start, end)
             }
@@ -95,14 +95,14 @@ impl ExecutionCondition {
         &self,
         child: &Self,
         map: impl FnOnce(&Self) -> Self,
-        wrap: impl FnOnce(Arc<Self>) -> K,
+        wrap: impl FnOnce(Self) -> K,
     ) -> Self {
         let value = map(child);
 
         if &value == child {
             self.clone()
         } else {
-            Self::new(wrap(Arc::new(value)))
+            Self::new(wrap(value))
         }
     }
 
@@ -177,25 +177,25 @@ impl super::ExecutionConditionKind {
 
         let (first, second, operands, fields) = match self {
             K::ValueAlias(left, right) | K::Element(left, right) | K::Offset(left, right) => {
-                (Some(left.as_ref()), Some(right.as_ref()), &[][..], &[][..])
+                (Some(left), Some(right), &[][..], &[][..])
             }
             K::Updated { sequence, index, element } => {
-                third = Some(element.as_ref());
+                third = Some(element);
 
-                (Some(sequence.as_ref()), Some(index.as_ref()), &[][..], &[][..])
+                (Some(sequence), Some(index), &[][..], &[][..])
             }
             K::Every { start, end, condition, .. } => {
-                third = Some(condition.as_ref());
+                third = Some(condition);
 
-                (Some(start.as_ref()), Some(end.as_ref()), &[][..], &[][..])
+                (Some(start), Some(end), &[][..], &[][..])
             }
             K::Slice { sequence, start, end } => {
-                third = end.as_deref();
+                third = end.as_ref();
 
-                (Some(sequence.as_ref()), start.as_deref(), &[][..], &[][..])
+                (Some(sequence), start.as_ref(), &[][..], &[][..])
             }
-            K::Observation { owner, contents, .. } => (Some(owner.as_ref()), Some(contents.as_ref()), &[][..], &[][..]),
-            K::Constructed(base, fields) => (Some(base.as_ref()), None, &[][..], fields.as_ref()),
+            K::Observation { owner, contents, .. } => (Some(owner), Some(contents), &[][..], &[][..]),
+            K::Constructed(base, fields) => (Some(base), None, &[][..], fields.as_ref()),
             K::Discriminant(value)
             | K::Descriptor(_, value)
             | K::Tagged(_, value)
@@ -205,7 +205,7 @@ impl super::ExecutionConditionKind {
             | K::Borrowed(value)
             | K::Present(value)
             | K::Repeated(value)
-            | K::Entry { condition: value, .. } => (Some(value.as_ref()), None, &[][..], &[][..]),
+            | K::Entry { condition: value, .. } => (Some(value), None, &[][..], &[][..]),
             K::Operation(_, operands) | K::Predicate(_, operands) | K::Call(_, _, _, operands, _) => {
                 (None, None, operands.as_ref(), &[][..])
             }
