@@ -102,8 +102,8 @@ trusted internal func dispatch_task(
     pos reference: &bray.runtime.bootstrap.task.Reference,
     pos registration: u64,
     pos lane: bray.runtime.bootstrap.scheduler.Lane,
-    pos mut failure: bray.runtime.bootstrap.worker.Failure
-) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.activation.requirements.Execution, u32, bool)
+    pos admission: bray.runtime.bootstrap.task.Admission
+) -> (bray.runtime.bootstrap.task.Turn, bool)
     requires(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
@@ -128,16 +128,28 @@ trusted internal func dispatch_task(
 {
     bray.runtime.bootstrap.entry.bridge.register_task_control(task_control);
 
+    let mut failure = admission.failure;
     let value = trusted context(selected);
     let execution_owner = trusted bray.runtime.bootstrap.task.execution_reference(reference);
     let services = trusted dispatch_services(execution_owner);
-    let claim = trusted bray.runtime.bootstrap.task.acquire_dispatch(reference, services, failure.stage != 0);
+
+    let claim = trusted bray.runtime.bootstrap.task.acquire_dispatch(
+        reference,
+        services,
+        trusted core.target.expose_address<Context>(std.memory.address_of<Context>(value)),
+        admission.waiting,
+        failure.stage != 0
+    );
 
     if !claim.active
     {
-        let execution = trusted bray.runtime.bootstrap.task.next_execution(reference);
+        let turn: bray.runtime.bootstrap.task.Turn =
+        {
+            end = bray.runtime.bootstrap.task.End.Idle,
+            execution = trusted bray.runtime.bootstrap.task.next_execution(reference)
+        };
 
-        return (bray.runtime.bootstrap.activation.empty_progress(), execution, 6, failure.stage != 0);
+        return (turn, failure.stage != 0);
     }
 
     let active_reference = trusted bray.runtime.bootstrap.task.dispatch_reference(&claim);
@@ -156,25 +168,22 @@ trusted internal func dispatch_task(
     core.atomic.store<u64, 0>(&value.registration, registration);
     core.atomic.store<u32, 0>(&value.lane, lane.placement);
 
-    let (progress, execution, kind) = trusted bray.runtime.bootstrap.task.advance_dispatch(&claim, &mut failure);
+    let turn = trusted bray.runtime.bootstrap.task.advance_dispatch(&claim, &mut failure);
 
     core.atomic.store<u32, 0>(&value.lane, previous_lane);
     core.atomic.store<u64, 0>(&value.registration, previous_registration);
     core.atomic.store<usize, 0>(&value.task, previous_task);
 
-    let retires = claim.retires;
-    let failed = trusted bray.runtime.bootstrap.task.release_dispatch(claim, &execution, &failure);
+    let failed = trusted bray.runtime.bootstrap.task.release_dispatch(claim, &turn.execution, &failure);
 
-    if kind == 1
+    match turn.end
     {
-        trusted bray.runtime.bootstrap.task.notify_waiters(reference, services, 0);
-    }
-    else if retires && kind == 3
-    {
-        trusted bray.runtime.bootstrap.task.notify_waiters(reference, services, 1);
+        case Finished { trusted bray.runtime.bootstrap.task.notify_waiters(reference, services, 0); }
+        case Retired { trusted bray.runtime.bootstrap.task.notify_waiters(reference, services, 1); }
+        case Suspended | Yielded | Waiting(_) | Idle {}
     }
 
-    return (progress, execution, kind, failed);
+    return (turn, failed);
 }
 
 // Requests the retirement of an observed task and runs it at once on this thread. Status 6 means that the task still
@@ -210,13 +219,13 @@ trusted internal func retire_with_thread(pos reference: &bray.runtime.bootstrap.
 
     let registration = core.atomic.load<u64, 0>(&(trusted context(&selected)).registration);
 
-    _ = trusted dispatch_task(
-        &selected,
-        reference,
-        registration,
-        trusted selected_lane(&selected),
-        trusted task_failure(reference)
-    );
+    let admission: bray.runtime.bootstrap.task.Admission =
+    {
+        failure = trusted task_failure(reference),
+        waiting = true
+    };
+
+    _ = trusted dispatch_task(&selected, reference, registration, trusted selected_lane(&selected), admission);
 
     return trusted bray.runtime.bootstrap.task.retire_reference(reference);
 }

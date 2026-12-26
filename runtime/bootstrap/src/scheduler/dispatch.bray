@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
+using core.atomic;
 using core.target;
 using core.memory;
 using std.memory;
@@ -132,21 +133,37 @@ internal func serves(pos lane: Lane, pos thread: u64, pos lanes: u32) -> bool
     return lanes & (1 << lane.placement) != 0 && (lane.placement == 0 || lane.thread == thread);
 }
 
+// Ends the turn of a task. A wake that came during the turn, or else `cause`, makes the task ready again.
 trusted internal func release_registration(
     pos owner: &Reference,
     pos registration: u64,
-    pos lane: Lane,
-    pos cancellation: u32,
-    pos finished: bool,
+    pos next: Next,
+    pos cause: u32,
     pos follower: Follower
-) -> u32
+) -> Release
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
 {
     let value = trusted domain(owner);
 
-    let audience: Audience =
+    let (chosen, unstaffed, finished) = match next
+    {
+        case Rests(lane) { yield (lane, false, true); }
+        case Continues(requirements, staffed)
+        {
+            let (lane, status) = choose_lane(value.capabilities, core.atomic.load<u64, 1>(&value.main), requirements);
+
+            if status != 0
+            {
+                trusted core.target.abort();
+            }
+
+            yield (lane, !staffed, false);
+        }
+    };
+
+    let (audience, lane): (Audience, Lane) =
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
@@ -154,7 +171,7 @@ trusted internal func release_registration(
 
         if index == 0
         {
-            return 2;
+            return Release.Withdrawn;
         }
 
         let row = entry(state, index);
@@ -164,13 +181,32 @@ trusted internal func release_registration(
             trusted core.target.abort();
         }
 
+        let (lane, status) = if finished
+        {
+            yield (chosen, 0);
+        }
+        else
+        {
+            yield bound_lane(chosen, row.driver);
+        };
+
+        if status != 0
+        {
+            trusted core.target.abort();
+        }
+
+        if unstaffed && lane.placement == 0
+        {
+            return Release.Unstaffed;
+        }
+
         let pending = if row.pending != 0
         {
             yield row.pending;
         }
         else
         {
-            yield cancellation;
+            yield cause;
         };
 
         row.phase = 0;
@@ -187,7 +223,7 @@ trusted internal func release_registration(
             enqueue(state, index, pending);
         }
 
-        yield if watched || freed
+        let audience = if watched || freed
         {
             yield Audience.Everyone;
         }
@@ -199,9 +235,11 @@ trusted internal func release_registration(
         {
             yield Audience.Nobody;
         };
+
+        yield (audience, lane);
     };
 
     announce(value, audience);
 
-    return 0;
+    return Release.Released(lane);
 }

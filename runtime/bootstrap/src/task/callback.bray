@@ -1,58 +1,61 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task;
 
-using core.memory;
+using core.atomic;
 using core.target;
 using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.activation.requirements;
 using internal bray.runtime.bootstrap.host.product;
 
+// A callback that can resume its frame can also compose a child into it. The address of a frame is even.
+internal const RESUMABLE: usize = 1;
+
+// Names the frame whose callback the dispatching thread runs, and returns the enclosing one. Nested synchronous cleanup
+// masks the permission of the outer callback to compose.
 trusted internal func enter_callback(
     pos reference: &Reference,
     pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
     pos resumable: bool
-) -> (usize, bool)
+) -> usize
     requires(trusted retained(owner = reference))
     ensures(trusted retained(owner = reference))
     uses(intrinsic)
 {
-    return
-    {
-        let mut guard = trusted lock_cell(reference);
-        let control = guard.get();
+    let producer = &(trusted cell(reference)).producer;
+    let previous = core.atomic.load<usize, 0>(producer);
 
-        if execution.address == 0 || resumable && (!control.dispatching || control.callback != 0)
-        {
-            trusted core.target.abort();
-        }
-
-        let previous = control.callback;
-        let was_resumable = control.resumable;
-
-        // Nested synchronous cleanup masks the outer callback's permission to
-        // compose. Exit restores the exact previous callback, including zero.
-        control.callback = execution.address;
-
-        control.resumable = resumable;
-
-        yield (previous, was_resumable);
-    };
-}
-
-trusted internal func leave_callback(pos reference: &Reference, pos previous: usize, pos was_resumable: bool)
-    requires(trusted retained(owner = reference))
-    ensures(trusted retained(owner = reference))
-    uses(intrinsic)
-{
-    let mut guard = trusted lock_cell(reference);
-    let control = guard.get();
-
-    if control.callback == 0
+    if execution.address == 0 || execution.address & RESUMABLE != 0 || resumable && previous != 0
     {
         trusted core.target.abort();
     }
 
-    control.callback = previous;
-    control.resumable = was_resumable;
+    core.atomic.store<usize, 0>(
+        producer,
+        if resumable
+        {
+            yield execution.address | RESUMABLE;
+        }
+        else
+        {
+            yield execution.address;
+        }
+    );
+
+    return previous;
+}
+
+trusted internal func leave_callback(pos reference: &Reference, pos previous: usize)
+    requires(trusted retained(owner = reference))
+    ensures(trusted retained(owner = reference))
+    uses(intrinsic)
+{
+    let producer = &(trusted cell(reference)).producer;
+
+    if core.atomic.load<usize, 0>(producer) == 0
+    {
+        trusted core.target.abort();
+    }
+
+    core.atomic.store<usize, 0>(producer, previous);
 }

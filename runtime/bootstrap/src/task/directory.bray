@@ -22,6 +22,8 @@ internal struct Slot
     mut next: usize;
     mut control: Uninit<std.sync.SpinLock<Control>>?;
     cancellation: core.atomic.Atomic<usize>;
+    // The frame whose callback the dispatching thread runs, or zero. Only that thread uses it. See `enter_callback`.
+    producer: core.atomic.Atomic<usize>;
     execution_owner: core.memory.Guarded<Uninit<(bray.runtime.bootstrap.execution.Reference?)>>;
     mut terminal_waiters: WaitLink;
     mut retirement_waiters: WaitLink;
@@ -40,6 +42,7 @@ internal func empty_slot(pos index: usize, pos generation: u32, pos next: usize)
         next = next,
         control = none,
         cancellation = core.atomic.initialize<usize>(0),
+        producer = core.atomic.initialize<usize>(0),
         execution_owner = internal std.memory.open_slot<(bray.runtime.bootstrap.execution.Reference?)>(none),
         terminal_waiters = no_wait_link(),
         retirement_waiters = no_wait_link(),

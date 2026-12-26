@@ -52,6 +52,8 @@ internal struct Invocation
     operation: Operation;
     progress: DataPointer<bray.runtime.bootstrap.activation.Progress>;
     records: DataPointer<bray.runtime.bootstrap.ReportRecords>;
+    // The native thread context that runs the producer, or zero when each callback has to look it up.
+    driver: usize;
     mut admission: u32;
     mut thread: u64;
 }
@@ -78,6 +80,16 @@ internal callable Invoke =
         requires(trusted bray.runtime.bootstrap.entry.native_entry(), trusted native_invocation(pointer = pointer))
         ensures(trusted native_invocation_returned(pointer = pointer));
 
+// How a run calls its producers. A dispatch names the context of its thread, so its callbacks don't look it up.
+@copy
+@layout(c)
+internal struct Callbacks
+{
+    invoke: Invoke;
+    ready: Ready;
+    driver: usize;
+}
+
 // The selected cursor retains the producer and provider while the call owns
 // its two output slots. Admission can describe proposed call-entry requirements
 // without replacing the run's current execution state.
@@ -88,7 +100,8 @@ trusted internal func prepare_invocation(
     pos operation: u32,
     pos argument: usize,
     pos progress: &mut bray.runtime.bootstrap.activation.Progress,
-    pos records: &mut bray.runtime.bootstrap.ReportRecords
+    pos records: &mut bray.runtime.bootstrap.ReportRecords,
+    pos driver: usize
 ) -> Invocation
     requires(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
@@ -135,6 +148,7 @@ trusted internal func prepare_invocation(
         operation = selected_operation(operation, argument),
         progress = std.memory.address_of_mut<bray.runtime.bootstrap.activation.Progress>(progress),
         records = std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(records),
+        driver = driver,
         admission = 0,
         thread = 0
     };

@@ -89,7 +89,14 @@ trusted internal func commit_preparation(
 
     owner.registration = registration;
 
-    let failure = trusted demand_lane(&owner.execution.execution, lane);
+    let failure = if lane.placement == 0
+    {
+        yield trusted demand_worker(&owner.execution.execution);
+    }
+    else
+    {
+        yield bray.runtime.bootstrap.worker.no_failure();
+    };
 
     if failure.stage != 0
     {

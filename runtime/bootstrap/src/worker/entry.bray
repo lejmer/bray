@@ -166,7 +166,7 @@ trusted internal func run(
     {
         let seen = trusted bray.runtime.bootstrap.scheduler.changes(trusted scheduler_reference(pool), lanes);
 
-        if core.atomic.exchange<u32, 3>(&row.detach, 0) != 0
+        if core.atomic.load<u32, 0>(&row.detach) != 0 && core.atomic.exchange<u32, 3>(&row.detach, 0) != 0
         {
             trusted bray.runtime.bootstrap.host.product.drain_detaching_domains(&attachment);
         }

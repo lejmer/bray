@@ -9,8 +9,7 @@ using std.memory;
 // so composition performed by that producer is part of the committed transition.
 trusted internal func advance(
     pos cursor: &mut Cursor,
-    pos callback: bray.runtime.bootstrap.activation.callback.Invoke,
-    pos ready: bray.runtime.bootstrap.activation.callback.Ready,
+    pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
     pos operation: u32,
     pos argument: usize,
 ) -> (u32, u32, usize, u32)
@@ -27,12 +26,14 @@ trusted internal func advance(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
 {
-    let (progress, status) = trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
+    let mut progress = bray.runtime.bootstrap.activation.empty_progress();
+
+    let status = trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
         cursor,
-        callback,
-        ready,
+        callbacks,
         operation,
-        argument
+        argument,
+        &mut progress
     );
 
     if status != bray.runtime.bootstrap.STATUS_SUCCESS
@@ -45,7 +46,7 @@ trusted internal func advance(
     let state = progress.state;
     let payload = progress.payload;
 
-    trusted bray.runtime.bootstrap.activation.execution.accept_progress(header, operation, progress);
+    trusted bray.runtime.bootstrap.activation.execution.accept_progress(header, operation, &mut progress);
 
     // Only scheduling scalars leave this transition. The header owns its report.
     return (kind, state, payload, status);

@@ -83,36 +83,41 @@ trusted internal func select(
     ensures(trusted retained(owner = owner))
 {
     let value = trusted domain(owner);
-    let (mut lane, status) = choose_lane(value.capabilities, core.atomic.load<u64, 1>(&value.main), requirements);
+    let (lane, status) = choose_lane(value.capabilities, core.atomic.load<u64, 1>(&value.main), requirements);
 
-    if status == 0 && registration != 0
+    if status != 0 || registration == 0
     {
-        let mut guard = trusted lock(value);
-        let state = guard.get();
-        let index = index_of(state, registration);
-
-        if index == 0
-        {
-            return (lane, 5);
-        }
-
-        if let ?driver = entry(state, index).driver
-        {
-            if (lane.placement == 0 || lane.thread == driver.thread) && (lane.placement != 3 || driver.placement == 3)
-            {
-                lane = driver;
-            }
-            else
-            {
-                // A retained driver is the execution binding, including a
-                // root's exact Main lane. An incompatible continuation cannot
-                // silently migrate away from the owner that must drive it.
-                return (lane, 4);
-            }
-        }
+        return (lane, status);
     }
 
-    return (lane, status);
+    let mut guard = trusted lock(value);
+    let state = guard.get();
+    let index = index_of(state, registration);
+
+    if index == 0
+    {
+        return (lane, 5);
+    }
+
+    return bound_lane(lane, entry(state, index).driver);
+}
+
+// A retained driver is the execution binding, including a root's exact Main lane. An incompatible continuation cannot
+// silently migrate away from the owner that must drive it.
+internal func bound_lane(pos lane: Lane, pos retained: Lane?) -> (Lane, u32)
+    executes(pure, total)
+{
+    if let ?driver = retained
+    {
+        if (lane.placement == 0 || lane.thread == driver.thread) && (lane.placement != 3 || driver.placement == 3)
+        {
+            return (driver, 0);
+        }
+
+        return (lane, 4);
+    }
+
+    return (lane, 0);
 }
 
 trusted internal func retain_registration_driver(

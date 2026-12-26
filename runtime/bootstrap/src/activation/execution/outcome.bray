@@ -57,6 +57,11 @@ trusted internal func report_progress(
     )
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &progress.report))
 {
+    if bray.runtime.bootstrap.report_is_empty(&progress.report)
+    {
+        return;
+    }
+
     let report = trusted admitted_report(trusted take_report(progress), &mut header.outgoing);
 
     trusted report_unreceived(report);
@@ -93,7 +98,7 @@ trusted internal func admitted_record(pos admitted: &mut bray.runtime.bootstrap.
 // existing panic remains primary and owns the later report as a suppressed entry.
 trusted internal func merge_panic(
     pos previous: &mut bray.runtime.bootstrap.activation.Progress,
-    pos mut incoming: bray.runtime.bootstrap.activation.Progress,
+    pos incoming: &mut bray.runtime.bootstrap.activation.Progress,
 ) -> bray.runtime.bootstrap.activation.Progress
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
@@ -123,7 +128,7 @@ trusted internal func merge_panic(
 
     let report = trusted bray.runtime.bootstrap.suppress_report(
         trusted take_report(previous),
-        trusted take_report(&mut incoming)
+        trusted take_report(incoming)
     );
 
     return
@@ -140,7 +145,7 @@ trusted internal func merge_panic(
 trusted internal func accept_progress(
     pos header: &mut bray.runtime.bootstrap.activation.Header,
     pos operation: u32,
-    pos mut progress: bray.runtime.bootstrap.activation.Progress,
+    pos progress: &mut bray.runtime.bootstrap.activation.Progress,
 )
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
@@ -171,7 +176,7 @@ trusted internal func accept_progress(
         }
         else
         {
-            trusted report_progress(header, &mut progress);
+            trusted report_progress(header, progress);
         }
 
         return;
@@ -180,7 +185,7 @@ trusted internal func accept_progress(
     if suspended(progress.kind)
     {
         header.state = progress.state;
-        trusted report_progress(header, &mut progress);
+        trusted report_progress(header, progress);
 
         if operation == 3
         {
@@ -201,7 +206,11 @@ trusted internal func accept_progress(
             header.broadcasted = 0;
         }
 
-        header.progress = progress;
+        header.progress = std.memory.replace<bray.runtime.bootstrap.activation.Progress>(
+            progress,
+            bray.runtime.bootstrap.activation.empty_progress()
+        );
+
         header.phase = bray.runtime.bootstrap.activation.CLEANUP;
 
         return;
@@ -231,7 +240,7 @@ trusted internal func accept_progress(
     }
     else
     {
-        trusted report_progress(header, &mut progress);
+        trusted report_progress(header, progress);
     }
 
     header.phase = bray.runtime.bootstrap.activation.TERMINAL;

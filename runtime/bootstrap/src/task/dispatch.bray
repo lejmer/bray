@@ -39,7 +39,7 @@ trusted internal func complete_dispatch(
     pos execution: bray.runtime.bootstrap.activation.requirements.Execution,
     pos mut progress: bray.runtime.bootstrap.activation.Progress,
     pos failure: &mut bray.runtime.bootstrap.worker.Failure
-) -> bray.runtime.bootstrap.activation.Progress
+)
     requires(
         owner.active,
         trusted dispatch_acquired(owner = &owner.acquisition),
@@ -48,10 +48,7 @@ trusted internal func complete_dispatch(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &progress.report)
     )
-    ensures(
-        trusted dispatch_acquired(owner = &owner.acquisition),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report)
-    )
+    ensures(trusted dispatch_acquired(owner = &owner.acquisition))
     uses(intrinsic)
 {
     let reference = trusted dispatch_reference(owner);
@@ -78,7 +75,7 @@ trusted internal func complete_dispatch(
             trusted core.target.abort();
         }
 
-        let incoming: bray.runtime.bootstrap.activation.Progress =
+        let mut incoming: bray.runtime.bootstrap.activation.Progress =
         {
             kind = 3,
             state = progress.state,
@@ -86,7 +83,7 @@ trusted internal func complete_dispatch(
             report = bray.runtime.bootstrap.worker.failure_report(&failure.*, reservation = reserved.head)
         };
 
-        let merged = trusted bray.runtime.bootstrap.activation.execution.merge_panic(&mut progress, incoming);
+        let merged = trusted bray.runtime.bootstrap.activation.execution.merge_panic(&mut progress, &mut incoming);
 
         failure.stage = 0;
 
@@ -131,30 +128,40 @@ trusted internal func complete_dispatch(
     };
 
     _ = trusted bray.runtime.bootstrap.consume_record_values(unused, 0);
-
-    terminal_progress.payload = 0;
-
-    return terminal_progress;
 }
 
-internal func yielded(pos state: u32) -> bray.runtime.bootstrap.activation.Progress
+// How a turn of a task ended.
+@copy
+internal union End
 {
-    return
-    {
-        kind = 5,
-        state = state,
-        payload = 0,
-        report = bray.runtime.bootstrap.empty_panic_report()
-    };
+    // The task runs again when what it waits for is there.
+    Suspended;
+    // The task yielded, or its next callback needs another thread, so it is ready again.
+    Yielded;
+    // The task waits for the event with this handle.
+    Waiting(pos event: usize);
+    // The task has an outcome now.
+    Finished;
+    // The frame of the finished task is gone.
+    Retired;
+    // There was nothing to run.
+    Idle;
+}
+
+@copy
+internal struct Turn
+{
+    end: End;
+    // What the task needs in order to run next.
+    execution: bray.runtime.bootstrap.activation.requirements.Execution;
 }
 
 // A dispatch runs outside the cell lock. Producer code may wake, observe or
 // resolve other tasks, while this noncopy claim excludes another dispatcher.
-// Zero means suspended, one means terminal, and three means no producer work.
 trusted internal func advance_dispatch(
     pos owner: &Dispatch,
     pos failure: &mut bray.runtime.bootstrap.worker.Failure
-) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.activation.requirements.Execution, u32)
+) -> Turn
     requires(
         owner.active,
         owner.root != 0,
@@ -164,66 +171,100 @@ trusted internal func advance_dispatch(
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
-    uses(intrinsic)
 {
     if owner.finished
     {
-        let execution = trusted next_execution(trusted dispatch_reference(owner));
-
-        if owner.retires
+        return
         {
-            let status = trusted retire_dispatch(owner);
-
-            return (yielded(execution.state), execution, status);
-        }
-
-        return (bray.runtime.bootstrap.activation.empty_progress(), execution, 3);
+            end = if !owner.retires
+            {
+                yield End.Idle;
+            }
+            else if trusted retire_dispatch(owner)
+            {
+                yield End.Retired;
+            }
+            else
+            {
+                yield End.Yielded;
+            },
+            execution = trusted next_execution(trusted dispatch_reference(owner))
+        };
     }
 
     for _ in 0..256
     {
-        let (mut progress, unused, status) = trusted step_dispatch(owner, failure.stage != 0);
+        let step = trusted step_dispatch(owner, failure.stage != 0);
 
-        _ = trusted bray.runtime.bootstrap.consume_record_values(unused, 0);
-
-        if status == bray.runtime.bootstrap.activation.run.CONTINUE
+        if step.outcome == bray.runtime.bootstrap.activation.run.CONTINUE
         {
             continue;
         }
 
-        if status == bray.runtime.bootstrap.activation.run.FINISHED
+        if step.outcome == bray.runtime.bootstrap.activation.run.FINISHED
         {
             let execution = trusted frame_snapshot(owner, false);
+            let mut root = trusted cursor(owner);
 
-            let returned = trusted complete_dispatch(owner, execution, progress, failure);
+            trusted complete_dispatch(
+                owner,
+                execution,
+                trusted bray.runtime.bootstrap.activation.run.take_outcome(&mut root),
+                failure
+            );
 
-            return (returned, execution, 1);
-        }
-
-        let cancellation = trusted dispatch_cancellation(owner);
-        let execution = trusted frame_snapshot(owner, cancellation);
-
-        if status == bray.runtime.bootstrap.activation.run.DEFERRED
-        {
-            if progress.payload != 6
+            return
             {
-                trusted core.target.abort();
-            }
-
-            progress = yielded(execution.state);
+                end = End.Finished,
+                execution = execution
+            };
         }
-        else if status != bray.runtime.bootstrap.activation.run.SUSPEND
+
+        return
+        {
+            end = suspension(step),
+            execution = trusted next_snapshot(owner)
+        };
+    }
+
+    return
+    {
+        end = End.Yielded,
+        execution = trusted next_snapshot(owner)
+    };
+}
+
+trusted internal func suspension(pos step: bray.runtime.bootstrap.activation.Step) -> End
+    uses(intrinsic)
+{
+    if step.outcome == bray.runtime.bootstrap.activation.run.DEFERRED
+    {
+        if step.payload != 6
         {
             trusted core.target.abort();
         }
 
-        return (progress, execution, 0);
+        return End.Yielded;
     }
 
-    let cancellation = trusted dispatch_cancellation(owner);
-    let execution = trusted frame_snapshot(owner, cancellation);
+    if step.outcome != bray.runtime.bootstrap.activation.run.SUSPEND
+    {
+        trusted core.target.abort();
+    }
 
-    return (yielded(execution.state), execution, 0);
+    return match step.kind
+    {
+        case 5 { yield End.Yielded; }
+        case 6 { yield End.Waiting(step.payload); }
+        case _ { yield End.Suspended; }
+    };
+}
+
+trusted internal func next_snapshot(pos owner: &Dispatch) -> bray.runtime.bootstrap.activation.requirements.Execution
+    requires(owner.active, owner.root != 0, trusted dispatch_acquired(owner = &owner.acquisition))
+    ensures(trusted dispatch_acquired(owner = &owner.acquisition))
+{
+    return trusted frame_snapshot(owner, trusted dispatch_cancellation(owner));
 }
 
 trusted internal func dispatch_cancellation(pos owner: &Dispatch) -> bool
@@ -238,7 +279,7 @@ trusted internal func dispatch_cancellation(pos owner: &Dispatch) -> bool
 trusted internal func step_dispatch(
     pos owner: &Dispatch,
     pos worker_failed: bool
-) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.ReportRecords, u32)
+) -> bray.runtime.bootstrap.activation.Step
     requires(
         owner.active,
         owner.root != 0,
@@ -246,10 +287,7 @@ trusted internal func step_dispatch(
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
-    ensures(
-        trusted dispatch_acquired(owner = &owner.acquisition),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report)
-    )
+    ensures(trusted dispatch_acquired(owner = &owner.acquisition))
 {
     let cancellation = trusted dispatch_cancellation(owner);
 
@@ -259,7 +297,6 @@ trusted internal func step_dispatch(
     let mut frame_cursor = trusted cursor(owner);
 
     let services = trusted dispatch_services(owner);
-    let (invoke, ready) = trusted activation_callbacks(services);
 
     if failed
     {
@@ -268,8 +305,7 @@ trusted internal func step_dispatch(
 
     return trusted bray.runtime.bootstrap.activation.run.step(
         frame_cursor,
-        invoke,
-        ready,
+        trusted dispatch_callbacks(owner),
         cancellation,
         abandoning = failed
     );
