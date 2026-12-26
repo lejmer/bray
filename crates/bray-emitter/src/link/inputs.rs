@@ -17,6 +17,7 @@ pub struct ProductLinkInputs {
     pub(super) entry_point: Option<BinarySymbolName>,
     pub(super) exported_symbols: Arc<[BinarySymbolName]>,
     pub(super) retained_symbols: Arc<[BinarySymbolName]>,
+    pub(super) optional_symbols: Arc<[BinarySymbolName]>,
     pub(super) search_paths: Arc<[LinkSearchPath]>,
 }
 
@@ -39,6 +40,7 @@ impl ProductLinkInputs {
             entry_point: None,
             exported_symbols: Arc::from([]),
             retained_symbols: Arc::from([]),
+            optional_symbols: Arc::from([]),
             search_paths: Arc::from([]),
         }
     }
@@ -109,6 +111,18 @@ impl ProductLinkInputs {
     /// Returns the binary definitions that dead stripping must retain.
     pub fn retained_symbols(&self) -> &[BinarySymbolName] {
         &self.retained_symbols
+    }
+
+    /// Supplies the binary imports that may have no definition.
+    pub fn with_optional_symbols(mut self, symbols: impl IntoIterator<Item = BinarySymbolName>) -> Self {
+        self.optional_symbols = symbols.into_iter().collect::<Vec<_>>().into();
+
+        self
+    }
+
+    /// Returns the binary imports that may have no definition.
+    pub fn optional_symbols(&self) -> &[BinarySymbolName] {
+        &self.optional_symbols
     }
 
     /// Supplies library and framework search paths in driver-visible order.

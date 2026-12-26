@@ -205,13 +205,13 @@ fn apple_compiler_arguments(
                 value();
             }
             "-dylib" => arguments.push("-dynamiclib".into()),
-            "-no_uuid" | "-dead_strip" | "-S" | "-x" => {
+            "-reproducible" | "-dead_strip" | "-S" | "-x" => {
                 arguments.push(OsString::from(format!("-Wl,{text}")));
             }
             text if text.starts_with("--thinlto-") => {
                 arguments.push(OsString::from(format!("-Wl,{text}")));
             }
-            "-exported_symbol" | "-u" | "-force_load" => {
+            "-exported_symbol" | "-u" | "-U" | "-force_load" => {
                 let value = value();
 
                 arguments.push(OsString::from(format!("-Wl,{text}")));
@@ -224,7 +224,7 @@ fn apple_compiler_arguments(
 
                 arguments.push(prefixed("-mmacos-version-min=", minimum));
             }
-            "-o" | "-L" | "-F" | "-framework" | "-arch" => {
+            "-o" | "-L" | "-F" | "-framework" | "-arch" | "-install_name" => {
                 let value = value();
 
                 arguments.push(argument);
@@ -282,7 +282,8 @@ fn push_determinism_arguments(arguments: &mut Vec<OsString>, flavor: LldFlavor) 
     match flavor {
         LldFlavor::Elf => arguments.push("--build-id=none".into()),
         LldFlavor::Coff => arguments.push("/brepro".into()),
-        LldFlavor::MachO => arguments.push("-no_uuid".into()),
+        // The output keeps its UUID, because macOS doesn't load a library without one.
+        LldFlavor::MachO => arguments.push("-reproducible".into()),
     }
 }
 
@@ -373,6 +374,18 @@ fn push_output_arguments(
         linker_visible_path(primary.destination().path(), current_directory),
     );
 
+    if flavor == LldFlavor::MachO && plan.product_kind() == LinkedProductKind::SharedLibrary {
+        let name = primary
+            .destination()
+            .path()
+            .file_name()
+            .expect("a link destination must name a file");
+
+        // Without a name the library records its output path, which differs between equal builds.
+        arguments.push("-install_name".into());
+        arguments.push(prefixed("@rpath/", name));
+    }
+
     for output in plan.outputs() {
         if output.destination().id() == primary.destination().id() {
             continue;
@@ -443,7 +456,9 @@ fn push_policy_arguments(arguments: &mut Vec<OsString>, policy: LinkPolicy, flav
     match (flavor, policy.debug()) {
         // COFF links keep symbol names only in a companion.
         (LldFlavor::Coff, DebugLinkPolicy::None | DebugLinkPolicy::Companion)
-        | (LldFlavor::Elf | LldFlavor::MachO, DebugLinkPolicy::Embedded) => {}
+        | (LldFlavor::Elf, DebugLinkPolicy::Embedded) => {}
+        // The linker would only record the paths and times of the staged objects, which are gone after the link.
+        (LldFlavor::MachO, DebugLinkPolicy::Embedded) => arguments.push("-S".into()),
         (LldFlavor::Elf, DebugLinkPolicy::None) => arguments.push("--strip-all".into()),
         (LldFlavor::MachO, DebugLinkPolicy::None) => arguments.extend(["-S".into(), "-x".into()]),
         (LldFlavor::Elf | LldFlavor::MachO, DebugLinkPolicy::Companion)
@@ -472,6 +487,14 @@ fn push_symbol_arguments(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor:
 
     for symbol in plan.retained_symbols() {
         push_symbol(arguments, flavor, SymbolArgument::Retain, symbol.as_str());
+    }
+
+    // For ELF and COFF the reference in the object file is enough. A Mach-O link also needs the name.
+    if flavor == LldFlavor::MachO {
+        for symbol in plan.optional_symbols() {
+            arguments.push("-U".into());
+            arguments.push(macho_symbol(symbol.as_str()));
+        }
     }
 }
 
@@ -993,7 +1016,10 @@ mod tests {
 
     #[test]
     fn programs_with_embedded_debug_information_keep_their_symbol_names() {
-        for flavor in [LldFlavor::Elf, LldFlavor::MachO] {
+        for (flavor, expected) in [
+            (LldFlavor::Elf, Vec::new()),
+            (LldFlavor::MachO, vec![OsString::from("-S")]),
+        ] {
             let mut arguments = Vec::new();
 
             let policy = LinkPolicy::new(
@@ -1005,7 +1031,7 @@ mod tests {
 
             super::push_policy_arguments(&mut arguments, policy, flavor);
 
-            assert!(arguments.is_empty(), "{flavor:?}: {arguments:?}");
+            assert_eq!(arguments, expected, "{flavor:?}");
         }
     }
 
@@ -1192,14 +1218,16 @@ mod tests {
             ),
             (
                 LldFlavor::MachO,
-                shared_library_plan(TargetArchitecture::Aarch64, ObjectFormat::MachO, "library.dylib", None),
+                shared_library_plan(TargetArchitecture::Aarch64, ObjectFormat::MachO, "staging/library.dylib", None),
                 vec![
-                    OsString::from("-no_uuid"),
+                    OsString::from("-reproducible"),
                     OsString::from("-dylib"),
                     OsString::from("-arch"),
                     OsString::from("arm64"),
                     OsString::from("-o"),
-                    OsString::from("library.dylib"),
+                    OsString::from("staging/library.dylib"),
+                    OsString::from("-install_name"),
+                    OsString::from("@rpath/library.dylib"),
                     OsString::from("-S"),
                     OsString::from("-x"),
                     OsString::from("crt/start.o"),
@@ -1265,7 +1293,7 @@ mod tests {
         assert_eq!(
             system_arguments_for(&plan, SystemLinkerFamily::AppleCompiler, Some(directory)),
             Ok(vec![
-                OsString::from("-Wl,-no_uuid"),
+                OsString::from("-Wl,-reproducible"),
                 OsString::from("-arch"),
                 OsString::from("arm64"),
                 OsString::from("-o"),
@@ -1377,7 +1405,7 @@ mod tests {
                 SystemLinkerFamily::AppleCompiler,
                 executable_plan(TargetArchitecture::Aarch64, ObjectFormat::MachO, "application", "main.o"),
                 vec![
-                    OsString::from("-Wl,-no_uuid"),
+                    OsString::from("-Wl,-reproducible"),
                     OsString::from("-arch"),
                     OsString::from("arm64"),
                     OsString::from("-o"),
@@ -1541,6 +1569,7 @@ mod tests {
         );
 
         builder.push_exported_symbol(symbol("bray_export"));
+        builder.push_optional_symbol(symbol("bray_optional"));
 
         plan = builder
             .finish()
@@ -1550,6 +1579,17 @@ mod tests {
 
         assert!(arguments.contains(&OsString::from("__bray_host_start")));
         assert!(arguments.contains(&OsString::from("_bray_export")));
+
+        let optional = ["-U", "_bray_optional"].map(OsString::from);
+
+        assert!(arguments.windows(2).any(|arguments| arguments == optional));
+
+        let compiler =
+            system_arguments_for(&plan, SystemLinkerFamily::AppleCompiler, None).expect("Unicode test arguments");
+
+        let optional = ["-Wl,-U", "-Wl,_bray_optional"].map(OsString::from);
+
+        assert!(compiler.windows(2).any(|arguments| arguments == optional));
     }
 
     fn symbol(name: &str) -> BinarySymbolName {

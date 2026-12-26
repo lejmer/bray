@@ -73,7 +73,8 @@ selected configuration applies to every product built by that command and is for
 inferred from the compiler executable or host environment.
 
 Debug builds use inexpensive optimization, emit source line tables, preserve otherwise unused linked content, and
-request any debug companion required by the target. Release builds use the production optimization pipeline, omit debug
+request any debug companion required by the target. On macOS, linked debug products keep their symbol names but have no
+line tables yet. Release builds use the production optimization pipeline, omit debug
 information, and permit dead-code and section removal. Release programs and shared libraries also omit symbol names that
 linking no longer needs. Both configurations preserve Bray language semantics.
 

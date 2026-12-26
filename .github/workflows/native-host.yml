@@ -63,7 +63,8 @@ jobs:
   # lints the workspace. Together they cover every compiler test of every tier exactly once.
   compilation-tests:
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 90
+    # The macOS machines are small and have no cache, so building the tests alone takes over an hour there.
+    timeout-minutes: ${{ startsWith(inputs.os, 'macos-') && 180 || 90 }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare-native-host
@@ -99,7 +100,8 @@ jobs:
 
   compiler-crate-tests:
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 90
+    # The macOS machines are small and have no cache, so building the tests alone takes over an hour there.
+    timeout-minutes: ${{ startsWith(inputs.os, 'macos-') && 180 || 90 }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare-native-host

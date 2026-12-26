@@ -136,8 +136,26 @@ trusted internal func exchange_closing_execution(
 internal union RecordedExecution
 {
     Absent;
-    Worker;
+    // A worker, or a thread that ends its thread-local values of a product.
+    Busy;
     Driver(pos address: usize);
+}
+
+trusted func leaves_domain(pos entry: &Attachment) -> bool
+    uses(raw_memory)
+{
+    if let ?domains = entry.domains
+    {
+        for row in trusted std.memory.initialized_slice<bray.runtime.bootstrap.host.product.ThreadDomain>(&domains).*
+        {
+            if row.identity != 0 && row.closing
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 trusted internal func recorded_execution(pos identity: u64) -> RecordedExecution
@@ -157,9 +175,9 @@ trusted internal func recorded_execution(pos identity: u64) -> RecordedExecution
     {
         if let ?entry = find_attachment(&mut storage, identity, 0)
         {
-            if entry.worker matches ?_
+            if entry.worker matches ?_ || leaves_domain(&entry.*)
             {
-                return RecordedExecution.Worker;
+                return RecordedExecution.Busy;
             }
 
             if let ?execution = entry.execution

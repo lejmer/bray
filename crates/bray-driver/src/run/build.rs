@@ -742,13 +742,7 @@ mod tests {
         let artifacts =
             required_artifacts(ProductKind::Executable, bray_target::NativeTarget::Aarch64MacOs, &configuration);
 
-        assert_eq!(
-            artifacts,
-            [
-                bray_target::TargetOutputKind::Executable,
-                bray_target::TargetOutputKind::LinkedCompanion,
-            ]
-        );
+        assert_eq!(artifacts, [bray_target::TargetOutputKind::Executable]);
     }
 
     #[test]
