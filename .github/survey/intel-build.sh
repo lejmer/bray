@@ -11,7 +11,7 @@ for f in xtask/fixtures/native-execution/standard-hello-world.bray xtask/fixture
   grep -q '@link(name = "bray_' $f && continue
   n=$(basename $f .bray)
   if ./target/ci/brayc --standard-library-root $O/std --product-kind executable --target $T build --runtime-artifact $M --output $O/out/$n $f > $O/log 2>&1; then
-    x=$(find $O/out/$n -type f -perm +111 | head -1)
+    x=$(find $O/out/$n -type f -perm -100 | head -1)
     if [ -n "$x" ]; then cp "$x" $O/bin/$n; [ -f ${f%.bray}.json ] && cp ${f%.bray}.json $O/bin/$n.json; else echo "NO EXECUTABLE $n"; find $O/out/$n | head; fi
   else echo "BUILD FAILED $n"; tail -8 $O/log; fi
   rm -rf $O/out/$n
