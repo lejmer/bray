@@ -11,9 +11,7 @@ use bray_symbols::{CallableAbi, TypeData, TypeId};
 use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
-use super::support::{
-    dependency_symbol, direct_helper_symbol, is_void_result, operation_result_type,
-};
+use super::support::{dependency_symbol, direct_helper_symbol, is_void_result, operation_result_type};
 use super::types::CodegenTypeRealization;
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::CancellationToken;

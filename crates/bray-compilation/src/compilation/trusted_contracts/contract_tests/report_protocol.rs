@@ -70,8 +70,8 @@ fn production_report_pool_mutation_requires_protocol_authority() {
             "bray.runtime.bootstrap.admit_records(1)",
         ),
         (
-            "let records: bray.runtime.bootstrap.ReportRecords = { head = 1, tail = 1, count = 1 }; let result = bray.runtime.bootstrap.pop_record_value(records);",
-            "bray.runtime.bootstrap.pop_record_value(records)",
+            "let records: bray.runtime.bootstrap.ReportRecords = { head = 1, tail = 1, count = 1 }; let result = bray.runtime.bootstrap.take_report_value(records);",
+            "bray.runtime.bootstrap.take_report_value(records)",
         ),
     ] {
         let source = format!(
