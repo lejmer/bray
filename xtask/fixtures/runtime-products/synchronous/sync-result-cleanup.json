@@ -1,0 +1,8 @@
+{
+    "exit": 1,
+    "stderr": [
+        "entry returned an error",
+        "entry error finalizer",
+        "entry error destructor"
+    ]
+}

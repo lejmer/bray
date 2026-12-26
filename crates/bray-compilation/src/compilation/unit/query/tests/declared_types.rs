@@ -138,7 +138,13 @@ fn declared_value_type_templates_cover_declaration_surface_categories() {
 
     let constant = types_for_kind(&compilation, &keys, BoundUnitKind::ConstantTemplate);
 
-    assert!(has_value_kind(constant.value(), SymbolKind::Constant));
+    assert!(
+        constant
+            .value()
+            .evidence()
+            .iter()
+            .any(|entry| matches!(entry.term(), DeclaredValueTypeTerm::ConstantResult))
+    );
 
     assert!(has_constraint_kind(
         constant.value(),

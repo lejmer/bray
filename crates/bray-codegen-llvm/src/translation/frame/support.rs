@@ -34,19 +34,15 @@ pub(crate) fn present_completion_flag<'context>(
 }
 
 /// Returns the type of the `T` in the `T?` that `mapping` represents, and its offset.
-///
-/// The value comes last in a `T?`. A nullable pointer has no parts, its present state is the pointer itself.
-pub(crate) fn present_completion_value(
-    mapping: &bray_codegen::CodegenTypeMapping,
-    result_type: bray_symbols::TypeId,
-) -> (bray_symbols::TypeId, u64) {
+pub(crate) fn present_completion_value(mapping: &bray_codegen::CodegenTypeMapping) -> (bray_symbols::TypeId, u64) {
     match mapping.kind() {
         bray_codegen::CodegenTypeKind::Aggregate(fields) => {
             let value = fields.last().expect("a nullable type has a value");
 
             (value.ty(), value.offset_bytes())
         }
-        _ => (result_type, 0),
+        bray_codegen::CodegenTypeKind::Nullable { element, .. } => (*element, 0),
+        unexpected => panic!("a frame completes with a nullable value: {unexpected:?}"),
     }
 }
 

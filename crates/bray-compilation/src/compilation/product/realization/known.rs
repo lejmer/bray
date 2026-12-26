@@ -56,7 +56,8 @@ impl Compilation {
                     .get(&element)
                     .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", element));
 
-                Ok(Some(element_mapping.representation_for(ty)))
+                // Storage without a value can have any bit pattern.
+                Ok(Some(element_mapping.representation_for(ty).with_unused_patterns(None)))
             }
             RepresentationRole::String => self.codegen_string_type(ty, realization).map(Some),
             RepresentationRole::Range => {

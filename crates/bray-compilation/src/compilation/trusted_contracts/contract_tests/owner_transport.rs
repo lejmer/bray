@@ -4,16 +4,17 @@ use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn ownership_composition_rejects_fabricated_authority() {
-    let source = include_str!("../../../../../../xtask/fixtures/native-execution/ownership-transitions.bray").replace(
-        "owner = acquire()",
-        r#"owner = Owner
+    let source = include_str!("../../../../../../xtask/fixtures/runtime-products/execution/ownership-transitions.bray")
+        .replace(
+            "owner = acquire()",
+            r#"owner = Owner
         {
             marker = Marker
             {
             },
             value = 7
         }"#,
-    );
+        );
 
     let compilation = compilation(&source);
     let diagnostics = compilation.check_diagnostics();

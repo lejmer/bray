@@ -196,6 +196,11 @@ jobs:
           prebuilt: 'true'
       - name: Run the standard library Unicode, provider and interoperability audits
         run: ./target/ci/xtask-compiler standard-library test --part unicode --part provider-retention --part interoperability
+      # Checks the source of the standard library and the runtime for all six targets. That needs no SDK, so it
+      # covers the targets that no runner can execute.
+      - name: Verify every target's source and the reproducibility of the bundle
+        if: ${{ !cancelled() }}
+        run: ./target/ci/xtask-compiler standard-library verify
       - name: Run the native execution readiness checks
         if: ${{ !cancelled() }}
         run: ./target/ci/xtask-compiler readiness native-execution

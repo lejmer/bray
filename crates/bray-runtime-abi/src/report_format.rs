@@ -77,11 +77,11 @@ impl NativeReportFormat {
     }
 
     /// Continues with the alternative whose number equals the unsigned integer of `width` bytes at `offset`, and with
-    /// none of them when no number does.
-    pub fn choice(&mut self, offset: u32, width: u8, alternatives: Vec<(u64, Self)>) {
+    /// `otherwise` when no number does.
+    pub fn choice(&mut self, offset: u32, width: u8, alternatives: Vec<(u64, Self)>, otherwise: Self) {
         assert!(width <= Self::MAX_INTEGER_WIDTH, "the runtime selects by at most 64 bits");
 
-        // Each alternative ends with a jump behind the last one.
+        // Each alternative ends with a jump behind `otherwise`, which comes last.
         const JUMP_SIZE: usize = 1 + size_of::<u32>();
 
         let end = alternatives.iter().map(|(_, body)| body.0.len() + JUMP_SIZE).sum::<usize>();
@@ -100,7 +100,7 @@ impl NativeReportFormat {
             start += body.0.len() + JUMP_SIZE;
         }
 
-        let mut remaining = end;
+        let mut remaining = end + otherwise.0.len();
 
         for (_, body) in alternatives {
             remaining -= body.0.len() + JUMP_SIZE;
@@ -109,6 +109,8 @@ impl NativeReportFormat {
             self.0.push(Self::JUMP);
             self.size(remaining);
         }
+
+        self.0.extend(otherwise.0);
     }
 
     /// Continues with the instructions of `format`.
@@ -142,7 +144,12 @@ mod tests {
 
         let mut format = NativeReportFormat::new();
 
-        format.choice(3, 1, vec![(7, first), (9, NativeReportFormat::new())]);
+        format.choice(
+            3,
+            1,
+            vec![(7, first), (9, NativeReportFormat::new())],
+            NativeReportFormat::new(),
+        );
 
         // The first alternative takes six bytes and its jump five. The empty second one is only a jump.
         assert_eq!(

@@ -32,17 +32,19 @@ use super::{Compilation, CompilationState};
 impl Compilation {
     /// Loads source inputs into durable compilation state without requesting derived results.
     pub fn load(request: CompilationRequest) -> Self {
-        Self::load_inner(request, None)
+        Self::load_inner(request, None, None)
     }
 
     /// Loads source inputs with the code generation backend selected for this composition.
     pub fn load_with_codegen(request: CompilationRequest, codegen: CodegenConfiguration) -> Self {
-        Self::load_inner(request, Some(codegen))
+        Self::load_inner(request, Some(codegen), None)
     }
 
+    /// Loads source inputs and shares the snapshots of those that are the same as in `previous`.
     pub(in crate::compilation) fn load_inner(
         request: CompilationRequest,
         codegen: Option<CodegenConfiguration>,
+        previous: Option<&SourceStore>,
     ) -> Self {
         let (
             package_identity,
@@ -132,7 +134,11 @@ impl Compilation {
         dependency_interfaces
             .sort_by(|left, right| (left.package(), left.product()).cmp(&(right.package(), right.product())));
 
-        let (sources, diagnostics) = load_source_inputs(&package_identity, package_source_authority, source_inputs);
+        let (mut sources, diagnostics) = load_source_inputs(&package_identity, package_source_authority, source_inputs);
+
+        if let Some(previous) = previous {
+            sources.share_snapshots(previous);
+        }
 
         let diagnostics = match discovery_failure {
             Some(discovery_diagnostics) => DiagnosticBag::merged_all([&diagnostics, &discovery_diagnostics]),

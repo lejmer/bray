@@ -25,7 +25,7 @@ use bray_testing::TemporaryFile;
 #[ignore = "tier:native"]
 fn asynchronous_executable_hosts_emit_complete_deterministic_native_units() {
     let (backend, plan) = runtime_native_plan(include_str!(
-        "../../../../../../../../xtask/fixtures/native-execution/async-i32.bray"
+        "../../../../../../../../xtask/fixtures/runtime-products/execution/async-i32.bray"
     ));
 
     let host = plan
@@ -249,7 +249,7 @@ fn synchronous_panics_emit_a_runtime_owned_host_boundary() {
     ] {
         let (backend, plan) = runtime_native_plan_for_sources_target(
             &[include_str!(
-                "../../../../../../../../xtask/fixtures/native-execution/sync-panic.bray"
+                "../../../../../../../../xtask/fixtures/runtime-products/synchronous/sync-panic.bray"
             )],
             ProductKind::Executable,
             target,

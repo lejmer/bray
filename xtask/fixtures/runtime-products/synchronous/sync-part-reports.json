@@ -1,0 +1,17 @@
+{
+    "stderr": [
+        "cleanup failed: error 10 of type i32 from sync_part_reports.Owner.finalize at sync-part-reports:26",
+        "cleanup failed: error 12 of type i32 from sync_part_reports.Part.finalize at sync-part-reports:8",
+        "cleanup failed: error 11 of type i32 from sync_part_reports.Part.finalize at sync-part-reports:8",
+        "cleanup failed: error 20 of type i32 from sync_part_reports.Holder.finalize at sync-part-reports:37",
+        "cleanup failed: error 21 of type i32 from sync_part_reports.Holder.finalize at sync-part-reports:37",
+        "cleanup failed: error 22 of type i32 from sync_part_reports.Part.finalize at sync-part-reports:8",
+        "cleanup failed: error 30 of type i32 from sync_part_reports.Holder.finalize at sync-part-reports:37",
+        "cleanup failed: error 32 of type i32 from sync_part_reports.Part.finalize at sync-part-reports:8",
+        "cleanup failed: error 31 of type i32 from sync_part_reports.Part.finalize at sync-part-reports:8",
+        "cleanup failed: error 35 of type i32 from sync_part_reports.Holder.finalize at sync-part-reports:37",
+        "cleanup failed: error 40 of type i32 from sync_part_reports.Moving.finalize at sync-part-reports:47",
+        "cleanup failed: error 41 of type i32 from sync_part_reports.Part.finalize at sync-part-reports:8",
+        "cleanup failed: error 51 of type i32 from sync_part_reports.Part.finalize at sync-part-reports:8"
+    ]
+}

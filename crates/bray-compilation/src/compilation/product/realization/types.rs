@@ -6,7 +6,7 @@ use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_checker::CheckerRequestContext;
 use bray_codegen::{
     CodegenInstanceTypeMapping, CodegenParameterMapping, CodegenResultMapping, CodegenTarget, CodegenTypeKind,
-    CodegenTypeMapping, TargetAddressSpaceKind,
+    CodegenTypeMapping, CodegenUnusedPatterns, TargetAddressSpaceKind,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirPatternPredicate, MirTerminatorKind, MirUnit};
@@ -15,12 +15,13 @@ use bray_target::{TargetLayoutContract, TargetValueLayout};
 
 use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
+use super::super::super::basic_types::BasicType;
 use super::super::super::checker::CompilationCheckerContext;
 use super::super::super::substitution::open_named_type;
 use super::super::specialization::ConcreteCodegenInstance;
 use super::contextual_self::{codegen_instance_contextual_self, implementation_subject, substitute_contextual_self};
 use super::support::{
-    callable_type_signature, closed_array_length, codegen_checker_error, pointer_layout, pointer_mapping,
+    callable_mapping, callable_type_signature, closed_array_length, codegen_checker_error, pointer_mapping,
     target_layout_contract,
 };
 use crate::fact::{CancellationToken, FactQueryError};
@@ -410,14 +411,9 @@ impl Compilation {
 
             let signature = self.classify_codegen_signature(signature, realization)?;
 
-            realization.mappings.insert(
-                ty,
-                CodegenTypeMapping::new(
-                    ty,
-                    pointer_layout(realization.target),
-                    CodegenTypeKind::Callable(signature.into()),
-                ),
-            );
+            realization
+                .mappings
+                .insert(ty, callable_mapping(ty, signature, realization.target));
         }
 
         Ok(())
@@ -481,10 +477,10 @@ impl Compilation {
 
                 let length = closed_array_length(values, *length)?;
 
-                let element_layout = realization
-                    .mappings
-                    .get(element)
-                    .and_then(CodegenTypeMapping::layout)
+                let element_mapping = &realization.mappings[element];
+
+                let element_layout = element_mapping
+                    .layout()
                     .unwrap_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {:?}", *element));
 
                 CodegenTypeMapping::new(
@@ -499,6 +495,7 @@ impl Compilation {
                     ),
                     CodegenTypeKind::Array { element: *element, length },
                 )
+                .with_unused_patterns(element_mapping.unused_patterns().filter(|_| length > 0))
             }
             TypeData::FlexibleArray(_) => {
                 panic!("checked native UnsizedTypeByValue contract failed: {:?}", ty);
@@ -545,11 +542,7 @@ impl Compilation {
                 let signature =
                     callable_type_signature(self, callable, bray_symbols::CallableInvocation::for_abi(callable.abi()))?;
 
-                CodegenTypeMapping::new(
-                    ty,
-                    pointer_layout(realization.target),
-                    CodegenTypeKind::Callable(signature.into()),
-                )
+                callable_mapping(ty, signature, realization.target)
             }
             TypeData::Slice(element) => {
                 self.codegen_type(*element, realization)?;
@@ -603,7 +596,9 @@ impl Compilation {
             .heap_storage_policy()
             .is_some_and(|heap| definition == NamedTypeSymbolId::Struct(heap))
         {
-            return Ok(pointer_mapping(ty, ty, realization.target, TargetAddressSpaceKind::Default));
+            // A box of a value without a size has an allocation too.
+            return Ok(pointer_mapping(ty, ty, realization.target, TargetAddressSpaceKind::Default)
+                .with_unused_patterns(Some(CodegenUnusedPatterns::NULL)));
         }
 
         match definition {
@@ -661,14 +656,23 @@ impl Compilation {
                     );
                 }
 
-                self.codegen_aggregate_type(
+                let mapping = self.codegen_aggregate_type(
                     ty,
                     fields,
                     target_layout_contract(representation.value().layout()),
                     representation.value().alignment(),
                     representation.value().packing(),
                     realization,
-                )
+                )?;
+
+                // Other threads can change such storage while this one looks for the pattern of an absent value.
+                let is_open = self.basic_type(definition).is_some_and(BasicType::has_open_storage);
+
+                Ok(if is_open {
+                    mapping.with_unused_patterns(None)
+                } else {
+                    mapping
+                })
             }
             NamedTypeSymbolId::Union(union) => self.codegen_union_type(ty, union, substitution, realization),
         }

@@ -1,6 +1,8 @@
 @link(name = "bray_allocation_probe")
 trusted module sync_denied_report;
 
+// Without a host, the program itself returns the memory that its reports used.
+
 @abi(c)
 @symbol(name = "bray_allocation_probe_expect_shutdown")
 extern trusted func deny_through_shutdown()

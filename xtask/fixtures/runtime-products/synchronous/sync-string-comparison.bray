@@ -1,6 +1,8 @@
 @link(name = "bray_allocation_probe")
 trusted module sync_string_comparison;
 
+// A comparison leaves no reference to the memory of its operands behind.
+
 struct Name
 {
     text: string;

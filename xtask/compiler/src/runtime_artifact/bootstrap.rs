@@ -1,7 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use bray_compilation::{BuildConfiguration, WorkerBudget};
+use bray_compilation::{
+    BuildConfiguration, Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput, SelectedTarget,
+    WorkerBudget,
+};
 use bray_driver::{
     BuildPhase, DriverBackend, DriverCompilationConfiguration, DriverDependencyInterface, DriverInspectionArtifact,
     DriverOptions, DriverProductConfiguration, OutputFormat, run_build_request,
@@ -105,6 +108,74 @@ pub(crate) fn standard_library_directory(root: &Path, target: NativeTarget) -> P
     xtask::workspace::cargo_target(root)
         .join("runtime-bootstrap-standard-library")
         .join(target.as_str())
+}
+
+/// Checks the source of every runtime component for one target, which needs neither its SDK nor its host.
+pub(crate) fn check_source(
+    target: NativeTarget,
+    selected: &SelectedTarget,
+    standard_library: &DependencyInterfaceInput,
+) -> Result<(), String> {
+    let workspace = xtask::workspace::root()
+        .map_err(|error| format!("could not find the workspace: {error}"))?
+        .join("runtime");
+
+    let graph =
+        load_project_graph(&workspace).map_err(|error| format!("could not load the runtime project: {error:?}"))?;
+
+    let mut components = Vec::new();
+
+    for component in BrayRuntimeComponent::ALL {
+        let (package, product) = selected_product(&graph, target, component)?;
+
+        let sources = bray_tooling::source_inputs_from_file_arguments(
+            product.sources().iter().map(|source| source.beneath(&workspace)),
+        )
+        .map_err(|error| format!("could not load the source of {}: {error:?}", component.package()))?;
+
+        let native_links = crate::standard_library::native_links(selected.profile().identity())?;
+
+        let options = CompilationOptions::new(WorkerBudget::default(), product.kind(), selected.clone())
+            .with_native_link_inputs(native_links);
+
+        let export = bray_tooling::package_interface_export_request(product.identity().clone(), package.version());
+
+        // Only declared dependencies are visible, as in the build of the component.
+        let dependencies = product.dependencies().iter().map(|dependency| {
+            let (_, input) = components
+                .iter()
+                .find(|(identity, _)| identity == dependency.product())
+                .expect("a runtime component is checked after its dependencies");
+
+            // The input shares the encoded interface with every component that uses it.
+            DependencyInterfaceInput::clone(input)
+        });
+
+        let request = CompilationRequest::with_options(product.identity().package().clone(), sources, options)
+            .with_platform_services(product.platform_services().iter().cloned())
+            .with_runtime_roles(runtime_bindings(component))
+            .with_dependency_interfaces(std::iter::once(standard_library.clone()).chain(dependencies))
+            .with_package_interface_export(export);
+
+        let compilation = Compilation::load(request);
+        let diagnostics = compilation.check_diagnostics();
+
+        if !diagnostics.is_empty() {
+            let detail = crate::diagnostic_output::render_diagnostics(diagnostics, compilation.sources())
+                .unwrap_or_else(|| format!("{diagnostics:?}"));
+
+            return Err(format!("the source of {} is invalid:\n{detail}", component.package()));
+        }
+
+        let name = format!("{}-{}", target.as_str(), component.package());
+
+        components.push((
+            product.identity().clone(),
+            crate::standard_library::dependency_input(&compilation, &name)?,
+        ));
+    }
+
+    Ok(())
 }
 
 pub(super) fn build_runtime_components(
@@ -233,7 +304,7 @@ fn build_component(
         .map(|source| source.beneath(workspace))
         .collect::<Vec<_>>();
 
-    let selected = bray_compilation::SelectedTarget::for_native(target);
+    let selected = SelectedTarget::for_native(target);
 
     let native_links = crate::standard_library::native_links(selected.profile().identity())
         .map_err(|error| format!("could not load runtime native link inputs: {error}"))?;

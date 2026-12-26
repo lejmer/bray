@@ -1,7 +1,7 @@
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, OnceLock};
 
-use bray_base::shared_str;
+use bray_base::{StableDigestHasher, shared_str};
 
 use crate::id::SourceId;
 use crate::identity::SourceIdentity;
@@ -12,88 +12,54 @@ use crate::stable::SourceLayout;
 use crate::text::{TextRange, TextSize, TextSizeOverflow};
 use crate::version::SourceVersion;
 
-const FNV_OFFSET_BASIS: u64 = 0xcbf29ce484222325;
-const FNV_PRIME: u64 = 0x00000100000001b3;
-
-/// Stable non-cryptographic hash of source input bytes.
-///
-/// The value is deterministic across processes and suitable for incremental
-/// source cache keys. It is not a security boundary.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct SourceChecksum(u64);
-
-impl SourceChecksum {
-    /// Computes the checksum for source text.
-    pub fn for_text(text: &str) -> Self {
-        Self::for_bytes(text.as_bytes())
-    }
-
-    /// Computes the checksum for source bytes.
-    pub fn for_bytes(bytes: &[u8]) -> Self {
-        let mut checksum = FNV_OFFSET_BASIS;
-
-        for byte in bytes {
-            checksum ^= u64::from(*byte);
-            checksum = checksum.wrapping_mul(FNV_PRIME);
-        }
-
-        Self(checksum)
-    }
-
-    /// Returns the raw checksum value.
-    pub const fn raw(self) -> u64 {
-        self.0
-    }
-}
-
-impl From<SourceChecksum> for u64 {
-    fn from(checksum: SourceChecksum) -> Self {
-        checksum.raw()
-    }
-}
-
 /// Immutable source text plus identity and provenance metadata.
 ///
 /// Every syntax node holds the snapshot of its source, so clones share all of its data.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SourceSnapshot(Arc<SourceSnapshotData>);
 
-#[derive(Debug, Eq, Hash, PartialEq)]
+impl Hash for SourceSnapshot {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.source_id().hash(state);
+        self.identity().hash(state);
+        self.origin().hash(state);
+        self.version().hash(state);
+        self.text_digest().hash(state);
+    }
+}
+
+#[derive(Debug, Eq, PartialEq)]
 struct SourceSnapshotData {
     source_id: SourceId,
     identity: SourceIdentity,
     origin: SourceOrigin,
     version: SourceVersion,
-    checksum: SourceChecksum,
     text_len: TextSize,
     text: Arc<str>,
-    line_index: DerivedTable<LineIndex>,
-    layout: DerivedTable<SourceLayout>,
+    text_digest: Derived<[u8; 32]>,
+    line_index: Derived<LineIndex>,
+    layout: Derived<SourceLayout>,
 }
 
-/// A table that is built once from the text of a snapshot.
+/// A value that is computed once from the text of a snapshot.
 ///
-/// The table follows from the text, so it takes no part in the identity of a snapshot.
+/// The value follows from the text, so it takes no part in the identity of a snapshot.
 #[derive(Debug)]
-struct DerivedTable<T>(OnceLock<T>);
+struct Derived<T>(OnceLock<T>);
 
-impl<T> Default for DerivedTable<T> {
+impl<T> Default for Derived<T> {
     fn default() -> Self {
         Self(OnceLock::new())
     }
 }
 
-impl<T> PartialEq for DerivedTable<T> {
+impl<T> PartialEq for Derived<T> {
     fn eq(&self, _other: &Self) -> bool {
         true
     }
 }
 
-impl<T> Eq for DerivedTable<T> {}
-
-impl<T> Hash for DerivedTable<T> {
-    fn hash<H: Hasher>(&self, _state: &mut H) {}
-}
+impl<T> Eq for Derived<T> {}
 
 impl SourceSnapshot {
     /// Creates an immutable source snapshot.
@@ -106,18 +72,17 @@ impl SourceSnapshot {
     ) -> Result<Self, TextSizeOverflow> {
         let text = shared_str(text);
         let text_len = TextSize::try_from(text.len())?;
-        let checksum = SourceChecksum::for_text(text.as_ref());
 
         Ok(Self(Arc::new(SourceSnapshotData {
             source_id,
             identity,
             origin,
             version: version.into(),
-            checksum,
             text_len,
             text,
-            line_index: DerivedTable::default(),
-            layout: DerivedTable::default(),
+            text_digest: Derived::default(),
+            line_index: Derived::default(),
+            layout: Derived::default(),
         })))
     }
 
@@ -174,9 +139,15 @@ impl SourceSnapshot {
         self.0.version
     }
 
-    /// Returns the checksum of the source text.
-    pub fn checksum(&self) -> SourceChecksum {
-        self.0.checksum
+    /// Returns the stable digest of the source text.
+    pub fn text_digest(&self) -> &[u8; 32] {
+        self.0.text_digest.0.get_or_init(|| {
+            let mut hasher = StableDigestHasher::new();
+
+            hasher.write(self.bytes());
+
+            hasher.finalize()
+        })
     }
 
     /// Returns the source text.
@@ -228,7 +199,7 @@ impl SourceSnapshot {
 mod tests {
     use std::sync::Arc;
 
-    use super::{SourceChecksum, SourceSnapshot};
+    use super::SourceSnapshot;
     use crate::{SourceId, SourceIdentity, SourceOrigin, SourceVersion, TextRange, TextSize};
 
     #[test]
@@ -251,8 +222,6 @@ mod tests {
         assert_eq!(snapshot.text(), "module main\n");
         assert_eq!(snapshot.bytes(), b"module main\n");
         assert_eq!(snapshot.text_len(), TextSize::new(12));
-
-        assert_eq!(snapshot.checksum(), SourceChecksum::for_text("module main\n"));
 
         assert_eq!(snapshot.full_range(), TextRange::new(TextSize::ZERO, TextSize::new(12)));
 
@@ -293,15 +262,11 @@ mod tests {
     }
 
     #[test]
-    fn checksums_are_deterministic_for_source_text() {
-        let left = SourceChecksum::for_text("abc");
-        let right = SourceChecksum::for_text("abc");
-        let other = SourceChecksum::for_text("abcd");
+    fn text_digests_follow_the_text_alone() {
+        let first = snapshot("abc");
 
-        assert_eq!(left, right);
-        assert_eq!(left, SourceChecksum::for_bytes(b"abc"));
-        assert_eq!(left.raw(), 0xe71fa2190541574b);
-        assert_ne!(left, other);
+        assert_eq!(first.text_digest(), snapshot("abc").text_digest());
+        assert_ne!(first.text_digest(), snapshot("abcd").text_digest());
     }
 
     fn assert_send_sync<T: Send + Sync>() {}
