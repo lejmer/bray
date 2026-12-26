@@ -129,7 +129,11 @@ fn configure_windows(
         _ => return Err(format!("{} is not a Windows SDK target", target.as_str())),
     };
 
-    let include = root.join("Include").join(version);
+    let include = if sdk.compile_only {
+        newest_windows_include(root)?
+    } else {
+        root.join("Include").join(version)
+    };
 
     // Model validation requires one compiler runtime for every Windows SDK.
     let runtime = description
@@ -195,6 +199,20 @@ fn configure_windows(
         .arg(um_library);
 
     Ok(())
+}
+
+fn newest_windows_include(root: &Path) -> Result<PathBuf, String> {
+    let include = root.join("Include");
+
+    let entries =
+        std::fs::read_dir(&include).map_err(|error| format!("could not list {}: {error}", include.display()))?;
+
+    // Every Windows SDK version has the same number of digits, so the text order is the version order.
+    entries
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.join("um").is_dir())
+        .max()
+        .ok_or_else(|| format!("{} contains no Windows SDK", include.display()))
 }
 
 fn compiler_resource_include(compiler: &Path) -> Result<PathBuf, String> {
