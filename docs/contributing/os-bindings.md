@@ -30,16 +30,19 @@ cargo xtask standard-library os-bindings generate --check
 Compile and run the authoritative native probe for the current host or an explicitly named matching target with:
 
 ```text
-cargo xtask standard-library os-bindings probe [--target <triple>] --sdk-root <path> [--compiler-root <path>]
+cargo xtask standard-library os-bindings probe [--target <triple>] --sdk-root <path> [--compiler-root <path>] [--compile-only]
 ```
 
 The SDK root is the exact Linux sysroot, macOS SDK directory, or Windows Kits root named by the model. The probe removes
 ambient SDK include and library paths, selects that root explicitly, and verifies the recorded SDK revision before it
-checks emitted constants, scalar mappings, layouts, field offsets, flexible tails, bitfield access, callable signatures,
-linked symbols, thread-local storage, and dynamic lookup. On macOS it
-also checks that each function uses the symbol that the SDK headers select, which can differ from the native name.
+checks emitted constants, scalar mappings, layouts, field offsets, callable signatures, and linked symbols. On macOS it also checks that each function uses the symbol that the SDK headers select, which can differ from the native name.
 A probe runs only on its exact target host. For checks across
 all supported targets, use [standard-library verification](standard-library.md#verify-conformance-and-reproducibility).
+
+With `--compile-only`, the command compiles the probe without linking or running it. It then accepts headers of other
+revisions than the pinned ones, and any target whose headers the SDK root contains. This checks everything except the
+revisions, the linked symbols, and the symbols that the macOS headers select. CI runs it for each host with the headers
+of the runner.
 
 Windows probes also require `--compiler-root` naming the exact Visual C++ tools revision recorded by the model. This
 provides the UCRT compiler headers and libraries without restoring ambient Visual Studio discovery.

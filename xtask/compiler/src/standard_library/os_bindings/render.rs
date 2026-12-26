@@ -1,4 +1,3 @@
-mod bits;
 mod bray;
 mod output;
 mod probe;

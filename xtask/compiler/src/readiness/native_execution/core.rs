@@ -24,9 +24,10 @@ use super::hello::audit_standard_hello_world;
 use super::index_checks::audit_index_checks;
 use super::libraries::audit_native_libraries;
 use super::nullable::audit_nullable_state_queries;
-use super::rejection::audit_rejections;
+use super::rejection::{audit_missing_symbol_version, audit_rejections};
 use super::repeatable::audit_repeatable_fixture;
 use super::static_storage::audit_static_storage;
+use super::termination::audit_catastrophic_termination;
 
 /// The workspace, compiler target, and runtime artifact that one native-execution audit builds and runs against.
 #[derive(Clone, Copy)]
@@ -47,7 +48,9 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
     let native = NativeAuditTarget { root, target, runtime: &runtime.metadata };
 
     xtask::progress::run("Checking native semantic rejections", || {
-        audit_rejections(root, target, &standard_library)
+        audit_rejections(root, target, &standard_library)?;
+
+        audit_missing_symbol_version(native)
     })?;
 
     xtask::progress::run("Checking native static storage", || audit_static_storage(native))?;
@@ -210,6 +213,8 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
     xtask::progress::run("Checking native memory layout", || audit_memory_layout(native))?;
 
     xtask::progress::run("Checking native host behavior", || audit_host_behavior(native))?;
+
+    xtask::progress::run("Checking catastrophic termination", || audit_catastrophic_termination(native))?;
 
     xtask::progress::run("Checking native index checks", || audit_index_checks(native))
 }
@@ -406,7 +411,7 @@ fn audit_host_behavior(native: NativeAuditTarget<'_>) -> Result<(), String> {
     Ok(())
 }
 
-fn build_host_fixture(
+pub(super) fn build_host_fixture(
     native: NativeAuditTarget<'_>,
     prefix: &str,
     fixture: &str,
@@ -453,6 +458,26 @@ pub(super) fn build_fixtures(
     package: Option<&str>,
     fixtures: &[&str],
 ) -> Result<(), String> {
+    let mut command = fixture_build_command(native, output);
+
+    if let Some(package) = package {
+        command.args(["--package", package]);
+    }
+
+    if matches!(mode, BuildMode::Release) {
+        command.arg("--release");
+    }
+
+    for fixture in fixtures {
+        command.arg(native.root.join(fixture));
+    }
+
+    let operation = format!("building native execution fixtures {fixtures:?}");
+
+    xtask::command::require_success(command, &operation).map(|_| ())
+}
+
+pub(super) fn fixture_build_command(native: NativeAuditTarget<'_>, output: &Path) -> Command {
     let compiler = crate::native_toolchain::compiler_executable("brayc");
 
     let mut command = Command::new(compiler);
@@ -476,21 +501,7 @@ pub(super) fn build_fixtures(
         .arg("--standard-library-root")
         .arg(crate::runtime_artifact::standard_library_directory(native.root, native.target));
 
-    if let Some(package) = package {
-        command.args(["--package", package]);
-    }
-
-    if matches!(mode, BuildMode::Release) {
-        command.arg("--release");
-    }
-
-    for fixture in fixtures {
-        command.arg(native.root.join(fixture));
-    }
-
-    let operation = format!("building native execution fixtures {fixtures:?}");
-
-    xtask::command::require_success(command, &operation).map(|_| ())
+    command
 }
 
 pub(super) fn require_equal_files(left: &Path, right: &Path, artifact: &str) -> Result<(), String> {

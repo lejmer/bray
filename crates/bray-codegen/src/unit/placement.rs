@@ -64,13 +64,13 @@ pub(super) fn unit_placements(
 
 /// Selects the small definitions that a unit calls and that it gets its own copy of.
 ///
-/// The nearest ones come first, and all of them together add at most half of the work of the unit.
+/// The nearest ones come first, until all of them together reach the bound of the policy.
 fn copied_definitions(graph: &PartitionGraph<'_>, members: &[usize]) -> Vec<usize> {
     let own = members
         .iter()
         .fold(CodegenWork::new(0), |work, &member| work.saturating_add(graph.work[member]));
 
-    let mut remaining = own.units() / 2;
+    let mut remaining = graph.policy.copied_work_bound(own).units();
     let mut present: BTreeSet<_> = members.iter().copied().collect();
     let mut copies = Vec::new();
     let mut callers = members.to_vec();
@@ -184,6 +184,23 @@ mod tests {
             &[&[&caller, &sibling], &[&callee]],
         );
 
+        assert_eq!(units[0][callee.key()], CodegenPlacement::Copy);
+        assert_eq!(units[1][callee.key()], CodegenPlacement::Shared);
+    }
+
+    #[test]
+    fn optimized_library_units_get_copies_and_keep_their_functions_shared() {
+        let callee = instance(1, &[]);
+        let caller = instance(2, &[&callee]);
+
+        let units = placements(
+            CodegenPartitionPolicy::OPTIMIZED_LIBRARY_PUBLICATION,
+            CodegenLinkage::LinkOnce,
+            &[&caller],
+            &[&[&caller], &[&callee]],
+        );
+
+        assert_eq!(units[0][caller.key()], CodegenPlacement::Shared);
         assert_eq!(units[0][callee.key()], CodegenPlacement::Copy);
         assert_eq!(units[1][callee.key()], CodegenPlacement::Shared);
     }

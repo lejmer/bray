@@ -19,44 +19,6 @@ pub(super) fn render_abi_type_contracts(source: &mut String, target: &TargetDesc
                     );
                 }
             }
-            TypeDescription::Flexible(flexible) => {
-                for field in &flexible.fields {
-                    render_abi_type_contract(
-                        source,
-                        target,
-                        &format!("{}.{}", flexible.name, field.name),
-                        &field.ty,
-                        &field.native_type,
-                    );
-                }
-
-                render_abi_type_contract(
-                    source,
-                    target,
-                    &format!("{}.{}", flexible.name, flexible.tail.name),
-                    &flexible.tail.ty,
-                    &flexible.tail.native_type,
-                );
-            }
-            TypeDescription::Bitfields(bitfields) => {
-                render_abi_type_contract(
-                    source,
-                    target,
-                    &format!("{} backing storage", bitfields.name),
-                    &bitfields.backing_type,
-                    &bitfields.native_backing_type,
-                );
-
-                for field in &bitfields.fields {
-                    render_abi_type_contract(
-                        source,
-                        target,
-                        &format!("{}.{}", bitfields.name, field.name),
-                        &field.ty,
-                        &field.native_type,
-                    );
-                }
-            }
             TypeDescription::Incomplete(_) | TypeDescription::Opaque(_) => {}
         }
     }
@@ -199,8 +161,6 @@ fn declared_native_type<'a>(target: &'a TargetDescription, name: &str) -> Option
         }
         TypeDescription::Incomplete(description) if description.name == name => Some(description.native.as_str()),
         TypeDescription::Opaque(description) if description.name == name => Some(description.native.as_str()),
-        TypeDescription::Flexible(description) if description.name == name => Some(description.native.as_str()),
-        TypeDescription::Bitfields(description) if description.name == name => Some(description.native.as_str()),
         _ => None,
     })
 }

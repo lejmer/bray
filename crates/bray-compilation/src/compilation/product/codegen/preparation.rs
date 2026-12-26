@@ -14,6 +14,7 @@ use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReach
 use super::error::{NativeProductPlanningError, native_batch_error};
 use super::host::native_host_runtime_roles;
 use super::implementation::{GENERATED_HOST_UNIT, bound_template};
+use super::reuse::library_partition_policy;
 use super::{ConcreteCodegenRoot, NativeDemand, NativeDemandReason};
 use crate::fact::{BatchWork, CancellationToken};
 
@@ -479,7 +480,7 @@ impl Compilation {
 
         // The partitioner receives owned compatibility identities independently of the table.
         let policy = if kind == ProductKind::Library {
-            CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION
+            library_partition_policy(options)
         } else if options.runs_backend_optimizations() {
             CodegenPartitionPolicy::NATIVE_OPTIMIZED
         } else {
@@ -695,7 +696,7 @@ mod tests {
         );
 
         let expected = bray_codegen::partition_codegen_units(
-            bray_codegen::CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION,
+            super::library_partition_policy(bray_codegen::CodegenOptions::default()),
             graph.graph(),
             |instance| units.iter().find_map(|unit| unit.compatibility(instance.key())).cloned(),
             |mir| {

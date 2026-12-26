@@ -207,10 +207,10 @@ impl NativeTarget {
     const fn native_symbol_support(self) -> TargetNativeSymbolSupport {
         match self {
             Self::X86_64LinuxGnu | Self::Aarch64LinuxGnu => TargetNativeSymbolSupport::new(false, true, true, true),
-            Self::X86_64WindowsMsvc | Self::Aarch64WindowsMsvc => {
-                TargetNativeSymbolSupport::new(true, false, true, true)
+            // Windows can export a symbol by ordinal, but Bray doesn't resolve ordinals in import libraries.
+            Self::X86_64WindowsMsvc | Self::Aarch64WindowsMsvc | Self::X86_64MacOs | Self::Aarch64MacOs => {
+                TargetNativeSymbolSupport::new(false, false, true, true)
             }
-            Self::X86_64MacOs | Self::Aarch64MacOs => TargetNativeSymbolSupport::new(false, false, true, true),
         }
     }
 }
@@ -314,10 +314,7 @@ mod tests {
 
             let native_symbols = profile.properties().native_symbols();
 
-            assert_eq!(
-                native_symbols.ordinals(),
-                matches!(target, NativeTarget::X86_64WindowsMsvc | NativeTarget::Aarch64WindowsMsvc)
-            );
+            assert!(!native_symbols.ordinals());
 
             assert_eq!(
                 native_symbols.versions(),

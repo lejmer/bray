@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -232,10 +232,11 @@ fn dependency_inputs(
         .select_seeded([], seeds)
         .map_err(|error| format!("foreign host package dependencies do not resolve: {error:?}"))?;
 
+    let units = with_unowned_providers(selection.units().to_vec(), owned.len(), resolver.artifacts());
+
     let mut links = BTreeSet::new();
 
-    let inputs = selection
-        .units()
+    let inputs = units
         .iter()
         .map(|location| {
             let index = &resolver.artifacts()[location.artifact];
@@ -282,6 +283,61 @@ fn dependency_inputs(
         .collect::<Result<Vec<_>, String>>()?;
 
     Ok((inputs.into_iter().flatten().collect(), links.into_iter().collect()))
+}
+
+/// Adds the dependency units that define a symbol whose selected provider belongs to an owned package.
+///
+/// The selection covers all owned packages together, but a host can link one of them without the others.
+fn with_unowned_providers(
+    mut units: Vec<NativeUnitLocation>,
+    owned: usize,
+    indexes: &[NativeArtifactIndex],
+) -> Vec<NativeUnitLocation> {
+    let mut providers = BTreeMap::<_, Vec<_>>::new();
+
+    for (artifact, index) in indexes.iter().enumerate().skip(owned) {
+        for unit in index.units() {
+            let NativeUnitSummary::Exact { definitions, .. } = unit.summary() else {
+                continue;
+            };
+
+            for definition in definitions
+                .iter()
+                .filter(|definition| definition.selection() != &NativeDefinitionSelection::Fallback)
+            {
+                providers
+                    .entry(definition.symbol().identity())
+                    .or_default()
+                    .push(NativeUnitLocation { artifact, digest: unit.digest() });
+            }
+        }
+    }
+
+    let mut selected = units.iter().copied().collect::<BTreeSet<_>>();
+    let mut next = 0;
+
+    while let Some(&location) = units.get(next) {
+        next += 1;
+
+        let unit = indexes[location.artifact]
+            .units()
+            .iter()
+            .find(|unit| unit.digest() == location.digest)
+            .expect("selected dependency must belong to its native index");
+
+        for reference in unit.summary().references() {
+            let Some(candidates) = providers.get(reference.identity()) else {
+                continue;
+            };
+
+            if !candidates.iter().any(|candidate| selected.contains(candidate)) {
+                selected.insert(candidates[0]);
+                units.push(candidates[0]);
+            }
+        }
+    }
+
+    units
 }
 
 fn index(

@@ -63,13 +63,6 @@
           "size": 8,
           "align": 8,
           "signed": false
-        },
-        {
-          "native": "WCHAR",
-          "bray": "u16",
-          "size": 2,
-          "align": 2,
-          "signed": false
         }
       ],
       "constants": [
@@ -152,24 +145,6 @@
           "value": 2048
         },
         {
-          "name": "MEM_COMMIT",
-          "native": "MEM_COMMIT",
-          "type": "u32",
-          "value": 4096
-        },
-        {
-          "name": "MEM_RELEASE",
-          "native": "MEM_RELEASE",
-          "type": "u32",
-          "value": 32768
-        },
-        {
-          "name": "MEM_RESERVE",
-          "native": "MEM_RESERVE",
-          "type": "u32",
-          "value": 8192
-        },
-        {
           "name": "OPEN_ALWAYS",
           "native": "OPEN_ALWAYS",
           "type": "u32",
@@ -180,12 +155,6 @@
           "native": "OPEN_EXISTING",
           "type": "u32",
           "value": 3
-        },
-        {
-          "name": "PAGE_READWRITE",
-          "native": "PAGE_READWRITE",
-          "type": "u32",
-          "value": 4
         },
         {
           "name": "STD_ERROR_HANDLE",
@@ -213,55 +182,6 @@
         }
       ],
       "types": [
-        {
-          "kind": "opaque",
-          "name": "CriticalSection",
-          "native": "CRITICAL_SECTION",
-          "size": 40,
-          "align": 8,
-          "override": {
-            "authority": "Windows SDK 10.0.26100.0 Arm64 headers",
-            "reason": "opaque native synchronization storage has target-specific private fields"
-          },
-          "classification": "memory"
-        },
-        {
-          "kind": "flexible",
-          "name": "FileNotifyInformation",
-          "native": "FILE_NOTIFY_INFORMATION",
-          "align": 4,
-          "classification": "memory",
-          "fields": [
-            {
-              "name": "next_entry_offset",
-              "native": "NextEntryOffset",
-              "type": "u32",
-              "native_type": "DWORD",
-              "offset": 0
-            },
-            {
-              "name": "action",
-              "native": "Action",
-              "type": "u32",
-              "native_type": "DWORD",
-              "offset": 4
-            },
-            {
-              "name": "file_name_length",
-              "native": "FileNameLength",
-              "type": "u32",
-              "native_type": "DWORD",
-              "offset": 8
-            }
-          ],
-          "tail": {
-            "name": "file_name",
-            "native": "FileName",
-            "type": "u16",
-            "native_type": "WCHAR",
-            "offset": 12
-          }
-        },
         {
           "kind": "structure",
           "name": "FileTime",
@@ -334,11 +254,6 @@
               "offset": 4
             }
           ]
-        },
-        {
-          "kind": "incomplete",
-          "name": "SecurityAttributes",
-          "native": "SECURITY_ATTRIBUTES"
         }
       ],
       "callbacks": [
@@ -385,14 +300,6 @@
           ],
           "result": "unit",
           "native_result": "void"
-        },
-        {
-          "name": "TickCountRoutine",
-          "native": "ULONGLONG (*)(void)",
-          "abi": "system",
-          "parameters": [],
-          "result": "u64",
-          "native_result": "ULONGLONG"
         }
       ],
       "functions": [
@@ -502,54 +409,6 @@
           "initialization": "released handle storage becomes unavailable",
           "dependencies": [
             "foreign_call"
-          ]
-        },
-        {
-          "name": "create_thread",
-          "native": "CreateThread",
-          "abi": "system",
-          "parameters": [
-            {
-              "name": "attributes",
-              "type": "DataPointer<SecurityAttributes>",
-              "native_type": "LPSECURITY_ATTRIBUTES"
-            },
-            {
-              "name": "stack_size",
-              "type": "usize",
-              "native_type": "SIZE_T"
-            },
-            {
-              "name": "entry",
-              "type": "ThreadStartRoutine",
-              "native_type": "LPTHREAD_START_ROUTINE"
-            },
-            {
-              "name": "context",
-              "type": "DataPointer<u8>",
-              "native_type": "LPVOID"
-            },
-            {
-              "name": "creation_flags",
-              "type": "u32",
-              "native_type": "DWORD"
-            },
-            {
-              "name": "thread_identifier",
-              "type": "DataPointer<u32>",
-              "native_type": "LPDWORD"
-            }
-          ],
-          "result": "DataPointer<u8>",
-          "native_result": "HANDLE",
-          "link": "Kernel32",
-          "error_state": "returns null and records GetLastError state",
-          "ownership": "success returns one caller-owned thread handle",
-          "initialization": "success initializes the thread identifier when supplied",
-          "dependencies": [
-            "foreign_call",
-            "native_thread",
-            "raw_memory"
           ]
         },
         {
@@ -880,75 +739,6 @@
           ]
         },
         {
-          "name": "virtual_alloc",
-          "native": "VirtualAlloc",
-          "abi": "system",
-          "parameters": [
-            {
-              "name": "address",
-              "type": "DataPointer<u8>",
-              "native_type": "LPVOID"
-            },
-            {
-              "name": "size",
-              "type": "usize",
-              "native_type": "SIZE_T"
-            },
-            {
-              "name": "allocation_type",
-              "type": "u32",
-              "native_type": "DWORD"
-            },
-            {
-              "name": "protection",
-              "type": "u32",
-              "native_type": "DWORD"
-            }
-          ],
-          "result": "DataPointer<u8>",
-          "native_result": "LPVOID",
-          "link": "Kernel32",
-          "error_state": "returns null and records GetLastError state",
-          "ownership": "success creates one allocation owned by the caller",
-          "initialization": "committed pages are zero initialized",
-          "dependencies": [
-            "foreign_call",
-            "raw_memory"
-          ]
-        },
-        {
-          "name": "virtual_free",
-          "native": "VirtualFree",
-          "abi": "system",
-          "parameters": [
-            {
-              "name": "address",
-              "type": "DataPointer<u8>",
-              "native_type": "LPVOID"
-            },
-            {
-              "name": "size",
-              "type": "usize",
-              "native_type": "SIZE_T"
-            },
-            {
-              "name": "free_type",
-              "type": "u32",
-              "native_type": "DWORD"
-            }
-          ],
-          "result": "i32",
-          "native_result": "BOOL",
-          "link": "Kernel32",
-          "error_state": "returns zero and records GetLastError state",
-          "ownership": "success releases the selected allocation range",
-          "initialization": "released storage becomes unavailable",
-          "dependencies": [
-            "foreign_call",
-            "raw_memory"
-          ]
-        },
-        {
           "name": "wait_on_address",
           "native": "WaitOnAddress",
           "abi": "system",
@@ -1062,18 +852,7 @@
             "raw_memory"
           ]
         }
-      ],
-      "dynamic_symbols": [
-        {
-          "name": "dynamic_get_tick_count",
-          "library": "kernel32.dll",
-          "symbol": "GetTickCount64",
-          "target": "code",
-          "type": "TickCountRoutine",
-          "ownership": "the returned owner retains Kernel32"
-        }
-      ],
-      "statics": []
+      ]
     }
   ]
 }
