@@ -9,7 +9,9 @@ use bray_bound_tree::{BoundBlockItem, BoundUnit, BoundUnitKey, MemoryLayoutQuery
 use bray_checker::{CheckerRequestContext, ConstantReferenceResolution};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
-use bray_symbols::{CallableDefinitionId, CallableInstanceData, GenericArgument, GenericNeed, SemanticValueStore, TypeData, TypeId};
+use bray_symbols::{
+    CallableDefinitionId, CallableInstanceData, GenericArgument, GenericNeed, SemanticValueStore, TypeData, TypeId,
+};
 
 use super::failed_uses::selected_callables;
 use super::instantiation::span_of;

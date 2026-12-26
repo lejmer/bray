@@ -672,10 +672,15 @@ func sequences_of_elements_without_a_fixed_size_sort()
 {
     let letters: &[u8] = b"pear fig plum apple date ";
 
-    for stable in [false, true]
+    for stable in[false, true]
     {
         let mut starts: [usize; 5] = [0, 5, 9, 14, 20];
-        let mut words: WordOrder = { letters = letters, starts = &mut starts[..] };
+
+        let mut words: WordOrder =
+        {
+            letters = letters,
+            starts = &mut starts[..]
+        };
 
         if stable
         {

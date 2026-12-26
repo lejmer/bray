@@ -375,12 +375,26 @@ internal func sort_part<S>(pos sequence: &mut S, start: usize, end: usize, steps
         // The call sorts the smaller part, so the calls nest at most logarithmically deep.
         if pivot - first < last - pivot
         {
-            sort_part<S>(&mut sequence.*, start = first, end = pivot, steps = left_steps, swaps_cost_more = swaps_cost_more);
+            sort_part<S>(
+                &mut sequence.*,
+                start = first,
+                end = pivot,
+                steps = left_steps,
+                swaps_cost_more = swaps_cost_more
+            );
+
             first = pivot + 1;
         }
         else
         {
-            sort_part<S>(&mut sequence.*, start = pivot + 1, end = last, steps = left_steps, swaps_cost_more = swaps_cost_more);
+            sort_part<S>(
+                &mut sequence.*,
+                start = pivot + 1,
+                end = last,
+                steps = left_steps,
+                swaps_cost_more = swaps_cost_more
+            );
+
             last = pivot;
         }
     }
