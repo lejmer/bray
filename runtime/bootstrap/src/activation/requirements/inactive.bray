@@ -124,7 +124,6 @@ trusted internal func read(
     let result: Execution =
     {
         address = address,
-        identity = descriptor.storage.identity,
         state = state,
         requirements = requirements,
         origin = origin

@@ -11,18 +11,6 @@ using internal bray.runtime.bootstrap.activation;
 using internal bray.runtime.bootstrap.activation.run;
 using internal bray.runtime.bootstrap.host.product;
 
-internal func execution_value(pos owner: &Control) -> bray.runtime.bootstrap.activation.requirements.Execution
-{
-    return
-    {
-        address = owner.execution.address,
-        identity = owner.execution.identity,
-        state = owner.execution.state,
-        requirements = owner.execution.requirements,
-        origin = owner.execution.origin
-    };
-}
-
 // Returns what the task needs in order to run next.
 trusted internal func next_execution(pos owner: &Reference) -> bray.runtime.bootstrap.activation.requirements.Execution
     requires(trusted retained(owner = owner))
@@ -39,7 +27,7 @@ trusted internal func next_execution(pos owner: &Reference) -> bray.runtime.boot
     let mut guard = trusted lock_cell(owner);
     let control = guard.get();
 
-    return execution_value(&control.*);
+    return control.execution;
 }
 
 // A dispatch keeps its own cell reference until all producer and notification
@@ -58,6 +46,8 @@ internal struct Dispatch
     acquisition: DispatchAcquisition;
     reference: &Reference;
     services: &Services;
+    // The context of the dispatching thread.
+    driver: usize;
     root: usize;
     active: bool;
     // The task has an outcome, so its frame has nothing left to run.
@@ -124,6 +114,8 @@ trusted internal func dispatch_reference(pos owner: &Dispatch) -> &Reference
 trusted internal func acquire_dispatch(
     pos reference: &Reference,
     pos services: &Services,
+    pos driver: usize,
+    pos waiting: bool,
     pos worker_failed: bool
 ) -> Dispatch
     requires(
@@ -140,7 +132,11 @@ trusted internal func acquire_dispatch(
 {
     // A wake without observable cancellation leaves an unready event wait in place.
     // Recovery from a worker failure keeps it only while cleanup shields delivery.
-    let preserve_unready_event = if worker_failed
+    let preserve_unready_event = if !waiting
+    {
+        yield false;
+    }
+    else if worker_failed
     {
         yield trusted cancellation_shielded(reference);
     }
@@ -149,7 +145,7 @@ trusted internal func acquire_dispatch(
         yield !trusted cancellation_observable(reference);
     };
 
-    let available = trusted withdraw_wait(reference, preserve_unready_event);
+    let available = !waiting || trusted withdraw_wait(reference, preserve_unready_event);
 
     let (root, finished, retires) =
     {
@@ -163,6 +159,7 @@ trusted internal func acquire_dispatch(
                 acquisition = DispatchAcquisition {},
                 reference = reference,
                 services = services,
+                driver = driver,
                 root = 0,
                 active = false,
                 finished = false,
@@ -190,6 +187,7 @@ trusted internal func acquire_dispatch(
         acquisition = DispatchAcquisition {},
         reference = reference,
         services = services,
+        driver = driver,
         root = root,
         active = true,
         finished = finished,
@@ -220,4 +218,17 @@ trusted internal func dispatch_services(pos owner: &Dispatch) -> &Services
     executes(pure, total)
 {
     return owner.services;
+}
+
+trusted internal func dispatch_callbacks(pos owner: &Dispatch) -> bray.runtime.bootstrap.activation.callback.Callbacks
+    requires(trusted dispatch_acquired(owner = &owner.acquisition))
+    ensures(trusted dispatch_acquired(owner = &owner.acquisition))
+    executes(pure, total)
+{
+    return
+    {
+        invoke = owner.services.invoke,
+        ready = owner.services.ready,
+        driver = owner.driver
+    };
 }

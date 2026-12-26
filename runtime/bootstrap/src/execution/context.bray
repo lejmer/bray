@@ -168,7 +168,7 @@ trusted internal func current() -> Current
     {
         ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
     }
-    uses(raw_memory, unchecked_alias, layout_reinterpret)
+    uses(layout_reinterpret)
 {
     let address = match consume bray.runtime.bootstrap.host.execution_context(none)
     {
@@ -194,8 +194,20 @@ trusted internal func current() -> Current
         };
     }
 
-    let pointer = trusted std.memory.reinterpret<Context, u8>(address);
+    return trusted context_view(trusted std.memory.reinterpret<Context, u8>(address));
+}
 
+// Counts a view of the context that this native thread runs in.
+trusted internal func context_view(pos pointer: DataPointer<Context>) -> Current
+    ensures(
+        trusted view_owned(owner = &result.acquisition),
+        result.status == 0,
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    uses(raw_memory, unchecked_alias)
+{
     // The resident TLS key borrows the actual attachment-owned context. Nothing
     // can retire it or call user code between this lookup and counting the view.
     let permit = trusted lambda(pos pointer: DataPointer<Context>)
@@ -235,6 +247,26 @@ trusted internal func current() -> Current
         pointer = pointer,
         status = 0
     };
+}
+
+// A dispatch lends its context to the callbacks that it runs. Any other producer finds the one of its thread.
+trusted internal func producer_context(pos owner: &bray.runtime.bootstrap.activation.callback.Invocation) -> Current
+    requires(trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition))
+    ensures(trusted view_owned(owner = &result.acquisition))
+    ensures(
+        result.status != 0 || trusted bray.runtime.bootstrap.entry.native_entry(),
+        result.status != 0 || trusted bray.runtime.bootstrap.host.product.native_host(),
+        result.status != 0 || trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    borrows()
+    uses(intrinsic)
+{
+    if owner.driver == 0
+    {
+        return current();
+    }
+
+    return trusted context_view(trusted core.target.from_exposed_address<Context>(address = owner.driver));
 }
 
 trusted internal func context(pos owner: &Current) -> &Context

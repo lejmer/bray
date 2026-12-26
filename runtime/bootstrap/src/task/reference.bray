@@ -11,7 +11,17 @@ using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.product;
 
-trusted internal func retain_in_arena(pos owner: &ArenaReference, pos handle: u64) -> (Reference?, u32)
+// What a dispatch finds out about its task in the same step that keeps the task alive.
+@copy
+internal struct Admission
+{
+    failure: bray.runtime.bootstrap.worker.Failure;
+    // The task still waits for another task or for an event. Only its own dispatch starts a wait.
+    waiting: bool;
+}
+
+// Keeps a queued task alive for its dispatch. A task that its owner withdrew in the meantime is not found.
+trusted internal func retain_in_arena(pos owner: &ArenaReference, pos handle: u64) -> (Reference?, Admission)
     requires(trusted arena_retained(owner = owner))
     ensures(trusted arena_retained(owner = owner), trusted retained_option(owner = &result.0))
 {
@@ -19,7 +29,7 @@ trusted internal func retain_in_arena(pos owner: &ArenaReference, pos handle: u6
 
     if !lease.active
     {
-        return (none, bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE);
+        return (none, no_admission());
     }
 
     let mut anchor = trusted arena_anchor(owner, &lease);
@@ -27,11 +37,21 @@ trusted internal func retain_in_arena(pos owner: &ArenaReference, pos handle: u6
     return trusted retain_locked(&lease, &mut anchor, handle);
 }
 
+internal func no_admission() -> Admission
+    executes(pure, total)
+{
+    return
+    {
+        failure = bray.runtime.bootstrap.worker.no_failure(),
+        waiting = false
+    };
+}
+
 trusted internal func retain_locked(
     pos lease: &bray.runtime.bootstrap.host.HostLease,
     pos anchor: &mut ArenaAnchor,
     pos handle: u64
-) -> (Reference?, u32)
+) -> (Reference?, Admission)
     requires(
         lease.active,
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
@@ -51,14 +71,14 @@ trusted internal func retain_locked(
 
     if index == 0 || index > entries.total || generation == 0
     {
-        return (none, 7);
+        return (none, no_admission());
     }
 
     let slot = slot_at(entries, index);
 
     if slot.generation != generation || slot.runtime != runtime || slot.control matches none
     {
-        return (none, 7);
+        return (none, no_admission());
     }
 
     // The actual resident acquisition pins this exact cell while a storage
@@ -88,21 +108,29 @@ trusted internal func retain_locked(
 
     let reference = trusted issue(lease, &slot.*, runtime, handle);
 
+    let failure =
     {
         let mut guard = trusted lock_cell(&reference);
         let control = guard.get();
 
         if !retain(control)
         {
-            return (none, 7);
+            return (none, no_admission());
         }
-    }
 
-    // The nullable owner is introduced only after the count commits. Status
-    // remains an independent ordinary value, including on rejected admission.
+        yield control.failure;
+    };
+
+    let admission: Admission =
+    {
+        failure = failure,
+        waiting = slot.registration matches ?_
+    };
+
+    // The nullable owner is introduced only after the count commits.
     let owned: Reference? = reference;
 
-    return (owned, 0);
+    return (owned, admission);
 }
 
 // This carrier is issued after retaining an actual resident cell. It names

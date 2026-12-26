@@ -93,8 +93,7 @@ trusted internal func acquire(
 
 trusted internal func resolve(
     pos mut cursor: bray.runtime.bootstrap.activation.run.Cursor,
-    pos callback: bray.runtime.bootstrap.activation.callback.Invoke,
-    pos ready: bray.runtime.bootstrap.activation.callback.Ready,
+    pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
     disposing: bool,
 ) -> bray.runtime.bootstrap.ReportOutcome
@@ -129,27 +128,33 @@ trusted internal func resolve(
         };
     }
 
-    let (mut progress, status) = if disposing
+    let mut progress = bray.runtime.bootstrap.activation.empty_progress();
+
+    let status = if disposing
     {
         yield trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
             &mut cursor,
-            callback,
-            ready,
+            callbacks,
             3,
-            bray.runtime.bootstrap.activation.callback.SYNCHRONOUS_DISPOSAL
+            bray.runtime.bootstrap.activation.callback.SYNCHRONOUS_DISPOSAL,
+            &mut progress
         );
     }
     else
     {
-        yield trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(&mut cursor, callback, ready, 2, 0);
+        yield trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
+            &mut cursor,
+            callbacks,
+            2,
+            0,
+            &mut progress
+        );
     };
 
     if status != bray.runtime.bootstrap.STATUS_SUCCESS || progress.kind < 1 || progress.kind > 3
     {
         trusted core.target.abort();
     }
-
-    let report = trusted bray.runtime.bootstrap.activation.execution.take_report(&mut progress);
 
     if !disposing
     {
@@ -161,14 +166,14 @@ trusted internal func resolve(
         {
             state = progress.kind - 1,
             payload = 0,
-            report = report
+            report = trusted bray.runtime.bootstrap.activation.execution.take_report(&mut progress)
         };
     }
 
     trusted bray.runtime.bootstrap.activation.execution.commit(&mut cursor);
 
     let (mut released, remaining, release_status, consumed) =
-        trusted bray.runtime.bootstrap.activation.execution.invoke(&mut cursor, callback, ready, 5, 0);
+        trusted bray.runtime.bootstrap.activation.execution.destroy(&mut cursor, callbacks);
 
     // No header access follows consuming retirement, including failure handling.
     if release_status != bray.runtime.bootstrap.STATUS_SUCCESS || released.kind < 1 || released.kind > 3 ||
@@ -187,7 +192,7 @@ trusted internal func resolve(
     };
 
     let completed = trusted bray.runtime.bootstrap.suppress_report(
-        report,
+        trusted bray.runtime.bootstrap.activation.execution.take_report(&mut progress),
         trusted bray.runtime.bootstrap.activation.execution.take_report(&mut released)
     );
 
@@ -232,12 +237,16 @@ trusted internal func execute(
     )
     uses(layout_reinterpret, raw_memory, unchecked_init)
 {
-    let invoke = trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Invoke>(callback);
-    let admission = trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Ready>(ready);
+    let callbacks: bray.runtime.bootstrap.activation.callback.Callbacks =
+    {
+        invoke = trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Invoke>(callback),
+        ready = trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Ready>(ready),
+        driver = 0
+    };
 
     let cursor = trusted acquire(pointer, outcome);
 
-    let result = trusted resolve(cursor, invoke, admission, outcome, disposing = disposing);
+    let result = trusted resolve(cursor, callbacks, outcome, disposing = disposing);
 
     trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
 }

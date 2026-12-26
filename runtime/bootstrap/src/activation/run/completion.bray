@@ -6,8 +6,7 @@ using std.memory;
 
 trusted internal func transfer(
     pos cursor: &mut Cursor,
-    pos callback: bray.runtime.bootstrap.activation.callback.Invoke,
-    pos ready: bray.runtime.bootstrap.activation.callback.Ready,
+    pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
 ) -> u32
     requires(
         trusted selected(cursor = &cursor.*),
@@ -55,12 +54,14 @@ trusted internal func transfer(
 
     trusted permit(cursor, destination);
 
-    let (mut progress, status) = trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
+    let mut progress = bray.runtime.bootstrap.activation.empty_progress();
+
+    let status = trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
         cursor,
-        callback,
-        ready,
+        callbacks,
         4,
-        destination
+        destination,
+        &mut progress
     );
 
     if status != bray.runtime.bootstrap.STATUS_SUCCESS

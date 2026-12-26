@@ -40,7 +40,7 @@ trusted internal func invoke_task(pos pointer: DataPointer<bray.runtime.bootstra
 {
     let mut address = pointer;
     let owner = trusted bray.runtime.bootstrap.activation.callback.borrow_invocation(&mut address, pointer);
-    let (selected, previous, callback, resumable) = trusted enter_producer(&owner.*);
+    let (selected, previous, callback) = trusted enter_producer(&owner.*);
 
     if selected.status != 0
     {
@@ -52,12 +52,12 @@ trusted internal func invoke_task(pos pointer: DataPointer<bray.runtime.bootstra
 
     trusted bray.runtime.bootstrap.activation.callback.execute_producer(owner);
 
-    trusted leave_producer(&selected, previous, callback, resumable);
+    trusted leave_producer(&selected, previous, callback);
 }
 
 trusted internal func enter_producer(
     pos owner: &bray.runtime.bootstrap.activation.callback.Invocation
-) -> (Current, usize, usize, bool)
+) -> (Current, usize, usize)
     requires(
         trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition),
         trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &owner.acquisition)
@@ -72,11 +72,11 @@ trusted internal func enter_producer(
 {
     let execution = trusted bray.runtime.bootstrap.activation.callback.execution(owner);
     let resumable = bray.runtime.bootstrap.activation.callback.resumable(owner.operation);
-    let selected = current();
+    let selected = trusted producer_context(owner);
 
     if selected.status != 0
     {
-        return (selected, 0, 0, false);
+        return (selected, 0, 0);
     }
 
     let value = trusted context(&selected);
@@ -95,24 +95,15 @@ trusted internal func enter_producer(
     {
         let reference = trusted take_task_view(&task);
 
-        let (callback, was_resumable) = trusted bray.runtime.bootstrap.task.enter_callback(
-            reference,
-            execution,
-            resumable
-        );
+        let callback = trusted bray.runtime.bootstrap.task.enter_callback(reference, execution, resumable);
 
-        return (selected, previous, callback, was_resumable);
+        return (selected, previous, callback);
     }
 
-    return (selected, previous, 0, false);
+    return (selected, previous, 0);
 }
 
-trusted internal func leave_producer(
-    pos selected: &Current,
-    pos previous: usize,
-    pos callback: usize,
-    pos resumable: bool
-)
+trusted internal func leave_producer(pos selected: &Current, pos previous: usize, pos callback: usize)
     requires(trusted view_owned(owner = &selected.acquisition), selected.status == 0)
     ensures(trusted view_owned(owner = &selected.acquisition))
 {
@@ -120,7 +111,7 @@ trusted internal func leave_producer(
 
     if task matches ?_
     {
-        trusted bray.runtime.bootstrap.task.leave_callback(trusted take_task_view(&task), callback, resumable);
+        trusted bray.runtime.bootstrap.task.leave_callback(trusted take_task_view(&task), callback);
     }
 
     core.atomic.store<usize, 0>(&(trusted context(selected)).invocation, previous);
@@ -156,7 +147,7 @@ trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activa
     )
 {
     let snapshot = trusted bray.runtime.bootstrap.activation.callback.execution(owner);
-    let selected = current();
+    let selected = trusted producer_context(owner);
 
     let lane = if selected.status == 0
     {
