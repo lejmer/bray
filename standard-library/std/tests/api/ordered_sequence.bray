@@ -318,7 +318,13 @@ trusted func a_part_without_steps_left_is_sorted_as_a_heap() -> Result<unit, std
     let mut values: std.collection.List<u32> = try scrambled_list();
     let mut expected: std.collection.List<u32> = try scrambled_list();
 
-    internal std.order.sort_part<std.collection.List<u32>>(&mut values, start = 100, end = 900, steps = 0);
+    internal std.order.sort_part<std.collection.List<u32>>(
+        &mut values,
+        start = 100,
+        end = 900,
+        steps = 0,
+        swaps_cost_more = false
+    );
 
     let part: &mut [u32] = &mut expected.as_slice_mut()[100..900];
 
@@ -588,6 +594,100 @@ func sorting_a_slice_leaves_the_rest_of_its_array_unchanged()
     middle.sort_unstable();
 
     assert(values == [9, 1, 2, 3, 0]);
+}
+
+/// Words of different lengths that it can order, although no place can hold a whole word.
+struct WordOrder
+{
+    letters: &[u8];
+    mut starts: &mut [usize];
+}
+
+impl WordOrder
+{
+    func word(pos index: usize) -> &[u8]
+    {
+        let start: usize = self.starts[index];
+        let mut end: usize = start;
+
+        while self.letters[end] != 0x20
+        {
+            end += 1;
+        }
+
+        return &self.letters[start..end];
+    }
+}
+
+impl WordOrderSequence = WordOrder(OrderedSequence)
+{
+    type Element = [u8];
+
+    func order_length() -> usize
+    {
+        return self.starts.length();
+    }
+
+    func compare_indices(pos left: usize, pos right: usize) -> Ordering
+    {
+        return self.compare_value(left, self.word(right));
+    }
+
+    func compare_value(pos index: usize, pos value: &[u8]) -> Ordering
+    {
+        let word: &[u8] = self.word(index);
+
+        for position in 0..word.length()
+        {
+            if position == value.length() || word[position] > value[position]
+            {
+                return Ordering.Greater;
+            }
+
+            if word[position] < value[position]
+            {
+                return Ordering.Less;
+            }
+        }
+
+        if word.length() < value.length()
+        {
+            return Ordering.Less;
+        }
+
+        return Ordering.Equal;
+    }
+
+    mut func swap_indices(pos left: usize, pos right: usize)
+    {
+        let displaced: usize = self.starts[left];
+
+        self.starts[left] = self.starts[right];
+        self.starts[right] = displaced;
+    }
+}
+
+@test
+func sequences_of_elements_without_a_fixed_size_sort()
+{
+    let letters: &[u8] = b"pear fig plum apple date ";
+
+    for stable in [false, true]
+    {
+        let mut starts: [usize; 5] = [0, 5, 9, 14, 20];
+        let mut words: WordOrder = { letters = letters, starts = &mut starts[..] };
+
+        if stable
+        {
+            words.sort_stable();
+        }
+        else
+        {
+            words.sort_unstable();
+        }
+
+        assert(starts == [14, 20, 5, 0, 9]);
+    }
 }
 
 /// A value whose comparisons answer without regard to the values.

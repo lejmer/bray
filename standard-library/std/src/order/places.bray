@@ -41,6 +41,9 @@ impl PlacesOrderedSequence = Places<T>(std.order.OrderedSequence)
     }
 }
 
+// Swapping two elements above this many bytes costs more than a wrong guess of the processor.
+const LARGE_ELEMENT_SIZE: usize = 96;
+
 /// Sorts a slice without preserving the relative order of equal elements.
 internal func sort_unstable<T>(pos values: &mut [T])
     with(T: TotalOrder<T>)
@@ -58,7 +61,10 @@ internal func sort_unstable<T>(pos values: &mut [T])
         count = count,
     };
 
-    places.sort_unstable();
+    internal std.order.sort_by_splitting<Places<T>>(
+        &mut places,
+        swaps_cost_more = std.memory.size_of<T>() > LARGE_ELEMENT_SIZE
+    );
 }
 
 /// Sorts a slice while preserving the relative order of equal elements.

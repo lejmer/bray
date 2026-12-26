@@ -1,7 +1,5 @@
 module std.order;
 
-using std.memory;
-
 /// Searches and sorts a sequence whose elements have a total order and can be reached by index.
 trait OrderedSequence
 {
@@ -101,22 +99,12 @@ trait OrderedSequence
     /// sorted takes `O(n)` comparisons, and one with `k` distinct elements takes `O(n log k)`.
     mut func sort_unstable() -> unit
     {
-        let count: usize = self.order_length();
-
-        if internal ascending_start<Self>(&mut self, count = count) >= count
-        {
-            return;
-        }
-
-        internal sort_part<Self>(&mut self, start = 0, end = count, steps = internal split_limit(count = count));
+        internal sort_by_splitting<Self>(&mut self, swaps_cost_more = false);
     }
 }
 
 // Insertion sort is faster than merging for runs this short.
 internal const SORTED_RUN_LENGTH: usize = 16;
-
-// Swapping two elements above this many bytes costs more than a wrong guess of the processor.
-internal const LARGE_ELEMENT_SIZE: usize = 96;
 
 /// Finds where a run of at most `width` elements ends in a sequence with `count` elements.
 internal func run_end(start: usize, width: usize, count: usize) -> usize
@@ -305,6 +293,24 @@ internal func ascending_start<S>(pos sequence: &mut S, count: usize) -> usize
     return count;
 }
 
+/// Sorts a sequence without preserving the relative order of equal elements.
+///
+/// Set `swaps_cost_more` if a swap costs more than the processor loses when it guesses a comparison wrong.
+internal func sort_by_splitting<S>(pos sequence: &mut S, swaps_cost_more: bool)
+    with(S: OrderedSequence)
+{
+    let count: usize = sequence(OrderedSequence).order_length();
+
+    if ascending_start<S>(&mut sequence.*, count = count) >= count
+    {
+        return;
+    }
+
+    let steps: usize = split_limit(count = count);
+
+    sort_part<S>(&mut sequence.*, start = 0, end = count, steps = steps, swaps_cost_more = swaps_cost_more);
+}
+
 /// Returns how often splitting may divide a part of a sequence before the choices of pivots count as bad.
 ///
 /// A good choice halves the part, and the limit is twice as many steps as that takes.
@@ -325,7 +331,7 @@ internal func split_limit(count: usize) -> usize
 /// Sorts `start..end` by splitting it at a pivot, and by building a heap after `steps` splits.
 ///
 /// No element of the part is less than the element in front of it.
-internal func sort_part<S>(pos sequence: &mut S, start: usize, end: usize, steps: usize)
+internal func sort_part<S>(pos sequence: &mut S, start: usize, end: usize, steps: usize, swaps_cost_more: bool)
     with(S: OrderedSequence)
 {
     let mut first: usize = start;
@@ -355,17 +361,26 @@ internal func sort_part<S>(pos sequence: &mut S, start: usize, end: usize, steps
             continue;
         }
 
-        let pivot: usize = split_at_pivot<S>(&mut sequence.*, start = first, end = last);
+        let pivot: usize = if swaps_cost_more
+        {
+            yield split_by_exchange<S>(&mut sequence.*, start = first, end = last, keeps_equal = false) - 1;
+        }
+        else
+        {
+            yield split_by_swapping<S>(&mut sequence.*, start = first, end = last);
+        };
+
+        sequence(OrderedSequence).swap_indices(first, pivot);
 
         // The call sorts the smaller part, so the calls nest at most logarithmically deep.
         if pivot - first < last - pivot
         {
-            sort_part<S>(&mut sequence.*, start = first, end = pivot, steps = left_steps);
+            sort_part<S>(&mut sequence.*, start = first, end = pivot, steps = left_steps, swaps_cost_more = swaps_cost_more);
             first = pivot + 1;
         }
         else
         {
-            sort_part<S>(&mut sequence.*, start = pivot + 1, end = last, steps = left_steps);
+            sort_part<S>(&mut sequence.*, start = pivot + 1, end = last, steps = left_steps, swaps_cost_more = swaps_cost_more);
             last = pivot;
         }
     }
@@ -458,39 +473,30 @@ internal func belongs_in_front<S>(pos sequence: &S, pos index: usize, pivot: usi
     return sequence(OrderedSequence).compare_indices(index, pivot) == Ordering.Less;
 }
 
-/// Moves the elements less than the pivot at `start` in front of it and the others behind it.
+/// Moves the elements less than the pivot at `start` to the front.
 ///
-/// Returns where the pivot is.
+/// Returns where the last of them is. The pivot stays where it is.
 ///
-/// Whether an element is less than the pivot can't be predicted. So the loop swaps every element, which costs less than
-/// guessing wrong half of the time unless the elements are large.
-internal func split_at_pivot<S>(pos sequence: &mut S, start: usize, end: usize) -> usize
+/// Whether an element is less than the pivot can't be predicted. So the loop swaps every element, which usually costs
+/// less than guessing wrong half of the time.
+internal func split_by_swapping<S>(pos sequence: &mut S, start: usize, end: usize) -> usize
     with(S: OrderedSequence)
 {
-    let mut pivot: usize = start;
+    let mut last_less: usize = start;
 
-    if std.memory.size_of<S(OrderedSequence).Element>() > LARGE_ELEMENT_SIZE
+    for index in start + 1..end
     {
-        pivot = split_by_exchange<S>(&mut sequence.*, start = start, end = end, keeps_equal = false) - 1;
-    }
-    else
-    {
-        for index in start + 1..end
+        let is_less: bool = sequence(OrderedSequence).compare_indices(index, start) == Ordering.Less;
+
+        sequence(OrderedSequence).swap_indices(last_less + 1, index);
+
+        if is_less
         {
-            let is_less: bool = sequence(OrderedSequence).compare_indices(index, start) == Ordering.Less;
-
-            sequence(OrderedSequence).swap_indices(pivot + 1, index);
-
-            if is_less
-            {
-                pivot += 1;
-            }
+            last_less += 1;
         }
     }
 
-    sequence(OrderedSequence).swap_indices(start, pivot);
-
-    return pivot;
+    return last_less;
 }
 
 internal func heap_sort<S>(pos sequence: &mut S, start: usize, end: usize)
