@@ -163,10 +163,7 @@ impl Compilation {
         let mut references = BTreeMap::new();
 
         for (id, operation) in instance.mir().operations_with_ids() {
-            if matches!(
-                operation.kind(),
-                MirOperationKind::Async(MirAsyncOperation::CreateFrame { .. })
-            ) {
+            if matches!(operation.kind(), MirOperationKind::Async(MirAsyncOperation::CreateFrame { .. })) {
                 selected.insert(id, Vec::new());
                 continue;
             }
