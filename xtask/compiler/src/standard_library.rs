@@ -13,3 +13,4 @@ mod unicode;
 
 pub(crate) use command::{build_target_bundle, run, verify_bundle_completeness};
 pub(crate) use os_bindings::native_links;
+pub(crate) use target::dependency_input;

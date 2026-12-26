@@ -16,5 +16,5 @@ mod schedule;
 mod smoke;
 mod synchronous;
 
-pub(crate) use bootstrap::standard_library_directory;
+pub(crate) use bootstrap::{check_source, standard_library_directory};
 pub(crate) use command::{Package, build_for_readiness, readiness_directory, run};

@@ -1,0 +1,139 @@
+@link(name = "bray_foreign_fixture")
+trusted module interoperability;
+
+using core.memory;
+using std.memory;
+
+struct NativeOwner;
+
+@layout(c)
+struct NativePacket
+{
+    length: usize;
+    payload: [u32; ..];
+}
+
+@copy
+@layout(c, tag = none)
+union NativeValue
+{
+    Integer(value: i32);
+    Floating(value: r32);
+    Pointer(value: DataPointer<u8>);
+}
+
+@symbol(name = "bray_foreign_thread_value")
+@thread_local
+extern trusted static mut FOREIGN_THREAD_VALUE: i32;
+
+@symbol(name = "bray_foreign_mutable_value")
+extern trusted static mut FOREIGN_MUTABLE_VALUE: i32;
+
+@symbol(name = "bray_foreign_missing_value", presence = optional)
+extern trusted static FOREIGN_MISSING_VALUE: i32;
+
+@symbol(name = "bray_exported_flags")
+trusted static mut EXPORTED_FLAGS: i32 = 1;
+
+@symbol(name = "bray_foreign_owner")
+@abi(c)
+extern trusted func native_owner() -> DataPointer<NativeOwner>
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_owner_value")
+@abi(c)
+extern trusted func native_owner_value(pos owner: DataPointer<NativeOwner>) -> i32
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_packet_sum")
+@abi(c)
+extern trusted func native_packet_sum(pos packet: DataPointer<NativePacket>) -> u32
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_packet")
+@abi(c)
+extern trusted func native_packet() -> DataPointer<NativePacket>
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_next_value")
+@abi(c)
+extern trusted func native_next_value(pos value: DataPointer<NativeValue>) -> i32
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_integer_value")
+@abi(c)
+extern trusted func native_integer_value(pos value: NativeValue) -> i32
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_read_thread_value")
+@abi(c)
+extern trusted func native_read_thread_value() -> i32
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_read_mutable_value")
+@abi(c)
+extern trusted func native_read_mutable_value() -> i32
+    uses(foreign_call);
+
+@symbol(name = "bray_foreign_add_exported_flags")
+@abi(c)
+extern trusted func native_add_exported_flags(pos flags: i32) -> i32
+    uses(foreign_call);
+
+// The C fixture defines each foreign value as initialized, writable storage of an int32_t. No other thread uses them.
+trusted func mutable_value() -> DataPointer<i32>
+    ensures(
+        trusted core.memory.valid_write<i32>(pointer = result, count = 1),
+        trusted core.memory.aligned_for<i32>(pointer = result),
+    )
+{
+    return FOREIGN_MUTABLE_VALUE;
+}
+
+trusted func thread_value() -> DataPointer<i32>
+    ensures(
+        trusted core.memory.valid_write<i32>(pointer = result, count = 1),
+        trusted core.memory.aligned_for<i32>(pointer = result),
+    )
+{
+    return FOREIGN_THREAD_VALUE;
+}
+
+trusted func exported_flags() -> DataPointer<i32>
+    ensures(
+        trusted core.memory.valid_read<i32>(pointer = result, count = 1),
+        trusted core.memory.aligned_for<i32>(pointer = result),
+        trusted core.memory.initialized_as<i32>(pointer = result),
+    )
+{
+    return EXPORTED_FLAGS;
+}
+
+trusted func audit_foreign_data()
+    uses(foreign_call, raw_memory, unchecked_init)
+{
+    assert(trusted native_owner_value(trusted native_owner()) == 7);
+    assert(trusted native_packet_sum(trusted native_packet()) == 60);
+    assert(core.memory.is_null<i32>(FOREIGN_MISSING_VALUE));
+
+    let mutable: DataPointer<i32> = mutable_value();
+
+    trusted core.memory.write<i32>(mutable, 11);
+    assert(trusted native_read_mutable_value() == 11);
+
+    let thread: DataPointer<i32> = thread_value();
+
+    trusted core.memory.write<i32>(thread, 13);
+    assert(trusted native_read_thread_value() == 13);
+
+    assert(trusted native_add_exported_flags(6) == 7);
+
+    let flags: DataPointer<i32> = exported_flags();
+
+    assert(trusted core.memory.read<i32>(flags) == 7);
+
+    let value: NativeValue = NativeValue.Integer(value = 41);
+
+    assert(trusted native_next_value(core.memory.address_of<NativeValue>(&value)) == 42);
+    assert(trusted native_integer_value(value) == 41);
+}

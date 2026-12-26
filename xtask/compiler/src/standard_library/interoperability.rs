@@ -10,8 +10,6 @@ use bray_compilation::{
 use bray_diagnostics::DiagnosticKind;
 use bray_diagnostics::DiagnosticLlvmToolRole;
 use bray_linker::{LinkSearchPath, LinkSearchPathKind};
-use bray_package_interface::{InterfaceLanguageRevision, InterfaceValidationPolicy, encode_package_interface};
-use bray_project::load_standard_library_project_graph;
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_standard_library::StandardLibraryRoot;
 use bray_symbols::{NativeLinkKind, NativeLinkRequirement, PackageIdentity, ProductIdentity, ProductKind};
@@ -87,9 +85,7 @@ pub(super) fn audit(
 
     xtask::validation_process::success(command, xtask::validation_process::TIMEOUT)
         .map(|_| ())
-        .map_err(|error| BuildError::conformance("foreign interoperability", error.to_string()))?;
-
-    audit_target_modules(root)
+        .map_err(|error| BuildError::conformance("foreign interoperability", error.to_string()))
 }
 
 fn profile_metric(report: &CompilationProfileReport, name: &str) -> u64 {
@@ -105,68 +101,12 @@ fn profile_metric(report: &CompilationProfileReport, name: &str) -> u64 {
         .unwrap_or(0)
 }
 
-fn audit_target_modules(root: &Path) -> Result<(), BuildError> {
-    let standard_library = root.join("standard-library");
-
-    let graph = load_standard_library_project_graph(&standard_library)
-        .map_err(|error| BuildError::Project(format!("{error:?}")))?;
-
-    let product = super::command::standard_library_product(&graph)?;
-    let version = super::command::standard_library_version(&graph)?;
-
-    let source_paths = product
-        .sources()
-        .iter()
-        .map(|source| source.beneath(&standard_library))
-        .collect::<Vec<_>>();
-
-    super::target::try_for_each_native_target_compilation(
-        product,
-        version,
-        &source_paths,
-        "foreign interoperability target modules",
-        audit_target_module,
-    )
-}
-
-fn audit_target_module(
+/// Checks that a consumer of the standard library sees the OS module of its target and no other.
+pub(super) fn audit_target_module(
     target: NativeTarget,
     selected: &SelectedTarget,
-    standard_library: &Compilation,
+    standard_library: &DependencyInterfaceInput,
 ) -> Result<(), BuildError> {
-    let bundle = standard_library
-        .package_interface_export_bundle()
-        .ok_or_else(|| {
-            BuildError::conformance(
-                "foreign interoperability target modules",
-                format!("{target:?} standard-library interface export is unavailable"),
-            )
-        })?
-        .as_ref()
-        .map_err(|error| {
-            BuildError::compilation_failed(
-                selected.profile().identity().clone(),
-                format!("{error:?}"),
-                [standard_library.check_diagnostics()],
-                standard_library.sources(),
-            )
-        })?;
-
-    let artifact = encode_package_interface(bundle).map_err(|error| {
-        BuildError::conformance(
-            "foreign interoperability target modules",
-            format!("could not encode {target:?} standard-library interface: {error:?}"),
-        )
-    })?;
-
-    let dependency = DependencyInterfaceInput::new(
-        artifact.identity().package().clone(),
-        artifact.identity().product().clone(),
-        format!("{}-std.brayi", target.as_str()),
-        artifact.shared_bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-    );
-
     let package = PackageIdentity::try_new("bray.interoperability.audit").ok_or(BuildError::InvalidIdentity)?;
 
     let source = SourceInput::virtual_text(
@@ -178,8 +118,8 @@ fn audit_target_module(
 
     let options = CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, selected.clone());
 
-    let request =
-        CompilationRequest::with_options(package, vec![source], options).with_dependency_interfaces([dependency]);
+    let request = CompilationRequest::with_options(package, vec![source], options)
+        .with_dependency_interfaces([standard_library.clone()]);
 
     let compilation = Compilation::load(request);
 
@@ -263,20 +203,10 @@ fn emit_fixture(
     let source_path = root.join("xtask/fixtures/foreign-interoperability.bray.in");
     let target_handle_audit = target_handle_audit(target);
 
-    let sysv_aggregates = matches!(target, NativeTarget::X86_64LinuxGnu | NativeTarget::X86_64MacOs);
-
     let source = fs::read_to_string(&source_path)
         .map_err(|error| BuildError::read(&source_path, error))?
         .replace("__SHARED_LIBRARY_PATH__", &bray_path(&fixture.shared))
-        .replace("__TARGET_HANDLE_AUDIT__", &target_handle_audit)
-        .replace(
-            "__TARGET_AGGREGATE_ABI_AUDIT__",
-            if sysv_aggregates {
-                "audit_aggregate_abi();"
-            } else {
-                ""
-            },
-        );
+        .replace("__TARGET_HANDLE_AUDIT__", &target_handle_audit);
 
     let package = PackageIdentity::try_new("bray.interoperability").ok_or(BuildError::InvalidIdentity)?;
 
@@ -294,19 +224,11 @@ fn emit_fixture(
 
     let source = SourceInput::virtual_text(SourceIdentity::new(1), "foreign-interoperability.bray", 1, source);
 
-    let mut sources = vec![source];
-
-    if sysv_aggregates {
-        let path = root.join("xtask/fixtures/foreign-aggregate-interoperability.bray");
-        let text = fs::read_to_string(&path).map_err(|error| BuildError::read(&path, error))?;
-
-        sources.push(SourceInput::virtual_text(
-            SourceIdentity::new(2),
-            "foreign-aggregate-interoperability.bray",
-            1,
-            text,
-        ));
-    }
+    let sources = vec![
+        source,
+        fixture_source(root, 2, "foreign-data-interoperability.bray")?,
+        fixture_source(root, 3, "foreign-aggregate-interoperability.bray")?,
+    ];
 
     let request = CompilationRequest::with_options(package, sources, options)
         .with_standard_library_root(standard_library)
@@ -364,6 +286,13 @@ fn emit_fixture(
     })?;
 
     Ok(EmittedFixture { executable, profile })
+}
+
+fn fixture_source(root: &Path, identity: u32, name: &str) -> Result<SourceInput, BuildError> {
+    let path = root.join("xtask/fixtures").join(name);
+    let text = fs::read_to_string(&path).map_err(|error| BuildError::read(&path, error))?;
+
+    Ok(SourceInput::virtual_text(SourceIdentity::new(identity), name, 1, text))
 }
 
 fn compilation_error(operation: &str, error: impl std::fmt::Debug) -> BuildError {

@@ -1,6 +1,11 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
-use bray_compilation::{Compilation, SelectedTarget, WorkerBudget};
+use bray_compilation::{Compilation, DependencyInterfaceInput, SelectedTarget, WorkerBudget};
+use bray_package_interface::{
+    InterfaceLanguageRevision, InterfaceValidationLimits, InterfaceValidationPolicy, PackageImplementationArtifact,
+    encode_package_interface,
+};
 use bray_project::ProjectProduct;
 use bray_symbols::PackageVersion;
 use bray_target::NativeTarget;
@@ -66,4 +71,30 @@ fn target_compilation(
     let compilation = Compilation::load(request);
 
     Ok((selected, compilation))
+}
+
+/// Returns a checked library as an input of the packages that use it. It carries the bodies that they evaluate at compile
+/// time, but no native code.
+pub(crate) fn dependency_input(compilation: &Compilation, name: &str) -> Result<DependencyInterfaceInput, String> {
+    let bundle = compilation
+        .package_interface_export_bundle()
+        .expect("the compilation of a library source check exports its interface")
+        .as_ref()
+        .map_err(|error| format!("could not export the package interface: {error:?}"))?;
+
+    let interface = encode_package_interface(bundle)
+        .map_err(|error| format!("could not encode the package interface: {error:?}"))?;
+
+    let implementation =
+        PackageImplementationArtifact::try_from_export_bundle(&interface, bundle, InterfaceValidationLimits::default())
+            .map_err(|error| format!("could not encode the package implementation: {error:?}"))?;
+
+    Ok(DependencyInterfaceInput::new(
+        interface.identity().package().clone(),
+        interface.identity().product().clone(),
+        format!("{name}.brayi"),
+        interface.shared_bytes(),
+        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+    )
+    .with_implementation_artifact(format!("{name}.brayimpl"), Arc::new(implementation)))
 }

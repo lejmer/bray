@@ -65,8 +65,9 @@ Pull request CI runs the tests of every workspace package, clippy over every wor
 the runtime artifact smoke test, the standard library test suites and the native execution readiness checks on
 `ubuntu-24.04` and `windows-2025`. Of the compiler tests it runs the fast and native tiers. The smoke test
 also checks the [release hello world size](runtime-artifacts.md#verify-packaging-and-native-linking). The [performance
-corpus](performance.md#run-in-ci) runs only in the nightly and manual workflow. No CI job runs on macOS, so name macOS
-targets as uncovered when a change affects them. Code under a macOS-only `cfg` is therefore not linted either.
+corpus](performance.md#run-in-ci) runs only in the nightly and manual workflow. No CI job runs on macOS or ARM. CI checks
+the Bray source of the standard library and the runtime for those targets, but it never runs a program there. Name them as
+not executed when a change affects them. Rust code under a macOS-only `cfg` is not linted either.
 
 The `Compiler tests` workflow runs the same jobs on each runner image through the reusable `Native host checks`
 workflow:
@@ -78,7 +79,7 @@ workflow:
 | `compiler-crate-tests`   | Builds and runs the compiler tests of every other compiler package, runs the examples in documentation comments, checks how fast the language server answers after an edit, then runs clippy over the workspace |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
-| `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, then native readiness |
+| `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, [`standard-library verify`](standard-library.md#verify-conformance-and-reproducibility), then native readiness |
 | `performance-corpus`     | Runs the performance corpus, nightly and manual runs only                                   |
 
 The `Compiler tests` workflow also runs two jobs of its own on each image. `style` runs the [style

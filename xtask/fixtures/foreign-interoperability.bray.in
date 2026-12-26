@@ -515,7 +515,7 @@ trusted func main() -> i32
 {
     audit_target_handle();
     audit_record_calls();
-    __TARGET_AGGREGATE_ABI_AUDIT__
+    audit_aggregate_abi();
     audit_strings();
     audit_resources();
     audit_requirements();
@@ -525,6 +525,7 @@ trusted func main() -> i32
     audit_callbacks();
     audit_dynamic_library();
     audit_native_data();
+    audit_foreign_data();
     audit_numeric_truncation();
 
     return 0;
