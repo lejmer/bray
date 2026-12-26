@@ -27,11 +27,21 @@ impl DirectValue {
     }
 }
 
+/// Where a value occurs in a signature.
+#[derive(Clone, Copy)]
+pub(super) enum AbiPosition {
+    Parameter {
+        /// Whether the function accepts further arguments.
+        variadic: bool,
+    },
+    Result,
+}
+
 /// Selects how a nonempty value is passed or returned, or returns nothing when it is passed through a pointer.
 pub(super) fn direct_value(
     ty: TypeId,
     abi: CallableAbi,
-    variadic: bool,
+    position: AbiPosition,
     target: &CodegenTarget,
     mappings: &BTreeMap<TypeId, CodegenTypeMapping>,
 ) -> Result<Option<DirectValue>, CodegenPreparationError> {
@@ -39,16 +49,24 @@ pub(super) fn direct_value(
     let kind = mappings[&storage].kind();
 
     if !is_aggregate(kind) {
-        let extension = integer_extension(kind, abi, target);
+        let width = integer_width(kind);
 
-        // The extension applies to the integer itself, not to a structure around it.
-        let coercion = extension
+        if windows_x64_abi(abi, target) && width == Some(NonZeroU16::new(128).expect("nonzero width")) {
+            // MSVC has no such type. Clang and Rust pass a pointer and return a vector register.
+            return Ok(match position {
+                AbiPosition::Parameter { .. } => None,
+                AbiPosition::Result => Some(DirectValue::coerced(one_piece(CodegenAbiScalar::IntegerVector128))),
+            });
+        }
+
+        // LLVM extends an integer, or clears its unused bits, only when no structure surrounds it.
+        let coercion = width
             .filter(|_| storage != ty)
-            .map(|(_, width)| one_piece(CodegenAbiScalar::Integer(width)));
+            .map(|width| one_piece(CodegenAbiScalar::Integer(width)));
 
         return Ok(Some(DirectValue {
             coercion,
-            extension: extension.map(|(extension, _)| extension),
+            extension: integer_extension(kind, abi, target),
             attribute: None,
         }));
     }
@@ -58,6 +76,7 @@ pub(super) fn direct_value(
     }
 
     if arm64::applies(abi, target) {
+        let variadic = matches!(position, AbiPosition::Parameter { variadic: true });
         let registers = arm64::coercion(storage, variadic, target, mappings)?;
 
         return Ok(registers.map(|(coercion, attribute)| DirectValue { attribute, ..DirectValue::coerced(coercion) }));
@@ -119,26 +138,32 @@ pub(super) fn indirect_parameter_kind(abi: CallableAbi, target: &CodegenTarget) 
     CodegenIndirectParameterKind::ByValue
 }
 
-/// Returns the extension of an integer below 32 bits, with its width, where C code relies on it.
+fn integer_width(kind: &CodegenTypeKind) -> Option<NonZeroU16> {
+    match kind {
+        CodegenTypeKind::Boolean => Some(NonZeroU16::MIN),
+        CodegenTypeKind::SignedInteger(width) | CodegenTypeKind::UnsignedInteger(width) => Some(*width),
+        _ => None,
+    }
+}
+
+/// Returns the extension of an integer below 32 bits where C code relies on it.
 fn integer_extension(
     kind: &CodegenTypeKind,
     abi: CallableAbi,
     target: &CodegenTarget,
-) -> Option<(CodegenIntegerExtension, NonZeroU16)> {
-    let machine = target.machine();
-
-    let extends_integers =
-        sysv::applies(abi, target) || arm64::applies(abi, target) && machine.object_format() == ObjectFormat::MachO;
+) -> Option<CodegenIntegerExtension> {
+    let extends_integers = sysv::applies(abi, target)
+        || arm64::applies(abi, target) && target.machine().object_format() == ObjectFormat::MachO;
 
     match kind {
         CodegenTypeKind::Boolean if extends_integers || windows_x64_abi(abi, target) => {
-            Some((CodegenIntegerExtension::Zero, NonZeroU16::MIN))
+            Some(CodegenIntegerExtension::Zero)
         }
         CodegenTypeKind::SignedInteger(width) if extends_integers && width.get() < 32 => {
-            Some((CodegenIntegerExtension::Sign, *width))
+            Some(CodegenIntegerExtension::Sign)
         }
         CodegenTypeKind::UnsignedInteger(width) if extends_integers && width.get() < 32 => {
-            Some((CodegenIntegerExtension::Zero, *width))
+            Some(CodegenIntegerExtension::Zero)
         }
         _ => None,
     }

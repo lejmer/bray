@@ -5,7 +5,7 @@ use bray_symbols::{BorrowKind, CallableAbi, TypeId};
 
 use super::super::types::CodegenTypeRealization;
 use super::sysv;
-use super::value::{direct_value, indirect_parameter_kind, is_aggregate, transparent_storage};
+use super::value::{AbiPosition, direct_value, indirect_parameter_kind, is_aggregate, transparent_storage};
 use crate::compilation::{CodegenPreparationError, Compilation};
 
 impl Compilation {
@@ -86,7 +86,13 @@ impl Compilation {
             return Ok(CodegenParameterMapping::Ignore);
         }
 
-        if let Some(value) = direct_value(ty, abi, variadic, realization.target, realization.mappings)? {
+        if let Some(value) = direct_value(
+            ty,
+            abi,
+            AbiPosition::Parameter { variadic },
+            realization.target,
+            realization.mappings,
+        )? {
             return Ok(match value.coercion {
                 Some(coercion) => CodegenParameterMapping::coerced(ty, coercion, value.extension, value.attribute),
                 None => CodegenParameterMapping::direct(ty, value.extension, value.attribute),
@@ -145,7 +151,7 @@ impl Compilation {
             return Ok(CodegenResultMapping::Void);
         }
 
-        if let Some(value) = direct_value(ty, abi, false, realization.target, realization.mappings)? {
+        if let Some(value) = direct_value(ty, abi, AbiPosition::Result, realization.target, realization.mappings)? {
             return Ok(match value.coercion {
                 Some(coercion) => CodegenResultMapping::coerced(ty, coercion, value.extension),
                 None => CodegenResultMapping::direct(ty, value.extension, []),
@@ -435,27 +441,27 @@ mod tests {
 
             let flag = small || native == NativeTarget::X86_64WindowsMsvc;
 
-            for (role, field, bits, extension) in [
+            for (role, field, width, extension) in [
                 (
                     RepresentationRole::ScalarBool,
                     "bool",
-                    1,
+                    Some(1),
                     flag.then_some(CodegenIntegerExtension::Zero),
                 ),
                 (
                     RepresentationRole::ScalarI8,
                     "i8",
-                    8,
+                    Some(8),
                     small.then_some(CodegenIntegerExtension::Sign),
                 ),
                 (
                     RepresentationRole::ScalarU16,
                     "u16",
-                    16,
+                    Some(16),
                     small.then_some(CodegenIntegerExtension::Zero),
                 ),
-                (RepresentationRole::ScalarI32, "i32", 32, None),
-                (RepresentationRole::ScalarR64, "r64", 64, None),
+                (RepresentationRole::ScalarI32, "i32", Some(32), None),
+                (RepresentationRole::ScalarR64, "r64", None, None),
             ] {
                 let source = format!("@layout(transparent) struct S {{ value: {field}; }}");
                 let wrapped = classify_last_structure(&source, native, false);
@@ -470,7 +476,7 @@ mod tests {
                 let bray = classify(&compilation, &target, CallableAbi::Bray, [scalar], scalar);
 
                 for (signature, expected, coercion) in [
-                    (&wrapped, extension, extension.map(|_| integer(bits))),
+                    (&wrapped, extension, width.map(integer)),
                     (&plain, extension, None),
                     (&bray, None, None),
                 ] {
@@ -487,6 +493,34 @@ mod tests {
                     assert_eq!(parameter_scalar(signature), coercion, "{native:?} {field}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn windows_passes_128_bit_integers_by_pointer_and_returns_them_in_a_vector() {
+        let native = NativeTarget::X86_64WindowsMsvc;
+        let compilation = compilation("module app;");
+
+        let scalar = compilation
+            .compiler_known_type(RepresentationRole::ScalarU128)
+            .expect("fixture compiler-known type must resolve");
+
+        let target = CodegenTarget::for_native(native);
+
+        for signature in [
+            classify(&compilation, &target, CallableAbi::C, [scalar], scalar),
+            classify_last_structure("@layout(transparent) struct S { value: u128; }", native, false),
+        ] {
+            assert!(matches!(
+                signature.parameters(),
+                [CodegenParameterMapping::Indirect { kind: CodegenIndirectParameterKind::Reference, .. }]
+            ));
+
+            let CodegenResultMapping::Direct { coercion: Some(coercion), .. } = signature.result() else {
+                panic!("the result uses a vector register");
+            };
+
+            assert_eq!(coercion.pieces()[0].scalar, CodegenAbiScalar::IntegerVector128);
         }
     }
 

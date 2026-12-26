@@ -14,6 +14,8 @@ pub enum CodegenAbiScalar {
     Float64,
     /// Two single-precision values packed into one vector register.
     Float32Pair,
+    /// The bits of a 128-bit integer in one vector register.
+    IntegerVector128,
     /// Two 64-bit integers that use consecutive registers, or the stack when both don't fit.
     ConsecutiveIntegers,
     /// Equal floating-point values that use consecutive registers, or the stack when they don't all fit.
