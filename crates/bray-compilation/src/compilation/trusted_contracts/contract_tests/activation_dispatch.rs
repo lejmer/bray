@@ -78,7 +78,10 @@ fn activation_dispatch_requires_exact_native_ownership() {
             "requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))",
             true,
         ),
-    ].into_iter().enumerate().map(|(case, (requirements, valid))| {
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(case, (requirements, valid))| {
         let caller = format!(
             r#"
             trusted internal module bray.runtime.bootstrap;
@@ -88,22 +91,26 @@ fn activation_dispatch_requires_exact_native_ownership() {
             trusted func production_probe_{case}(
                 pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
                 pos other: &bray.runtime.bootstrap.activation.run.Cursor,
-                pos callback: bray.runtime.bootstrap.activation.callback.Invoke,
-                pos ready: bray.runtime.bootstrap.activation.callback.Ready,
-            ) -> bray.runtime.bootstrap.activation.Progress
+                pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
+                pos outcome: &mut bray.runtime.bootstrap.activation.Progress,
+            )
                 requires(
                     trusted bray.runtime.bootstrap.entry.native_entry(),
                     trusted bray.runtime.bootstrap.pool.protocol_access(),
                 )
                 {requirements}
             {{
-                let (progress, _, _, _) = bray.runtime.bootstrap.activation.execution.invoke(cursor, callback, ready, 0, 0);
-                return progress;
+                _ = bray.runtime.bootstrap.activation.execution.invoke_retaining(cursor, callbacks, 0, 0, outcome);
             }}
         "#
         );
 
-        (caller, (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "let (progress, _, _, _) = bray.runtime.bootstrap.activation.execution.invoke", "selected")
+        (
+            caller,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            "_ = bray.runtime.bootstrap.activation.execution.invoke_retaining",
+            "selected",
+        )
     });
 
     super::fixtures::assert_production_contracts(cases);
@@ -158,6 +165,7 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
                     operation = owner.operation,
                     progress = owner.progress,
                     records = owner.records,
+                    driver = owner.driver,
                     admission = owner.admission,
                     thread = owner.thread
                 };
