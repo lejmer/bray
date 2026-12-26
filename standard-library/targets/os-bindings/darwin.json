@@ -172,6 +172,38 @@
       ],
       "functions": [
         {
+          "name": "create_directory_at",
+          "native": "mkdirat",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "directory",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "path",
+              "type": "DataPointer<u8>",
+              "native_type": "const char *"
+            },
+            {
+              "name": "mode",
+              "type": "u16",
+              "native_type": "mode_t"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "success creates one filesystem directory entry",
+          "initialization": "path points to a terminated native string",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
           "name": "sysctl",
           "native": "sysctl",
           "abi": "c",
