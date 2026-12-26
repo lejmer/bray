@@ -34,7 +34,8 @@ impl LexResult {
 
 /// Lexes one source snapshot into a token stream and lexical diagnostics.
 pub fn lex_source_unit(snapshot: &SourceSnapshot) -> LexResult {
-    let mut tokens = Vec::new();
+    // A token with its trivia takes more than three bytes on average, so the list rarely has to move while it grows.
+    let mut tokens = Vec::with_capacity(snapshot.bytes().len() / 3);
     let mut diagnostics = Vec::new();
     let mut offset = TextSize::ZERO;
 

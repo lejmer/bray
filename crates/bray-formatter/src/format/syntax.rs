@@ -25,14 +25,14 @@ pub(super) fn braced_body_is_empty(node: SyntaxNodeView<'_>) -> bool {
         return false;
     };
 
-    let whitespace_only =
-        |trivia: &[SyntaxTrivia]| trivia.iter().all(|trivia| trivia.kind() == SyntaxKind::WhitespaceTrivia);
+    let mut trivia = open
+        .leading_trivia()
+        .chain(open.trailing_trivia())
+        .chain(close.leading_trivia());
 
     open.kind() == SyntaxKind::OpenBraceToken
         && close.kind() == SyntaxKind::CloseBraceToken
-        && whitespace_only(open.leading_trivia())
-        && whitespace_only(open.trailing_trivia())
-        && whitespace_only(close.leading_trivia())
+        && trivia.all(|trivia| trivia.kind() == SyntaxKind::WhitespaceTrivia)
 }
 
 pub(super) fn compact_match_arm_body_is_empty(node: SyntaxNodeView<'_>) -> Option<bool> {
@@ -93,15 +93,10 @@ pub(super) fn required_trivia_text<'source>(trivia: &SyntaxTrivia, source_text: 
     }
 }
 
-/// Whether the last comment in a run of trivia is a Braydoc comment.
-pub(super) fn ends_with_documentation_comment(trivia: &[SyntaxTrivia]) -> bool {
-    trivia
-        .iter()
-        .rfind(|item| item.kind() != SyntaxKind::WhitespaceTrivia)
-        .is_some_and(|item| {
-            matches!(
-                item.kind(),
-                SyntaxKind::DocumentationLineCommentTrivia | SyntaxKind::DocumentationBlockCommentTrivia
-            )
-        })
+/// Whether trivia of `kind` is a Braydoc comment.
+pub(super) const fn is_documentation_comment(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::DocumentationLineCommentTrivia | SyntaxKind::DocumentationBlockCommentTrivia
+    )
 }
