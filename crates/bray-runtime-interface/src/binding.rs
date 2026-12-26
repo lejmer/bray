@@ -79,8 +79,6 @@ impl NativeEntryKind {
             | RuntimeAbiRole::RootTerminalObservation
             | RuntimeAbiRole::TaskAllocation
             | RuntimeAbiRole::AwaitedFrameComposition
-            | RuntimeAbiRole::ActivationCallback
-            | RuntimeAbiRole::ActivationActionReadiness
             | RuntimeAbiRole::ProcessStartState
             | RuntimeAbiRole::TaskEventCreation
             | RuntimeAbiRole::SuspensionRegistration => Some(Self::RuntimeValue),

@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::Arc;
 
 use bray_bound_tree::{ConversionTarget, StorageProjection};
 use bray_ir::{
@@ -272,11 +271,9 @@ fn owned_contents(
                 })
                 .collect();
 
-            ExecutionCondition::new(Constructed(Arc::clone(base), parts))
+            ExecutionCondition::new(Constructed(base.clone(), parts))
         }
-        (Present(held), Present(owned)) => {
-            ExecutionCondition::new(Present(Arc::new(owned_contents(held, owned, others))))
-        }
+        (Present(held), Present(owned)) => ExecutionCondition::new(Present(owned_contents(held, owned, others))),
         (Constructed(..) | Present(_), _) => owner.clone(),
         _ => contents.clone(),
     }

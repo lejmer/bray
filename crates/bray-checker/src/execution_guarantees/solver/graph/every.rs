@@ -208,7 +208,7 @@ impl Graph {
         let mut sequence = self.simplest(sequence, simplest);
 
         while let K::Updated { sequence: base, .. } | K::Constructed(base, _) = sequence.kind() {
-            sequence = base.as_ref().clone();
+            sequence = base.clone();
         }
 
         sequence
@@ -228,8 +228,6 @@ impl Graph {
         };
 
         let position = *position;
-        let condition = condition.as_ref();
-
         let mut earlier = vec![(condition.clone(), BTreeSet::new())];
 
         while let Some((condition, changed)) = earlier.last()

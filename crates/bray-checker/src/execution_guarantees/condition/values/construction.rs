@@ -1,6 +1,5 @@
 use super::super::{ExecutionCondition, ExecutionConditionKind as K};
 use bray_bound_tree::BoundOperator;
-use std::sync::Arc;
 
 impl ExecutionCondition {
     /// Preserve existing shared structure after a rewrite that changes no meaning.
@@ -29,7 +28,7 @@ impl ExecutionCondition {
 
         match identity.kind() {
             K::Descriptor(..) | K::Unknown => identity,
-            _ => ExecutionCondition::new(K::Descriptor(kind, Arc::new(identity))),
+            _ => ExecutionCondition::new(K::Descriptor(kind, identity)),
         }
     }
 
@@ -135,7 +134,7 @@ impl ExecutionCondition {
 
     /// Returns the elements of a sequence that are all this value.
     pub(crate) fn repeated(self) -> Self {
-        Self::new(K::Repeated(Arc::new(self)))
+        Self::new(K::Repeated(self))
     }
 
     pub(crate) fn present(self) -> Self {
@@ -151,7 +150,7 @@ impl ExecutionCondition {
                     return snapshot.clone().present();
                 }
 
-                value.as_ref().clone()
+                value.clone()
             }
             K::Input(name) if name.projections.last() == Some(&bray_bound_tree::StorageProjection::NullableValue) => {
                 let mut name = name.clone();
@@ -160,7 +159,7 @@ impl ExecutionCondition {
 
                 ExecutionCondition::new(K::Input(name))
             }
-            _ => ExecutionCondition::new(K::Present(Arc::new(self))),
+            _ => ExecutionCondition::new(K::Present(self)),
         }
     }
 }

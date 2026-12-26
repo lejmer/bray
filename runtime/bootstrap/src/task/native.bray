@@ -40,35 +40,42 @@ trusted internal func new_arena_identity() -> u64
 }
 
 trusted internal func admit(pos directory: &ArenaReference) -> Reference?
-    requires(trusted arena_retained(owner = directory), trusted bray.runtime.bootstrap.host.product.native_host())
+    requires(
+        trusted arena_retained(owner = directory),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
     ensures(
         trusted arena_retained(owner = directory),
         trusted retained_option(owner = &result),
         trusted resolution_owner_option(owner = &result)
     )
 {
-    // This report allowance belongs to the task, independently of any frame's
-    // body panic. Admission and recycling happen outside the host acquisition.
-    let mut failure_records = bray.runtime.bootstrap.report.chain.admit(1);
+    let mut prepared = nothing_prepared();
+    let reference = trusted admit_prepared(directory, &mut prepared);
 
-    if failure_records.status != 0
+    // Another admission can have left a cell that needs no record.
+    if prepared.record.count != 0
     {
-        return none;
+        _ = trusted bray.runtime.bootstrap.consume_record_values(prepared.record, 0);
     }
 
-    let protocol = trusted lambda(pos owner: &bray.runtime.bootstrap.report.chain.Owner)
-        requires(trusted bray.runtime.bootstrap.report.chain.owned(owner = owner))
-        ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
-        executes(pure, total) {};
+    return reference;
+}
 
-    trusted protocol(&failure_records);
-
-    let mut prepared: Prepared =
-    {
-        slabs = none,
-        slots = none
-    };
-
+trusted internal func admit_prepared(pos directory: &ArenaReference, pos prepared: &mut Prepared) -> Reference?
+    requires(
+        trusted arena_retained(owner = directory),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(
+        trusted arena_retained(owner = directory),
+        trusted retained_option(owner = &result),
+        trusted resolution_owner_option(owner = &result)
+    )
+    borrows(directory.pointer.address.*, prepared.*)
+{
     while true
     {
         let request =
@@ -83,24 +90,14 @@ trusted internal func admit(pos directory: &ArenaReference) -> Reference?
             let mut anchor = trusted arena_anchor(directory, &lease);
             let entries = trusted arena_entries(&lease, &mut anchor);
 
-            yield match consume trusted admit_locked(entries, &mut prepared, failure_records.records, directory)
+            yield match consume trusted admit_locked(entries, prepared, directory)
             {
-                case Ok(reference)
-                {
-                    // Commit the admitted allowance before releasing host access.
-                    // Growth borrows no report owner and cannot consume its witness.
-                    if reference matches ?_
-                    {
-                        _ = trusted bray.runtime.bootstrap.report.chain.take(&mut failure_records);
-                    }
-
-                    return reference;
-                }
+                case Ok(reference) { return reference; }
                 case Error(request) { yield request; }
             };
         };
 
-        if !prepare_growth(&mut prepared, request)
+        if !trusted prepare_growth(prepared, request)
         {
             return none;
         }
@@ -110,7 +107,6 @@ trusted internal func admit(pos directory: &ArenaReference) -> Reference?
 internal func admit_locked(
     pos entries: &mut Entries,
     pos prepared: &mut Prepared,
-    pos failure_records: bray.runtime.bootstrap.ReportRecords,
     pos directory: &ArenaReference
 ) -> Result<(Reference?), Growth>
     requires(trusted arena_retained(owner = directory))
@@ -133,7 +129,14 @@ internal func admit_locked(
             case Error(request) { return Error(request); }
         }
 
-        let reference = trusted take_cell(entries, failure_records, directory);
+        let next = entries.free;
+
+        if slot_at(entries, next).record.count == 0 && prepared.record.count == 0
+        {
+            return Error(Growth.Record);
+        }
+
+        let reference = trusted take_cell(entries, &mut prepared.record, directory);
 
         if reference matches ?_
         {
@@ -142,10 +145,11 @@ internal func admit_locked(
     }
 }
 
-// Commits the next available cell, or drops it from the arena when its generations are used up.
+// Commits the next available cell, or drops it from the arena when its generations are used up. A cell without a record
+// takes the given one.
 trusted internal func take_cell(
     pos entries: &mut Entries,
-    pos failure_records: bray.runtime.bootstrap.ReportRecords,
+    pos spare: &mut bray.runtime.bootstrap.ReportRecords,
     pos directory: &ArenaReference
 ) -> Reference?
     requires(trusted arena_retained(owner = directory))
@@ -180,8 +184,20 @@ trusted internal func take_cell(
 
     slot.arena_owner = internal std.memory.store_without_cleanup<(ArenaReference?)>(storage_owner);
 
+    let record = std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
+        if slot.record.count != 0
+        {
+            yield &mut slot.record;
+        }
+        else
+        {
+            yield spare;
+        },
+        bray.runtime.bootstrap.empty_records()
+    );
+
     slot.control = internal std.memory.store_without_cleanup<std.sync.SpinLock<Control>>(
-        std.sync.SpinLock<Control>(prepare(failure_records))
+        std.sync.SpinLock<Control>(prepare(record))
     );
 
     entries.free = next;

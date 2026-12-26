@@ -166,7 +166,7 @@ impl TermAnalysis<'_> {
         let value = match construction.target() {
             ConstructionTarget::Struct(_) => value,
             ConstructionTarget::UnionVariant(variant) => {
-                ExecutionCondition::new(ExecutionConditionKind::Tagged(variant, Arc::new(value)))
+                ExecutionCondition::new(ExecutionConditionKind::Tagged(variant, value))
             }
             ConstructionTarget::TypeForm { .. } => return self.boxed(state, construction, result),
         };

@@ -47,7 +47,7 @@ impl BodyPremises<'_> {
                 self.slice_length(value, sequence)?
             }
             ExecutionConditionKind::Element(sequence, index) => {
-                let whole = self.sliced(sequence, self.terms)?.element(index.as_ref().clone());
+                let whole = self.sliced(sequence, self.terms)?.element(index.clone());
 
                 ExecutionCondition::value_alias(value.clone(), whole)
             }
@@ -95,9 +95,9 @@ impl BodyPremises<'_> {
         let ty = type_of(sequence)?;
         let whole = self.length(sequence, ty)?;
 
-        let start = start.as_deref().cloned().unwrap_or_else(|| integer(returned.ty, BigInt::ZERO));
+        let start = start.clone().unwrap_or_else(|| integer(returned.ty, BigInt::ZERO));
 
-        let end = end.as_deref().cloned().unwrap_or_else(|| whole.clone());
+        let end = end.clone().unwrap_or_else(|| whole.clone());
 
         let exists = [
             compare(BoundOperator::GreaterEqual, start.clone(), integer(returned.ty, BigInt::ZERO)),

@@ -71,49 +71,37 @@ trusted internal func destroy_claim(pos reference: &Reference) -> u32
     }
     uses(intrinsic)
 {
-    let unused =
+    let mut guard = trusted lock_cell(reference);
+    let control = guard.get();
+
+    if !control.source_owner
     {
-        let mut guard = trusted lock_cell(reference);
-        let control = guard.get();
+        return 7;
+    }
 
-        if !control.source_owner
-        {
-            return 7;
-        }
+    if control.phase matches Phase.Admitted
+    {
+        // No frame has transferred. Its producer still owns the inactive
+        // input, including when low-level start admission was rejected.
+        trusted close_cancellation(reference);
 
-        if control.phase matches Phase.Admitted
-        {
-            // No frame has transferred. Its producer still owns the inactive
-            // input, including when low-level start admission was rejected.
-            trusted close_cancellation(reference);
+        control.phase = Phase.Resolved;
 
-            control.phase = Phase.Resolved;
+        control.retirement = Retirement.Complete;
+    }
 
-            control.retirement = Retirement.Complete;
-        }
+    if !(control.phase matches Phase.Resolved) || !(control.retirement matches Retirement.Complete)
+    {
+        return 6;
+    }
 
-        if !(control.phase matches Phase.Resolved) || !(control.retirement matches Retirement.Complete)
-        {
-            return 6;
-        }
+    control.source_owner = false;
 
-        let unused = std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
-            &mut control.failure_records,
-            bray.runtime.bootstrap.empty_records()
-        );
-
-        control.source_owner = false;
-
-        if release(control)
-        {
-            // This call still borrows its independent native storage reference.
-            trusted core.target.abort();
-        }
-
-        yield unused;
-    };
-
-    _ = trusted bray.runtime.bootstrap.consume_record_values(unused, 0);
+    if release(control)
+    {
+        // This call still borrows its independent native storage reference.
+        trusted core.target.abort();
+    }
 
     return 0;
 }

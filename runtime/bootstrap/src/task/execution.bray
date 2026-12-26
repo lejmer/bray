@@ -45,7 +45,6 @@ internal struct Dispatch
 {
     acquisition: DispatchAcquisition;
     reference: &Reference;
-    services: &Services;
     // The context of the dispatching thread.
     driver: usize;
     root: usize;
@@ -113,16 +112,11 @@ trusted internal func dispatch_reference(pos owner: &Dispatch) -> &Reference
 
 trusted internal func acquire_dispatch(
     pos reference: &Reference,
-    pos services: &Services,
     pos driver: usize,
     pos waiting: bool,
     pos worker_failed: bool
 ) -> Dispatch
-    requires(
-        trusted retained(owner = reference),
-        trusted native_services(owner = services),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
+    requires(trusted retained(owner = reference), trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(
         trusted retained(owner = reference),
         trusted dispatch_acquired(owner = &result.acquisition),
@@ -158,7 +152,6 @@ trusted internal func acquire_dispatch(
             {
                 acquisition = DispatchAcquisition {},
                 reference = reference,
-                services = services,
                 driver = driver,
                 root = 0,
                 active = false,
@@ -186,7 +179,6 @@ trusted internal func acquire_dispatch(
     {
         acquisition = DispatchAcquisition {},
         reference = reference,
-        services = services,
         driver = driver,
         root = root,
         active = true,
@@ -209,26 +201,5 @@ trusted internal func cursor(pos owner: &Dispatch) -> bray.runtime.bootstrap.act
     {
         root = pointer,
         pointer = pointer
-    };
-}
-
-trusted internal func dispatch_services(pos owner: &Dispatch) -> &Services
-    requires(trusted dispatch_acquired(owner = &owner.acquisition))
-    ensures(trusted native_services(owner = result))
-    executes(pure, total)
-{
-    return owner.services;
-}
-
-trusted internal func dispatch_callbacks(pos owner: &Dispatch) -> bray.runtime.bootstrap.activation.callback.Callbacks
-    requires(trusted dispatch_acquired(owner = &owner.acquisition))
-    ensures(trusted dispatch_acquired(owner = &owner.acquisition))
-    executes(pure, total)
-{
-    return
-    {
-        invoke = owner.services.invoke,
-        ready = owner.services.ready,
-        driver = owner.driver
     };
 }

@@ -168,9 +168,52 @@ trusted internal func current() -> Current
     {
         ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
     }
+{
+    return found_context(bray.runtime.bootstrap.host.execution_context(none));
+}
+
+// Finds the context for a thread that is inside the runtime already.
+trusted internal func entered_current() -> Current
+    requires(
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host()
+    )
+    ensures(
+        trusted view_owned(owner = &result.acquisition),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        result.status != 0 || trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    when(trusted bray.runtime.bootstrap.pool.protocol_access())
+    {
+        ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
+    }
+{
+    return found_context(trusted bray.runtime.bootstrap.host.entered_execution_context());
+}
+
+trusted internal func found_context(pos found: Result<DataPointer<u8>, u32>) -> Current
+    ensures(trusted view_owned(owner = &result.acquisition))
+    ensures(
+        result.status != 0 || trusted bray.runtime.bootstrap.entry.native_entry(),
+        result.status != 0 || trusted bray.runtime.bootstrap.host.product.native_host(),
+        result.status != 0 || trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    when(trusted bray.runtime.bootstrap.entry.native_entry())
+    {
+        ensures(trusted bray.runtime.bootstrap.entry.native_entry())
+    }
+    when(trusted bray.runtime.bootstrap.host.product.native_host())
+    {
+        ensures(trusted bray.runtime.bootstrap.host.product.native_host())
+    }
+    when(trusted bray.runtime.bootstrap.pool.protocol_access())
+    {
+        ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
+    }
     uses(layout_reinterpret)
 {
-    let address = match consume bray.runtime.bootstrap.host.execution_context(none)
+    let address = match consume found
     {
         case Ok(value) { yield value; }
         case Error(status)

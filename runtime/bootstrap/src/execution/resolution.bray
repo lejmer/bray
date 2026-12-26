@@ -30,7 +30,7 @@ trusted internal func task_resolution(
 {
     let output = trusted bray.runtime.bootstrap.task.result.acquire_resolution(&handle, &destination, layout);
     let owner = trusted bray.runtime.bootstrap.task.retain_source_claim(output.task);
-    let selected = current();
+    let selected = trusted entered_current();
 
     let dispatching = selected.status == 0 && core.atomic.load<usize, 0>(&(trusted context(&selected)).task) != 0;
 
@@ -41,7 +41,7 @@ trusted internal func task_resolution(
     {
         yield transferred;
     }
-    else if selected.status == 0 && dispatching && trusted retire_with_thread(&owner) == 0
+    else if selected.status == 0 && dispatching && trusted retire_with_thread(&selected, &owner) == 0
     {
         yield trusted destroy_reference(&selected, &owner);
     }

@@ -104,10 +104,7 @@ trusted internal func retire_frame(
 
     trusted permit(owner, &mut selected);
 
-    return trusted bray.runtime.bootstrap.activation.execution.destroy(
-        &mut selected,
-        trusted dispatch_callbacks(owner)
-    );
+    return trusted bray.runtime.bootstrap.activation.execution.destroy(&mut selected, owner.driver);
 }
 
 trusted internal func finish_retirement(pos owner: &Dispatch)

@@ -59,7 +59,7 @@ trusted internal func task_event_deadline_registration(pos event: usize, pos dea
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
-    let selected = current();
+    let selected = trusted entered_current();
 
     if selected.status != 0 || !trusted has_execution(&selected)
     {

@@ -42,7 +42,7 @@ trusted internal func active(
 ) -> Execution?
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
-    uses(intrinsic, layout_reinterpret)
+    uses(intrinsic)
 {
     let header = trusted bray.runtime.bootstrap.activation.execution.read(cursor);
     let descriptor = trusted bray.runtime.bootstrap.activation.execution.describe(cursor);
@@ -53,40 +53,7 @@ trusted internal func active(
         return none;
     }
 
-    let query = trusted lambda(
-        pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-        pos callback: FunctionPointer<Query>,
-        pos context: usize,
-        pos state: u32,
-        pos operation: u32,
-        pos argument: usize,
-    ) -> State
-        requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
-        ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
-        uses(foreign_call, layout_reinterpret)
-    {
-        let authorize = trusted lambda(
-            pos callback: FunctionPointer<Query>,
-            pos context: usize,
-            pos state: u32,
-            pos operation: u32,
-            pos argument: usize
-        )
-            ensures(
-                trusted core.memory.callable_address_valid<Query>(pointer = callback),
-                trusted query_context(context = context, state = state, operation = operation, argument = argument),
-            )
-            executes(pure, total) {};
-
-        authorize(callback, context, state, operation, argument);
-
-        let selected = trusted std.memory.callable_from_pointer<Query>(callback);
-
-        return trusted selected(context, state, operation, argument);
-    };
-
-    let callback = trusted std.memory.function.from_data<Query>(descriptor.state.address);
-    let own = trusted query(cursor, callback, header.context, state, operation, argument);
+    let own = query(descriptor.state.address, header.context, state, operation, argument);
 
     let parent: State =
     {

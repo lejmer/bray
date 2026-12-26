@@ -122,7 +122,11 @@ internal callable CleanupRetirement =
 internal callable CleanupSecuring =
     @abi(c)
     trusted func(pos execution: usize, pos count: usize) -> bool
-        requires(count != 0, trusted bray.runtime.bootstrap.host.product.native_host());
+        requires(
+            count != 0,
+            trusted bray.runtime.bootstrap.host.product.native_host(),
+            trusted bray.runtime.bootstrap.pool.protocol_access()
+        );
 
 internal struct HostOwner
 {

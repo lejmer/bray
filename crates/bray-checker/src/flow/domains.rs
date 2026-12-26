@@ -150,10 +150,7 @@ impl Obligations<'_> {
         let receiver = [self.premises.terms.operand_at(location, &MirOperand::Copy(owner.clone()))];
 
         let succeeded = promise.success.map(|variant| {
-            ExecutionCondition::new(ExecutionConditionKind::VariantTest(
-                variant,
-                Arc::new(ExecutionCondition::result()),
-            ))
+            ExecutionCondition::new(ExecutionConditionKind::VariantTest(variant, ExecutionCondition::result()))
         });
 
         let mut settled = None;

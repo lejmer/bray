@@ -94,13 +94,13 @@ pub enum ExecutionConditionKind {
     /// An active union tag in a checked aggregate snapshot.
     Variant(bray_symbols::UnionVariantSymbolId),
     /// A constructed union snapshot with its exact active tag.
-    Tagged(bray_symbols::UnionVariantSymbolId, Arc<ExecutionCondition>),
+    Tagged(bray_symbols::UnionVariantSymbolId, ExecutionCondition),
     /// A test of a union tag, independent of its payload.
-    VariantTest(bray_symbols::UnionVariantSymbolId, Arc<ExecutionCondition>),
+    VariantTest(bray_symbols::UnionVariantSymbolId, ExecutionCondition),
     /// An immutable nullable presence or union tag, without payload data or authority.
-    Discriminant(Arc<ExecutionCondition>),
+    Discriminant(ExecutionCondition),
     /// Immutable descriptor data, independently of current reached contents.
-    Descriptor(ExecutionDescriptorKind, Arc<ExecutionCondition>),
+    Descriptor(ExecutionDescriptorKind, ExecutionCondition),
     /// A checked literal value.
     Literal(Arc<ConstantValueData>),
     /// The value of a supplied input before execution begins.
@@ -110,18 +110,18 @@ pub enum ExecutionConditionKind {
     /// The value produced by one runtime expression, without inventing its contents.
     Expression(bray_bound_tree::BoundExpressionId),
     /// The present branch of a nullable value, retaining its contained owner.
-    Present(Arc<ExecutionCondition>),
+    Present(ExecutionCondition),
     /// An aggregate snapshot with checked component values over its immutable base.
     /// Unlisted components retain the base identity, but explicit unknown components do not.
     Constructed(
-        Arc<ExecutionCondition>,
+        ExecutionCondition,
         Arc<[(bray_bound_tree::StorageProjection, ExecutionCondition)]>,
     ),
     /// Current data retains its identity independently of its observation role.
     /// Reference contents never transfer ownership of the reached storage.
     Observation {
-        owner: Arc<ExecutionCondition>,
-        contents: Arc<ExecutionCondition>,
+        owner: ExecutionCondition,
+        contents: ExecutionCondition,
         kind: ExecutionObservationKind,
     },
     /// Whether the numbered join was reached from its incoming side rather than from the side it already held.
@@ -130,7 +130,7 @@ pub enum ExecutionConditionKind {
     JoinPath(u32),
     /// A proof-only correspondence between the same immutable data observations.
     /// This is not numeric equality and carries no ownership or trusted evidence.
-    ValueAlias(Arc<ExecutionCondition>, Arc<ExecutionCondition>),
+    ValueAlias(ExecutionCondition, ExecutionCondition),
     /// A selected built-in operation on other known values.
     Operation(BoundOperator, ExecutionOperands),
     /// A checked predicate application, compared by declaration and selected arguments.
@@ -144,42 +144,42 @@ pub enum ExecutionConditionKind {
         Option<ExecutionCallResult>,
     ),
     /// One component of an observed immutable value.
-    Projection(bray_bound_tree::StorageProjection, Arc<ExecutionCondition>),
+    Projection(bray_bound_tree::StorageProjection, ExecutionCondition),
     /// The element of a sequence at an index that isn't a constant.
-    Element(Arc<ExecutionCondition>, Arc<ExecutionCondition>),
+    Element(ExecutionCondition, ExecutionCondition),
     /// The elements of a sequence from `start` up to `end`. Without them, the slice starts with the first element and
     /// goes on to the last one.
     Slice {
-        sequence: Arc<ExecutionCondition>,
-        start: Option<Arc<ExecutionCondition>>,
-        end: Option<Arc<ExecutionCondition>>,
+        sequence: ExecutionCondition,
+        start: Option<ExecutionCondition>,
+        end: Option<ExecutionCondition>,
     },
     /// The elements of a sequence, with another one at an index that isn't a constant.
     Updated {
-        sequence: Arc<ExecutionCondition>,
-        index: Arc<ExecutionCondition>,
-        element: Arc<ExecutionCondition>,
+        sequence: ExecutionCondition,
+        index: ExecutionCondition,
+        element: ExecutionCondition,
     },
     /// Elements that are all this value, such as those of a repeated array.
-    Repeated(Arc<ExecutionCondition>),
+    Repeated(ExecutionCondition),
     /// The raw pointer a number of elements after another one.
-    Offset(Arc<ExecutionCondition>, Arc<ExecutionCondition>),
+    Offset(ExecutionCondition, ExecutionCondition),
     /// The condition holds for every integer from `start` up to, but not including, `end`.
     Every {
         position: ConditionPosition,
-        start: Arc<ExecutionCondition>,
-        end: Arc<ExecutionCondition>,
-        condition: Arc<ExecutionCondition>,
+        start: ExecutionCondition,
+        end: ExecutionCondition,
+        condition: ExecutionCondition,
     },
     /// The integer that the condition of the nearest [`Self::Every`] with this position is about.
     Position(ConditionPosition),
     /// A predicate occurrence that must be established by trusted evidence.
-    Trusted(Arc<ExecutionCondition>),
+    Trusted(ExecutionCondition),
     /// The contents reached through a borrowed predicate argument, rather than an immutable value snapshot.
-    Borrowed(Arc<ExecutionCondition>),
+    Borrowed(ExecutionCondition),
     /// A conditional guarantee's entry guard. Captured guards have already been substituted at entry.
     Entry {
-        condition: Arc<ExecutionCondition>,
+        condition: ExecutionCondition,
         captured: bool,
     },
     /// An opaque value of the MIR body being checked, with its type.
@@ -544,7 +544,6 @@ impl ExecutionCondition {
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
-    use std::sync::Arc;
 
     use bray_bound_tree::BoundOperator::LogicalOr;
     use bray_symbols::{SymbolId, UnionVariantSymbolId};
@@ -577,11 +576,11 @@ mod tests {
             "unknown detection follows the graph rather than its expanded tree"
         );
 
-        let qualified = C::new(K::Trusted(Arc::new(C::unknown())));
+        let qualified = C::new(K::Trusted(C::unknown()));
 
         let tagged = C::new(K::Tagged(
             UnionVariantSymbolId::from_symbol_id(SymbolId::new(900)),
-            Arc::new(qualified.clone()),
+            qualified.clone(),
         ));
 
         assert!(tagged.contains_trusted());

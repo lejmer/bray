@@ -119,8 +119,6 @@ impl Compilation {
                 RuntimeAbiRole::RootExecution,
                 RuntimeAbiRole::InactiveFrameBroadcast,
                 RuntimeAbiRole::InactiveFrameResolution,
-                RuntimeAbiRole::ActivationCallback,
-                RuntimeAbiRole::ActivationActionReadiness,
             ]);
 
             runtime_roles.insert(RuntimeAbiRole::MainThreadLaneDrive);

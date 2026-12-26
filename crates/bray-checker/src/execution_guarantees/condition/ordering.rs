@@ -1,5 +1,4 @@
 use std::cmp::Ordering;
-use std::sync::Arc;
 
 use super::model::{ConditionNode, ExecutionCondition, ExecutionConditionKind};
 
@@ -100,7 +99,7 @@ impl ConditionNode {
                     end: other_end,
                 },
             ) => {
-                let mut bound = |bound: &Option<Arc<_>>, other: &Option<Arc<_>>| match (bound, other) {
+                let mut bound = |bound: &Option<_>, other: &Option<_>| match (bound, other) {
                     (Some(bound), Some(other)) => child(bound, other),
                     _ => bound.is_some().cmp(&other.is_some()),
                 };
@@ -267,8 +266,6 @@ impl PartialOrd for ExecutionCondition {
 #[cfg(test)]
 mod tests {
 
-    use std::sync::Arc;
-
     use bray_bound_tree::BoundOperator::LogicalOr;
 
     use super::{ExecutionCondition as C, ExecutionConditionKind as K};
@@ -315,35 +312,29 @@ mod tests {
         ];
 
         for value in [C::boolean(false), C::boolean(true), shared] {
-            let value = Arc::new(value);
-
-            for other in [
-                Arc::new(C::boolean(false)),
-                Arc::new(C::boolean(true)),
-                Arc::clone(&value),
-            ] {
+            for other in [C::boolean(false), C::boolean(true), value.clone()] {
                 terms.extend([
-                    C::new(K::ValueAlias(Arc::clone(&value), Arc::clone(&other))),
+                    C::new(K::ValueAlias(value.clone(), other.clone())),
                     C::new(K::Observation {
-                        owner: Arc::clone(&value),
-                        contents: Arc::clone(&other),
+                        owner: value.clone(),
+                        contents: other.clone(),
                         kind: Scalar,
                     }),
                     C::new(K::Observation {
-                        owner: Arc::clone(&other),
-                        contents: Arc::clone(&value),
+                        owner: other.clone(),
+                        contents: value.clone(),
                         kind: Reference,
                     }),
-                    C::new(K::Entry { condition: Arc::clone(&value), captured: false }),
-                    C::new(K::Entry { condition: Arc::clone(&other), captured: true }),
+                    C::new(K::Entry { condition: value.clone(), captured: false }),
+                    C::new(K::Entry { condition: other.clone(), captured: true }),
                     C::new(K::Constructed(
-                        Arc::clone(&value),
-                        vec![(bray_bound_tree::StorageProjection::NullableValue, (*other).clone())].into(),
+                        value.clone(),
+                        vec![(bray_bound_tree::StorageProjection::NullableValue, other.clone())].into(),
                     )),
-                    C::new(K::Operation(LogicalOr, vec![(*value).clone(), (*other).clone()].into())),
+                    C::new(K::Operation(LogicalOr, vec![value.clone(), other.clone()].into())),
                     C::new(K::Operation(
                         LogicalAnd,
-                        vec![(*other).clone(), (*value).clone(), C::unknown()].into(),
+                        vec![other.clone(), value.clone(), C::unknown()].into(),
                     )),
                 ]);
             }

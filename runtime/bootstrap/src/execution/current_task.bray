@@ -130,12 +130,9 @@ trusted internal func dispatch_task(
 
     let mut failure = admission.failure;
     let value = trusted context(selected);
-    let execution_owner = trusted bray.runtime.bootstrap.task.execution_reference(reference);
-    let services = trusted dispatch_services(execution_owner);
 
     let claim = trusted bray.runtime.bootstrap.task.acquire_dispatch(
         reference,
-        services,
         trusted core.target.expose_address<Context>(std.memory.address_of<Context>(value)),
         admission.waiting,
         failure.stage != 0
@@ -178,7 +175,7 @@ trusted internal func dispatch_task(
 
     match turn.end
     {
-        case Finished { trusted bray.runtime.bootstrap.task.notify_waiters(reference, services); }
+        case Finished { trusted bray.runtime.bootstrap.task.notify_waiters(reference); }
         case Suspended | Yielded | Waiting(_) | Retired | Idle {}
     }
 
@@ -187,8 +184,13 @@ trusted internal func dispatch_task(
 
 // Requests the retirement of an observed task and runs it at once on this thread. Status 6 means that the task still
 // has to be dispatched, because it is bound to another thread or its last dispatch has not returned yet.
-trusted internal func retire_with_thread(pos reference: &bray.runtime.bootstrap.task.Reference) -> u32
+trusted internal func retire_with_thread(
+    pos selected: &Current,
+    pos reference: &bray.runtime.bootstrap.task.Reference
+) -> u32
     requires(
+        trusted view_owned(owner = &selected.acquisition),
+        selected.status == 0,
         trusted bray.runtime.bootstrap.task.retained(owner = reference),
         trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -196,10 +198,10 @@ trusted internal func retire_with_thread(pos reference: &bray.runtime.bootstrap.
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(
+        trusted view_owned(owner = &selected.acquisition),
         trusted bray.runtime.bootstrap.task.retained(owner = reference),
         trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference)
     )
-    uses(intrinsic)
 {
     let status = trusted bray.runtime.bootstrap.task.retire_reference(reference);
 
@@ -208,15 +210,7 @@ trusted internal func retire_with_thread(pos reference: &bray.runtime.bootstrap.
         return status;
     }
 
-    let selected = current();
-
-    if selected.status != 0
-    {
-        // A task is joined only inside a dispatch.
-        trusted core.target.abort();
-    }
-
-    let registration = core.atomic.load<u64, 0>(&(trusted context(&selected)).registration);
+    let registration = core.atomic.load<u64, 0>(&(trusted context(selected)).registration);
 
     let admission: bray.runtime.bootstrap.task.Admission =
     {
@@ -224,7 +218,7 @@ trusted internal func retire_with_thread(pos reference: &bray.runtime.bootstrap.
         waiting = true
     };
 
-    _ = trusted dispatch_task(&selected, reference, registration, trusted selected_lane(&selected), admission);
+    _ = trusted dispatch_task(selected, reference, registration, trusted selected_lane(selected), admission);
 
     return trusted bray.runtime.bootstrap.task.retire_reference(reference);
 }

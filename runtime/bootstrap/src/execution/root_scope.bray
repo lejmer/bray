@@ -30,7 +30,7 @@ trusted internal func root_scope(pos storage: &mut Uninit<Context>) -> EntryScop
 {
     let nested =
     {
-        let selected = current();
+        let selected = trusted entered_current();
 
         yield selected.status == 0 && core.atomic.load<usize, 0>(&(trusted context(&selected)).task) != 0;
     };
@@ -136,7 +136,7 @@ trusted internal func install_context(
 
     if scope.status == 0
     {
-        scope.operation = current();
+        scope.operation = trusted entered_current();
     }
 
     return scope;

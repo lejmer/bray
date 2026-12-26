@@ -8,15 +8,14 @@ use std::sync::Arc;
 
 #[test]
 fn a_shared_snapshot_reached_again_through_a_loan_still_observes_live_storage() {
-    let referent = Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-        ValueName::argument(SymbolOrdinal::new(0)),
-    )));
+    let referent =
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
 
     let owned = ExecutionCondition::new(crate::ExecutionConditionKind::Observation {
-        owner: Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ValueName::argument(SymbolOrdinal::new(1)),
-        ))),
-        contents: Arc::clone(&referent),
+        owner: ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            1,
+        )))),
+        contents: referent.clone(),
         kind: super::ExecutionObservationKind::Scalar,
     });
 
@@ -24,13 +23,13 @@ fn a_shared_snapshot_reached_again_through_a_loan_still_observes_live_storage() 
     let condition = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
         bray_bound_tree::BoundOperator::LogicalAnd,
         vec![
-            ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(Arc::clone(&referent))),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(referent.clone())),
             owned,
         ]
         .into(),
     ));
 
-    assert!(condition.observes_live_where(|value| value == referent.as_ref(), |_| false));
+    assert!(condition.observes_live_where(|value| *value == referent, |_| false));
 }
 
 #[test]
@@ -75,7 +74,7 @@ fn retained_disjunctions_reject_only_incompatible_branches() {
     assert!(can_assume(&first, true, &assumptions));
     assert!(!can_assume(&third, true, &assumptions));
 
-    let qualified = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(1))));
+    let qualified = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(input(1)));
     let untrusted_alternative = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![input(0), qualified]);
     let assumptions = BTreeSet::from([(untrusted_alternative, true), (input(0), false)]);
 
@@ -229,9 +228,9 @@ fn partial_aggregate_snapshots_keep_unlisted_component_identity() {
 fn qualified_unknown_conditions_cannot_be_assumed_or_proven() {
     for condition in [
         ExecutionCondition::unknown(),
-        ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ExecutionCondition::unknown()))),
+        ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(ExecutionCondition::unknown())),
         ExecutionCondition::new(crate::ExecutionConditionKind::Entry {
-            condition: Arc::new(ExecutionCondition::unknown()),
+            condition: ExecutionCondition::unknown(),
             captured: true,
         }),
     ] {
@@ -362,7 +361,7 @@ fn ordinary_compound_evidence_cannot_supply_a_trusted_occurrence() {
 
     for qualified in [false, true] {
         let right = if qualified {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(right.clone())))
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(right.clone()))
         } else {
             right.clone()
         };
@@ -384,10 +383,8 @@ fn captured_value_evidence_matches_unwrapped_proof_inputs() {
     let input =
         ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
 
-    let captured = ExecutionCondition::new(crate::ExecutionConditionKind::Entry {
-        condition: Arc::new(input.clone()),
-        captured: true,
-    });
+    let captured =
+        ExecutionCondition::new(crate::ExecutionConditionKind::Entry { condition: input.clone(), captured: true });
 
     for value in [true, false] {
         let mut assumptions = BTreeSet::new();
@@ -408,18 +405,16 @@ fn entry_evidence_preserves_authority_and_live_observation_boundaries() {
     for (condition, captured) in [
         (input.clone(), false),
         (
-            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input.clone()))),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(input.clone())),
             true,
         ),
         (
-            ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(Arc::new(input.clone()))),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(input.clone())),
             true,
         ),
     ] {
-        let entry = ExecutionCondition::new(crate::ExecutionConditionKind::Entry {
-            condition: Arc::new(condition.clone()),
-            captured,
-        });
+        let entry =
+            ExecutionCondition::new(crate::ExecutionConditionKind::Entry { condition: condition.clone(), captured });
 
         let mut assumptions = BTreeSet::new();
 

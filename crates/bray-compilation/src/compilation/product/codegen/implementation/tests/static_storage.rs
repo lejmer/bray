@@ -347,11 +347,9 @@ func main() -> i32
         .next()
         .expect("fixture iterator must provide its expected item");
 
-    for name in [
-        storage.symbol().as_str().to_owned(),
-        storage.accessor_name(),
-        storage.host_name(),
-    ] {
+    assert_eq!(storage.accessor_name(), None);
+
+    for name in [storage.symbol().as_str().to_owned(), storage.host_name()] {
         assert_eq!(
             definitions
                 .iter()
@@ -414,7 +412,7 @@ func main() -> i32
     // optimization emit different bytes for that code, so only data must match exactly.
     assert_eq!(
         [
-            storage.accessor_name(),
+            format!("{}.prepare", storage.symbol().as_str()),
             format!("{}.dependency", storage.host_name()),
             storage.host_name(),
         ]

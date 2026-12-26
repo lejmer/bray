@@ -93,7 +93,6 @@ trusted internal func acquire(
 
 trusted internal func resolve(
     pos mut cursor: bray.runtime.bootstrap.activation.run.Cursor,
-    pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
     disposing: bool,
 ) -> bray.runtime.bootstrap.ReportOutcome
@@ -134,7 +133,7 @@ trusted internal func resolve(
     {
         yield trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
             &mut cursor,
-            callbacks,
+            0,
             3,
             bray.runtime.bootstrap.activation.callback.SYNCHRONOUS_DISPOSAL,
             &mut progress
@@ -142,13 +141,7 @@ trusted internal func resolve(
     }
     else
     {
-        yield trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
-            &mut cursor,
-            callbacks,
-            2,
-            0,
-            &mut progress
-        );
+        yield trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(&mut cursor, 0, 2, 0, &mut progress);
     };
 
     if status != bray.runtime.bootstrap.STATUS_SUCCESS || progress.kind < 1 || progress.kind > 3
@@ -173,7 +166,7 @@ trusted internal func resolve(
     trusted bray.runtime.bootstrap.activation.execution.commit(&mut cursor);
 
     let (mut released, remaining, release_status, consumed) =
-        trusted bray.runtime.bootstrap.activation.execution.destroy(&mut cursor, callbacks);
+        trusted bray.runtime.bootstrap.activation.execution.destroy(&mut cursor, 0);
 
     // No header access follows consuming retirement, including failure handling.
     if release_status != bray.runtime.bootstrap.STATUS_SUCCESS || released.kind < 1 || released.kind > 3 ||
@@ -212,8 +205,6 @@ trusted internal func resolve(
 
 trusted internal func execute(
     pos pointer: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    pos callback: FunctionPointer<bray.runtime.bootstrap.activation.callback.Invoke>,
-    pos ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>,
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
     disposing: bool,
 )
@@ -223,10 +214,6 @@ trusted internal func execute(
         trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
         trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-        trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Invoke>(
-            pointer = callback
-        ),
-        trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(pointer = ready),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
@@ -235,18 +222,11 @@ trusted internal func execute(
         !disposing || !trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
         trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer)
     )
-    uses(layout_reinterpret, raw_memory, unchecked_init)
+    uses(raw_memory, unchecked_init)
 {
-    let callbacks: bray.runtime.bootstrap.activation.callback.Callbacks =
-    {
-        invoke = trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Invoke>(callback),
-        ready = trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Ready>(ready),
-        driver = 0
-    };
-
     let cursor = trusted acquire(pointer, outcome);
 
-    let result = trusted resolve(cursor, callbacks, outcome, disposing = disposing);
+    let result = trusted resolve(cursor, outcome, disposing = disposing);
 
     trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
 }
@@ -254,8 +234,6 @@ trusted internal func execute(
 @abi(c)
 trusted internal func broadcast(
     pos pointer: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    pos callback: FunctionPointer<bray.runtime.bootstrap.activation.callback.Invoke>,
-    pos ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>,
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
 )
     requires(
@@ -264,23 +242,17 @@ trusted internal func broadcast(
         trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
         trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-        trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Invoke>(
-            pointer = callback
-        ),
-        trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(pointer = ready),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
     ensures(!trusted entry(token = pointer, outcome = outcome))
 {
-    trusted execute(pointer, callback, ready, outcome, disposing = false);
+    trusted execute(pointer, outcome, disposing = false);
 }
 
 @abi(c)
 trusted internal func dispose(
     pos pointer: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    pos callback: FunctionPointer<bray.runtime.bootstrap.activation.callback.Invoke>,
-    pos ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>,
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
 )
     requires(
@@ -289,10 +261,6 @@ trusted internal func dispose(
         trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
         trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-        trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Invoke>(
-            pointer = callback
-        ),
-        trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(pointer = ready),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
@@ -301,5 +269,5 @@ trusted internal func dispose(
         !trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer)
     )
 {
-    trusted execute(pointer, callback, ready, outcome, disposing = true);
+    trusted execute(pointer, outcome, disposing = true);
 }

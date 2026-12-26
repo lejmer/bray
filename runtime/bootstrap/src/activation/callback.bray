@@ -54,8 +54,6 @@ internal struct Invocation
     records: DataPointer<bray.runtime.bootstrap.ReportRecords>;
     // The native thread context that runs the producer, or zero when each callback has to look it up.
     driver: usize;
-    mut admission: u32;
-    mut thread: u64;
 }
 
 trusted internal predicate authorized(owner: &CallAcquisition);
@@ -64,31 +62,6 @@ trusted internal predicate authorized(owner: &CallAcquisition);
 trusted internal predicate outputs_owned(owner: &CallAcquisition);
 
 trusted internal predicate returned(owner: &CallAcquisition);
-
-// Both callbacks borrow the same Source-owned call. Admission changes only its
-// status and the thread that runs the producer, while invocation fills the
-// independently retained output slots.
-internal callable Ready =
-    @abi(c)
-    trusted func(pos pointer: DataPointer<Invocation>)
-        requires(trusted bray.runtime.bootstrap.entry.native_entry(), trusted native_invocation(pointer = pointer))
-        ensures(trusted native_invocation(pointer = pointer));
-
-internal callable Invoke =
-    @abi(c)
-    trusted func(pos pointer: DataPointer<Invocation>)
-        requires(trusted bray.runtime.bootstrap.entry.native_entry(), trusted native_invocation(pointer = pointer))
-        ensures(trusted native_invocation_returned(pointer = pointer));
-
-// How a run calls its producers. A dispatch names the context of its thread, so its callbacks don't look it up.
-@copy
-@layout(c)
-internal struct Callbacks
-{
-    invoke: Invoke;
-    ready: Ready;
-    driver: usize;
-}
 
 // The selected cursor retains the producer and provider while the call owns
 // its two output slots. Admission can describe proposed call-entry requirements
@@ -148,9 +121,7 @@ trusted internal func prepare_invocation(
         operation = selected_operation(operation, argument),
         progress = std.memory.address_of_mut<bray.runtime.bootstrap.activation.Progress>(progress),
         records = std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(records),
-        driver = driver,
-        admission = 0,
-        thread = 0
+        driver = driver
     };
 }
 
@@ -183,58 +154,11 @@ trusted internal func supply_records(
     trusted std.memory.write<bray.runtime.bootstrap.ReportRecords>(owner.records, records);
 }
 
-trusted internal predicate native_invocation(pointer: DataPointer<Invocation>);
-
-trusted internal predicate native_invocation_returned(pointer: DataPointer<Invocation>);
-
-trusted internal func native_pointer(pos owner: &mut Invocation) -> DataPointer<Invocation>
-    requires(trusted authorized(owner = &owner.acquisition), trusted outputs_owned(owner = &owner.acquisition))
-    ensures(
-        trusted authorized(owner = &owner.acquisition),
-        trusted outputs_owned(owner = &owner.acquisition),
-        trusted native_invocation(pointer = result)
-    )
-    executes(pure, total)
-{
-    return std.memory.address_of_mut<Invocation>(owner);
-}
-
-trusted internal func borrow_invocation(
-    pos input: &mut DataPointer<Invocation>,
-    pos pointer: DataPointer<Invocation>
-) -> &mut Invocation
-    requires(trusted native_invocation(pointer = pointer))
-    ensures(trusted authorized(owner = &result.acquisition), trusted outputs_owned(owner = &result.acquisition))
-    executes(pure, total)
-    uses(raw_memory, unchecked_alias)
-{
-    _ = input;
-
-    let permit = trusted lambda(pos pointer: DataPointer<Invocation>)
-        requires(trusted native_invocation(pointer = pointer))
-        ensures(
-            trusted core.memory.valid_read<Invocation>(pointer = pointer, count = 1),
-            trusted core.memory.valid_write<Invocation>(pointer = pointer, count = 1),
-            trusted core.memory.initialized_as<Invocation>(pointer = pointer),
-            trusted core.memory.aligned_for<Invocation>(pointer = pointer),
-            trusted core.memory.exclusive_alias_valid<Invocation>(pointer = pointer, count = 1),
-            trusted core.memory.epoch_current<Invocation>(pointer = pointer, count = 1),
-            trusted core.memory.synchronized_access<Invocation>(pointer = pointer, count = 1),
-            trusted core.memory.movement_stable<Invocation>(pointer = pointer, count = 1),
-            trusted core.memory.finalization_pending<Invocation>(pointer = pointer, count = 1)
-        )
-        executes(pure, total) {};
-
-    trusted permit(pointer);
-
-    return trusted &mut pointer.*;
-}
-
+// Returns the status of the action on this thread, and the thread.
 trusted internal func admit(
     pos cursor: &bray.runtime.bootstrap.activation.run.Cursor,
-    pos callback: Ready,
-    pos owner: &mut Invocation
-)
+    pos owner: &Invocation
+) -> (u32, u64)
     requires(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -246,13 +170,11 @@ trusted internal func admit(
         trusted authorized(owner = &owner.acquisition),
         trusted outputs_owned(owner = &owner.acquisition)
     )
-    uses(foreign_call)
 {
-    trusted callback(trusted native_pointer(owner));
+    return trusted bray.runtime.bootstrap.execution.readiness_status(owner);
 }
 
 trusted internal func invoke(
-    pos callback: Invoke,
     pos mut owner: Invocation
 ) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.ReportRecords)
     requires(
@@ -262,23 +184,9 @@ trusted internal func invoke(
     )
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report))
 {
-    trusted execute_callback(callback, &mut owner);
+    trusted bray.runtime.bootstrap.execution.run_producer(&mut owner);
 
     return trusted take_returned(owner);
-}
-
-// The foreign callback ends its borrowed entry before Source consumes outputs
-// from the same invocation, including after a frame-consuming operation.
-trusted internal func execute_callback(pos callback: Invoke, pos owner: &mut Invocation)
-    requires(
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted authorized(owner = &owner.acquisition),
-        trusted outputs_owned(owner = &owner.acquisition)
-    )
-    ensures(trusted returned(owner = &owner.acquisition))
-    uses(foreign_call)
-{
-    trusted callback(trusted native_pointer(owner));
 }
 
 trusted internal func take_returned(
