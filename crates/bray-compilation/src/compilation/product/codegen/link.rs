@@ -550,7 +550,7 @@ fn add_unit_optional_symbols<'unit>(
             .clone()
             .flat_map(|unit| unit.summary().references())
             .filter(move |reference| reference.presence() == presence)
-            .filter_map(move |reference| target.codegen_symbol_name(reference.identity().name()?))
+            .filter_map(move |reference| target.codegen_symbol_name(reference.name().as_str()))
     };
 
     optional.extend(names(NativeSymbolPresence::Optional).filter_map(BinarySymbolName::try_new));
@@ -615,7 +615,7 @@ mod tests {
 
     use bray_native_artifact::{NativeContentDigest, NativeUnit, NativeUnitKind, NativeUnitSummary};
     use bray_runtime_interface::BinarySymbolName;
-    use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence};
+    use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence};
     use bray_target::NativeTarget;
 
     #[test]
@@ -626,12 +626,7 @@ mod tests {
                     let name = bray_base::NonEmptySharedStr::try_new(target.object_symbol_name(name).as_ref())
                         .expect("fixture symbol name must be valid");
 
-                    NativeSymbolContract::new(
-                        NativeSymbolIdentity::Name(name),
-                        None,
-                        NativeSymbolBinding::Strong,
-                        presence,
-                    )
+                    NativeSymbolContract::new(name, None, NativeSymbolBinding::Strong, presence)
                 });
 
                 NativeUnit::new(
