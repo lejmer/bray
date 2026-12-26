@@ -248,6 +248,7 @@ impl Compilation {
                 contract_clause_entries: UnitQueryCache::new(),
                 selected_body_behavior: UnitQueryCache::new(),
                 checked_body_behaviors: UnitQueryCache::new(),
+                unit_checks: UnitQueryCache::new(),
                 lowered_units: UnitQueryCache::new(),
                 source_outputs: crate::compilation::source_output::SourceOutputs::new(),
                 codegen,

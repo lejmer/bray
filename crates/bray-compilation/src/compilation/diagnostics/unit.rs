@@ -125,9 +125,7 @@ impl Compilation {
         let lowered = if failed_uses.has_errors() {
             DiagnosticBag::new()
         } else {
-            self.lowered_unit_with_cancellation(key.clone(), cancellation)?
-                .diagnostics()
-                .clone()
+            self.unit_check_with_cancellation(&key, cancellation)?.diagnostics().clone()
         };
 
         // An expression with an error can miss the operation that it states.

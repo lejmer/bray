@@ -360,7 +360,7 @@ mod tests {
 
     use super::{Compilation, codegen_mappings};
     use crate::CompilationRequest;
-    use crate::test_support::{package_identity, source_input};
+    use crate::test_support::{package_identity, source_function_body_key, source_input};
 
     #[test]
     fn mapping_free_units_construct_exact_realization_inputs() {
@@ -469,6 +469,29 @@ mod tests {
 
         assert!(Arc::ptr_eq(&first, &second));
         assert_eq!(invocations.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn checks_before_code_generation_keep_the_lowered_bodies() {
+        let fixture = codegen_request();
+        let compilation = compilation_with_counter(fixture.request(), Arc::new(AtomicUsize::new(0)), None);
+
+        let compilation = compilation.updated(CompilationRequest::new(
+            package_identity(),
+            vec![source_input("module app;\n\nfunc run()\n{\n}\n", 0)],
+        ));
+
+        let key = source_function_body_key(&compilation, "run");
+
+        assert!(compilation.check_diagnostics().is_empty());
+
+        assert!(
+            compilation
+                .state
+                .lowered_units
+                .is_published(&key)
+                .expect("lowering lookup must succeed")
+        );
     }
 
     fn compilation_with_counter(
