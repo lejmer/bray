@@ -200,12 +200,12 @@ BRAY_EXPORT int32_t bray_foreign_variadic_values(int32_t count, ...)
 
     for (int32_t index = 0; index < count; index += 1)
     {
-        BraySmallRecord small = va_arg(arguments, BraySmallRecord);
+        BraySmallRecord scalars = va_arg(arguments, BraySmallRecord);
         BrayFloatPair floats = va_arg(arguments, BrayFloatPair);
         BrayMixedRecord mixed = va_arg(arguments, BrayMixedRecord);
         BrayLargeRecord large = va_arg(arguments, BrayLargeRecord);
 
-        correct &= small.narrow == -5 && small.unsigned_narrow == 7 && small.signed_value == index;
+        correct &= scalars.narrow == -5 && scalars.unsigned_narrow == 7 && scalars.signed_value == index;
         correct &= floats.first == 1.25f && floats.second == 2.5f;
         correct &= mixed.integer == index && mixed.real == 6.5;
         correct &= large.first == 1 && large.second == 2 && large.third == 3;
