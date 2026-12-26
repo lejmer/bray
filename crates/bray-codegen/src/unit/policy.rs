@@ -20,6 +20,36 @@ impl CodegenWork {
         self.0
     }
 
+    /// Estimates the work of generating code for one body.
+    pub fn of_body(mir: &MirUnit) -> Self {
+        let mut work = Self::new(16);
+
+        work = add_count(work, mir.blocks().len(), 8);
+        work = add_count(work, mir.storages().len(), 2);
+        work = add_count(work, mir.values().len(), 1);
+
+        for operation in mir.operations() {
+            work = work.saturating_add(Self::new(operation_weight(operation.kind())));
+        }
+
+        for block in mir.blocks() {
+            let mut successors = 0_u64;
+
+            block
+                .terminator()
+                .kind()
+                .for_each_successor(|_| successors = successors.saturating_add(1));
+
+            work = work.saturating_add(Self::new(2_u64.saturating_add(successors)));
+        }
+
+        if mir.frame_descriptor().is_some() {
+            work = work.saturating_add(Self::new(32));
+        }
+
+        work
+    }
+
     pub(super) const fn saturating_add(self, other: Self) -> Self {
         Self(self.0.saturating_add(other.0))
     }
@@ -260,7 +290,7 @@ impl CodegenPartitionPolicy {
     }
 
     pub(super) fn estimate(self, instance: &CodegenInstance) -> CodegenWork {
-        estimate_mir_work(instance.mir())
+        CodegenWork::of_body(instance.mir())
     }
 }
 
@@ -317,35 +347,6 @@ impl CodegenOversizedUnit {
     pub const fn upper_bound(self) -> CodegenWork {
         self.upper_bound
     }
-}
-
-fn estimate_mir_work(mir: &MirUnit) -> CodegenWork {
-    let mut work = CodegenWork::new(16);
-
-    work = add_count(work, mir.blocks().len(), 8);
-    work = add_count(work, mir.storages().len(), 2);
-    work = add_count(work, mir.values().len(), 1);
-
-    for operation in mir.operations() {
-        work = work.saturating_add(CodegenWork::new(operation_weight(operation.kind())));
-    }
-
-    for block in mir.blocks() {
-        let mut successors = 0_u64;
-
-        block
-            .terminator()
-            .kind()
-            .for_each_successor(|_| successors = successors.saturating_add(1));
-
-        work = work.saturating_add(CodegenWork::new(2_u64.saturating_add(successors)));
-    }
-
-    if mir.frame_descriptor().is_some() {
-        work = work.saturating_add(CodegenWork::new(32));
-    }
-
-    work
 }
 
 fn add_count(work: CodegenWork, count: usize, weight: u64) -> CodegenWork {
