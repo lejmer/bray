@@ -43,7 +43,7 @@ impl Compilation {
                 }
             };
 
-            let mut parameter = self.classify_codegen_parameter(ty, signature.abi(), realization)?;
+            let mut parameter = self.classify_codegen_parameter(ty, signature.abi(), signature.is_variadic(), realization)?;
 
             if let Some(registers) = registers.as_mut()
                 && !registers.consume(&parameter, realization.mappings)
@@ -69,6 +69,7 @@ impl Compilation {
         &self,
         ty: TypeId,
         abi: CallableAbi,
+        variadic: bool,
         realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<CodegenParameterMapping, CodegenPreparationError> {
         let mapping = realization
@@ -88,8 +89,22 @@ impl Compilation {
             if let Some(coercion) = sysv::coercion(ty, realization.mappings)? {
                 return Ok(CodegenParameterMapping::coerced(ty, coercion));
             }
-        } else if !indirect_abi_value(abi, mapping.kind(), layout, realization.target, realization.mappings) {
-            return Ok(match direct_abi_coercion(abi, mapping.kind(), layout, realization.target) {
+        } else if !indirect_abi_value(
+            abi,
+            variadic,
+            mapping.kind(),
+            layout,
+            realization.target,
+            realization.mappings,
+        ) {
+            return Ok(match direct_abi_coercion(
+                abi,
+                variadic,
+                mapping.kind(),
+                layout,
+                realization.target,
+                realization.mappings,
+            ) {
                 Some(coercion) => CodegenParameterMapping::coerced(ty, coercion),
                 None => CodegenParameterMapping::direct(ty, None, []),
             });
@@ -151,8 +166,22 @@ impl Compilation {
             if let Some(coercion) = sysv::coercion(ty, realization.mappings)? {
                 return Ok(CodegenResultMapping::coerced(ty, coercion));
             }
-        } else if !indirect_abi_value(abi, mapping.kind(), layout, realization.target, realization.mappings) {
-            return Ok(match direct_abi_coercion(abi, mapping.kind(), layout, realization.target) {
+        } else if !indirect_abi_value(
+            abi,
+            false,
+            mapping.kind(),
+            layout,
+            realization.target,
+            realization.mappings,
+        ) {
+            return Ok(match direct_abi_coercion(
+                abi,
+                false,
+                mapping.kind(),
+                layout,
+                realization.target,
+                realization.mappings,
+            ) {
                 Some(coercion) => CodegenResultMapping::coerced(ty, coercion),
                 None => CodegenResultMapping::direct(ty, None, []),
             });
@@ -177,7 +206,7 @@ impl Compilation {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::num::{NonZeroU16, NonZeroU64};
+    use std::num::{NonZeroU8, NonZeroU16, NonZeroU64};
     use std::sync::Arc;
 
     use bray_codegen::{
@@ -218,20 +247,31 @@ mod tests {
                 let sysv = abi != CallableAbi::Bray
                     && matches!(native, NativeTarget::X86_64LinuxGnu | NativeTarget::X86_64MacOs);
 
+                let arm64 = abi != CallableAbi::Bray
+                    && matches!(
+                        native,
+                        NativeTarget::Aarch64LinuxGnu | NativeTarget::Aarch64MacOs | NativeTarget::Aarch64WindowsMsvc
+                    );
+
                 match &signature.parameters()[0] {
                     CodegenParameterMapping::Direct { coercion, .. } => {
-                        assert_eq!(coercion.is_some(), sysv, "{native:?} {abi:?}");
+                        let pieces = coercion.as_ref().map(|coercion| {
+                            coercion
+                                .pieces()
+                                .iter()
+                                .map(|piece| (piece.offset_bytes, piece.scalar))
+                                .collect::<Vec<_>>()
+                        });
 
-                        if let Some(coercion) = coercion {
-                            assert_eq!(
-                                coercion
-                                    .pieces()
-                                    .iter()
-                                    .map(|piece| (piece.offset_bytes, piece.scalar))
-                                    .collect::<Vec<_>>(),
-                                [(0, integer(64)), (8, integer(64))]
-                            );
-                        }
+                        let expected = if sysv {
+                            Some(vec![(0, integer(64)), (8, integer(64))])
+                        } else if arm64 {
+                            Some(vec![(0, CodegenAbiScalar::ConsecutiveIntegers)])
+                        } else {
+                            None
+                        };
+
+                        assert_eq!(pieces, expected, "{native:?} {abi:?}");
                     }
                     CodegenParameterMapping::Indirect { kind, .. } => {
                         assert_eq!(native, NativeTarget::X86_64WindowsMsvc);
@@ -243,7 +283,7 @@ mod tests {
 
                 match signature.result() {
                     CodegenResultMapping::Direct { coercion, .. } => {
-                        assert_eq!(coercion.is_some(), sysv)
+                        assert_eq!(coercion.is_some(), sysv || arm64)
                     }
                     CodegenResultMapping::Indirect { .. } => {
                         assert_eq!(native, NativeTarget::X86_64WindowsMsvc)
@@ -257,6 +297,84 @@ mod tests {
                     scalar_signature.parameters(),
                     [CodegenParameterMapping::Direct { coercion: None, .. }]
                 ));
+            }
+        }
+    }
+
+    #[test]
+    fn arm64_aggregates_keep_their_registers_together() {
+        let compilation = compilation("module app;");
+
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
+
+        let scalar = |role| {
+            compilation
+                .compiler_known_type(role)
+                .expect("fixture compiler-known type must resolve")
+        };
+
+        let word = scalar(RepresentationRole::ScalarU32);
+        let long = scalar(RepresentationRole::ScalarU64);
+        let single = scalar(RepresentationRole::ScalarR32);
+        let double = scalar(RepresentationRole::ScalarR64);
+
+        let floats = |bits, count| CodegenAbiScalar::ConsecutiveFloats {
+            bits: NonZeroU16::new(bits).expect("fixture width must be valid"),
+            count: NonZeroU8::new(count).expect("fixture count must be valid"),
+        };
+
+        let cases = [
+            (vec![word], Some(integer(64))),
+            (vec![word, word], Some(integer(64))),
+            (vec![word, word, word], Some(CodegenAbiScalar::ConsecutiveIntegers)),
+            (vec![word, word, long], Some(CodegenAbiScalar::ConsecutiveIntegers)),
+            (vec![single, double], Some(CodegenAbiScalar::ConsecutiveIntegers)),
+            (vec![single, single, single], Some(floats(32, 3))),
+            (vec![double, double, double, double], Some(floats(64, 4))),
+            (vec![double, double, double, double, double], None),
+            (vec![long, long, long], None),
+        ];
+
+        for native in [
+            NativeTarget::Aarch64LinuxGnu,
+            NativeTarget::Aarch64MacOs,
+            NativeTarget::Aarch64WindowsMsvc,
+        ] {
+            let target = CodegenTarget::for_native(native);
+
+            for (fields, expected) in &cases {
+                let aggregate = intern_type(values, TypeData::tuple(fields.iter().copied()));
+                let signature = classify(&compilation, &target, CallableAbi::C, [aggregate], aggregate);
+
+                let parameter = match &signature.parameters()[0] {
+                    CodegenParameterMapping::Direct { coercion, .. } => coercion.as_ref(),
+                    CodegenParameterMapping::Indirect { kind, .. } => {
+                        assert_eq!(*kind, CodegenIndirectParameterKind::Reference);
+
+                        None
+                    }
+                    CodegenParameterMapping::Ignore => panic!("nonempty aggregate must be passed"),
+                };
+
+                let result = match signature.result() {
+                    CodegenResultMapping::Direct { coercion, .. } => coercion.as_ref(),
+                    CodegenResultMapping::Indirect { .. } => None,
+                    CodegenResultMapping::Void => panic!("nonempty aggregate must be returned"),
+                };
+
+                for coercion in [parameter, result] {
+                    let scalars = coercion.map(|coercion| {
+                        coercion
+                            .pieces()
+                            .iter()
+                            .map(|piece| (piece.offset_bytes, piece.scalar))
+                            .collect::<Vec<_>>()
+                    });
+
+                    assert_eq!(scalars, expected.map(|scalar| vec![(0, scalar)]), "{native:?} {fields:?}");
+                }
             }
         }
     }
@@ -521,6 +639,7 @@ mod tests {
             let parameter = compilation.classify_codegen_parameter(
                 ty,
                 CallableAbi::C,
+                false,
                 &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings),
             );
 

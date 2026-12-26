@@ -1,4 +1,4 @@
-use std::num::NonZeroU16;
+use std::num::{NonZeroU8, NonZeroU16};
 use std::sync::Arc;
 
 use bray_base::shared_slice;
@@ -14,9 +14,18 @@ pub enum CodegenAbiScalar {
     Float64,
     /// Two single-precision values packed into one vector register.
     Float32Pair,
+    /// Two 64-bit integers that use consecutive registers, or the stack when both don't fit.
+    ConsecutiveIntegers,
+    /// Equal floating-point values that use consecutive registers, or the stack when they don't all fit.
+    ConsecutiveFloats {
+        /// The width of one value.
+        bits: NonZeroU16,
+        /// The number of values.
+        count: NonZeroU8,
+    },
 }
 
-/// One physical register value and its byte position in semantic aggregate storage.
+/// One physical value of a machine signature and its byte position in semantic aggregate storage.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CodegenAbiPiece {
     /// Offset of the represented bytes in the semantic value.

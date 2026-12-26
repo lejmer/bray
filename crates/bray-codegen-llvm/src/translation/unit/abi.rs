@@ -1,6 +1,7 @@
 use bray_codegen::{CodegenAggregateCoercion, CodegenFailure};
 use bray_symbols::TypeId;
-use inkwell::values::{BasicValue, BasicValueEnum};
+use inkwell::types::BasicTypeEnum;
+use inkwell::values::{BasicValue, BasicValueEnum, PointerValue};
 
 use super::core::UnitTranslator;
 use super::support::{extract_value, insert_value, llvm};
@@ -16,7 +17,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let storage = if self.types.is_address_value(ty)? {
             super::support::pointer_value(value).expect("ABI aggregate has its storage carrier")
         } else {
-            let storage = self.allocate_temporary(value.get_type(), "abi.value")?;
+            let storage = self.allocate_abi_storage(value.get_type(), coercion)?;
 
             llvm(self.builder.build_store(storage, value))?;
 
@@ -51,7 +52,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         assert_eq!(coercion.pieces().len(), pieces.len(), "ABI register pieces match their mapping");
 
         let mapped = self.types.map(ty)?;
-        let storage = self.allocate_temporary(mapped, "abi.value")?;
+        let storage = self.allocate_abi_storage(mapped, coercion)?;
 
         clear_storage(&self.builder, self.types, storage, mapped)?;
 
@@ -64,6 +65,26 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         self.place_value(storage, ty, "abi.semantic.value")
+    }
+
+    /// Allocates storage for a value that also holds its register pieces, because a register can be larger than the value.
+    fn allocate_abi_storage(
+        &self,
+        value: BasicTypeEnum<'context>,
+        coercion: &CodegenAggregateCoercion,
+    ) -> Result<PointerValue<'context>, CodegenFailure> {
+        let mut storage = value;
+
+        if let [piece] = coercion.pieces() {
+            let piece = self.types.abi_scalar_type(piece.scalar)?;
+            let target = self.types.target_data();
+
+            if target.get_abi_size(&piece) > target.get_abi_size(&value) {
+                storage = piece;
+            }
+        }
+
+        self.allocate_temporary(storage, "abi.value")
     }
 
     pub(super) fn encode_abi_result(

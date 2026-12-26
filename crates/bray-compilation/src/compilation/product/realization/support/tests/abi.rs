@@ -90,6 +90,7 @@ fn foreign_abi_uses_the_native_aggregate_passing_contract() {
 
     assert!(indirect_abi_value(
         CallableAbi::C,
+        false,
         &aggregate,
         sixteen_bytes,
         &windows,
@@ -98,6 +99,7 @@ fn foreign_abi_uses_the_native_aggregate_passing_contract() {
 
     assert!(!indirect_abi_value(
         CallableAbi::C,
+        false,
         &aggregate,
         sixteen_bytes,
         &linux,
@@ -106,6 +108,7 @@ fn foreign_abi_uses_the_native_aggregate_passing_contract() {
 
     assert!(!indirect_abi_value(
         CallableAbi::Bray,
+        false,
         &aggregate,
         sixteen_bytes,
         &windows,
@@ -169,6 +172,7 @@ fn aarch64_foreign_abi_passes_homogeneous_float_aggregates_directly() {
     ] {
         assert!(!indirect_abi_value(
             CallableAbi::C,
+            false,
             &aggregate,
             aggregate_layout,
             &CodegenTarget::for_native(native),
@@ -178,6 +182,7 @@ fn aarch64_foreign_abi_passes_homogeneous_float_aggregates_directly() {
 
     assert!(indirect_abi_value(
         CallableAbi::C,
+        false,
         &aggregate,
         aggregate_layout,
         &CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu),
