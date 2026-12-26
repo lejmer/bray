@@ -350,6 +350,32 @@ mod tests {
     }
 
     #[test]
+    fn externally_mutable_statics_are_initialized_with_the_stored_type() {
+        let mutable = |initializer: &str| {
+            compilation(&format!(
+                "trusted module app;\n\
+                 @symbol(name = \"exported_flags\")\n\
+                 trusted static mut EXPORTED_FLAGS: i32 = {initializer};\n\
+                 trusted func flags() -> DataPointer<i32> {{ return EXPORTED_FLAGS; }}\n"
+            ))
+        };
+
+        assert!(
+            mutable("1").check_diagnostics().is_empty(),
+            "{:#?}",
+            mutable("1").check_diagnostics()
+        );
+
+        assert_goal_state_diagnostic_kind(
+            mutable("true").check_diagnostics(),
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+        );
+
+        // Naming the static inside its own initializer still gives a pointer, not the stored type.
+        assert!(mutable("EXPORTED_FLAGS").check_diagnostics().has_errors());
+    }
+
+    #[test]
     fn imported_statics_reject_weak_binding_without_weak_required_resolution() {
         let compilation = compilation(concat!(
             "trusted module app;\n",
