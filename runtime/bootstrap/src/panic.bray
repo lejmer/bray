@@ -270,7 +270,7 @@ trusted internal func retain_message_storage(pos storage: std.memory.RawBuffer<u
                         return 0;
                     }
 
-                    let handle = activate_record(pool);
+                    let handle = activate_records(pool, 1).head;
                     let entry = record(pool, handle);
 
                     entry.message = storage;

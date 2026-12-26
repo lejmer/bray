@@ -70,6 +70,13 @@ trusted internal func resident_reference() -> Reference
     };
 }
 
+// A resident provider needs no release.
+internal func is_resident(pos reference: &Reference) -> bool
+    executes(pure, total)
+{
+    return std.memory.is_null<Callbacks>(reference.callbacks.address);
+}
+
 trusted internal predicate reference_owned(owner: &Acquisition);
 
 internal predicate native_owned_reference(reference: &Reference) = reference_owned(owner = &reference.acquisition);

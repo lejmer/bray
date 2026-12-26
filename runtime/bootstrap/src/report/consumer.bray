@@ -202,9 +202,13 @@ trusted internal func recycle_reservation(pos handle: usize)
         count = 1
     };
 
-    let (_, value) = trusted pop_record_value(reserved);
+    let (_, value) = trusted take_report_value(reserved);
 
-    trusted recycle_value(value);
+    match consume value
+    {
+        case ?report { trusted recycle_value(report); }
+        case none {}
+    }
 }
 
 trusted internal func recycle_value(pos value: StoredReportPrimary)
@@ -245,19 +249,6 @@ trusted internal func consume_report(pos pointer: DataPointer<PanicReportData>, 
     return trusted consume_primary(primary, remaining, reserved, reporting);
 }
 
-trusted internal func consume_record_values(pos remaining: ReportRecords, pos reporting: u32) -> u32
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-{
-    if remaining.count == 0
-    {
-        return STATUS_SUCCESS;
-    }
-
-    let (tail, primary) = trusted pop_record_value(remaining);
-
-    return trusted consume_values(primary, tail, reporting);
-}
-
 trusted internal func consume_primary(
     pos primary: StoredReportPrimary,
     pos remaining: ReportRecords,
@@ -268,44 +259,58 @@ trusted internal func consume_primary(
 {
     trusted recycle_reservation(reserved);
 
-    return trusted consume_values(primary, remaining, reporting);
+    let (status, incidents) = trusted dispose_primary(primary, reporting);
+    let (chain, _) = trusted append_record_values(incidents, remaining);
+    let later = trusted consume_record_values(chain, reporting);
+
+    return if status == STATUS_SUCCESS
+    {
+        yield later;
+    }
+    else
+    {
+        yield status;
+    };
 }
 
-trusted internal func consume_values(
-    pos mut current: StoredReportPrimary,
-    pos mut remaining: ReportRecords,
-    pos reporting: u32
-) -> u32
+// Returns the first failure.
+trusted internal func consume_record_values(pos mut remaining: ReportRecords, pos reporting: u32) -> u32
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut status: u32 = STATUS_SUCCESS;
 
     loop
     {
-        let (found, incidents) = trusted dispose_primary(current, reporting);
+        let (tail, next) = trusted take_report_value(remaining);
 
-        if status == STATUS_SUCCESS
+        match consume next
         {
-            status = found;
+            case none { return status; }
+            case ?primary
+            {
+                let (disposed, incidents) = trusted dispose_primary(primary, reporting);
+
+                if status == STATUS_SUCCESS
+                {
+                    status = disposed;
+                }
+
+                let (chain, _) = trusted append_record_values(incidents, tail);
+
+                remaining = chain;
+            }
         }
-
-        let (combined, _) = trusted append_record_values(incidents, remaining);
-
-        if combined.count == 0
-        {
-            return status;
-        }
-
-        let (tail, next) = trusted pop_record_value(combined);
-
-        remaining = tail;
-        current = next;
     }
 }
 
 trusted internal func dispose_primary(pos mut primary: StoredReportPrimary, pos reporting: u32) -> (u32, ReportRecords)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
+    if !holds_report(&primary)
+    {
+        return (STATUS_SUCCESS, empty_records());
+    }
+
     // Detach the owning reference before payload disposal can clear its native
     // header. Keep it through every callback and each callback's local cleanup.
     let provider = trusted take_provider(&mut primary);
