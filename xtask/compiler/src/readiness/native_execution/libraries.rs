@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
+use bray_target::{BuildTarget, NativeTarget, TargetOutputKind, TargetOutputName};
 
 use super::core::{NativeAuditTarget, native_output, product_output};
 
@@ -154,7 +154,13 @@ fn require_native_reuse(
         })
         .collect::<BTreeSet<_>>();
 
-    let profile_path = profiles.join(format!("fixture.{consumer}-{product}-{}-build.json", target.as_str()));
+    let cpu = BuildTarget::from(target).cpu();
+
+    let profile_path = profiles.join(format!(
+        "fixture.{consumer}-{product}-{}-{}-build.json",
+        target.as_str(),
+        cpu.as_str()
+    ));
 
     let bytes = fs::read(&profile_path).map_err(|error| xtask::workspace::io_error("read", &profile_path, error))?;
 
