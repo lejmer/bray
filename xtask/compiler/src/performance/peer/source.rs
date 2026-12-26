@@ -5,10 +5,14 @@ pub(super) const RUST_SOURCE: &str = concat!(
     "\n",
     include_str!("../../../../fixtures/performance-collections.rs"),
     "\n",
+    include_str!("../../../../fixtures/performance-tasks.rs"),
+    "\n",
     include_str!("../../../../fixtures/performance-real-formatting.rs")
 );
 pub(super) const CPP_SOURCE: &str = concat!(
     include_str!("../../../../fixtures/performance-peer.cpp"),
+    "\n",
+    include_str!("../../../../fixtures/performance-tasks.cpp"),
     "\n",
     include_str!("../../../../fixtures/performance-real-formatting.cpp")
 );
@@ -49,6 +53,8 @@ pub(super) fn sources(workload: &str) -> Result<[PeerSource; 2], String> {
         "stream_output" => ("stream_output", "9"),
         "async_output" => ("async_output", "10"),
         "contended_output" => ("contended_output", "14"),
+        "task_switches" => ("task_switches", "32"),
+        "task_starts" => ("task_starts", "33"),
         "captured_output" => ("captured_output", "15"),
         "process_pipe_transfer" => ("process_pipe_transfer", "16"),
         "file_output" => ("file_output", "11"),
@@ -167,6 +173,12 @@ pub(in crate::performance) fn comparison_contract(workload: &str) -> Option<&'st
         ),
         "contended_output" => Some(
             "start two concurrent tasks that each complete 64 standard-output operations that write one byte and flush before returning, then join both tasks",
+        ),
+        "task_switches" => Some(
+            "start two tasks that share one queue of ready tasks and each give up their turn 8192 times, join both, and validate the number of turns",
+        ),
+        "task_starts" => Some(
+            "start 1024 tasks one after another that each compute the next value of a sequence, join each one before the next starts, and validate the last value",
         ),
         "captured_output" => Some(
             "write one retained borrowed 4096-byte range into a preallocated captured-output sink, retain the captured bytes, and validate its final length",

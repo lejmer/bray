@@ -70,6 +70,18 @@
         "maximum_value": null
       }
     },
+    "task_switches": {
+      "executable.bytes": {
+        "maximum_increase": 0,
+        "maximum_value": null
+      }
+    },
+    "task_starts": {
+      "executable.bytes": {
+        "maximum_increase": 0,
+        "maximum_value": null
+      }
+    },
     "captured_output": {
       "executable.bytes": {
         "maximum_increase": 0,
