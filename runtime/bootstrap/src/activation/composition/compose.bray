@@ -40,11 +40,11 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
     // from the source body's requirements or execute that body to discover work.
     let operation: u32 = if disposition != 0
     {
-        yield 3;
+        yield bray.runtime.bootstrap.activation.callback.RESOLVE;
     }
     else
     {
-        yield 0;
+        yield bray.runtime.bootstrap.activation.callback.RESUME;
     };
 
     let argument: usize = if disposition != 0

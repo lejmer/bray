@@ -38,69 +38,47 @@ trusted internal func frame_snapshot(
 // dispatch, so its observer can release the frame at once.
 trusted internal func complete_dispatch(
     pos owner: &Dispatch,
-    pos execution: bray.runtime.bootstrap.activation.requirements.Execution,
-    pos mut progress: bray.runtime.bootstrap.activation.Progress,
     pos failure: &mut bray.runtime.bootstrap.worker.Failure
 ) -> bray.runtime.bootstrap.scheduler.Audience
     requires(
         owner.active,
+        owner.root != 0,
         trusted dispatch_acquired(owner = &owner.acquisition),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &progress.report)
+        trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
-    uses(intrinsic)
 {
     let reference = trusted dispatch_reference(owner);
 
     trusted close_cancellation(reference);
 
+    let mut root = trusted cursor(owner);
+    let progress = &mut(trusted bray.runtime.bootstrap.activation.execution.access(&mut root)).progress;
+
     // A completed value already committed before the fault keeps its observation.
     // The native terminal path reports that late failure at once instead.
-    let mut terminal_progress = if failure.stage != 0 && progress.kind != 1
+    if failure.stage != 0 && progress.kind != 1
     {
-        let reserved =
-        {
-            let mut guard = trusted lock_cell(reference);
-            let control = guard.get();
-
-            yield std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
-                &mut control.failure_records,
-                bray.runtime.bootstrap.empty_records()
-            );
-        };
-
-        if reserved.count != 1
-        {
-            trusted core.target.abort();
-        }
-
-        let mut incoming: bray.runtime.bootstrap.activation.Progress =
-        {
-            kind = 3,
-            state = progress.state,
-            payload = 0,
-            report = bray.runtime.bootstrap.worker.failure_report(&failure.*, reservation = reserved.head)
-        };
-
-        let merged = trusted bray.runtime.bootstrap.activation.execution.merge_panic(&mut progress, &mut incoming);
-
+        trusted add_worker_failure(reference, progress, &failure.*);
         failure.stage = 0;
-
-        yield merged;
     }
-    else
+
+    let kind = std.memory.replace<u32>(&mut progress.kind, 0);
+
+    if kind == 1
     {
-        yield progress;
-    };
+        let mut guard = trusted lock_cell(reference);
+
+        return trusted publish_outcome(owner, guard.get(), Phase.Completed(progress.payload));
+    }
 
     let mut outcome: bray.runtime.bootstrap.ReportOutcome =
     {
-        state = terminal_progress.kind - 1,
-        payload = terminal_progress.payload,
-        report = trusted bray.runtime.bootstrap.activation.execution.take_report(&mut terminal_progress)
+        state = kind - 1,
+        payload = progress.payload,
+        report = trusted bray.runtime.bootstrap.activation.execution.take_report(progress)
     };
 
     let mut guard = trusted lock_cell(reference);
@@ -115,15 +93,73 @@ trusted internal func complete_dispatch(
         control.failure_records = bray.runtime.bootstrap.empty_records();
     }
 
-    control.execution = execution;
-    complete(control, outcome);
-
-    return trusted finish_registration(reference, control, owner.follower);
+    return trusted publish_outcome(owner, control, Phase.Terminal(outcome));
 }
 
-// How a turn of a task ended.
+trusted internal func publish_outcome(
+    pos owner: &Dispatch,
+    pos control: &mut Control,
+    pos outcome: Phase
+) -> bray.runtime.bootstrap.scheduler.Audience
+    requires(
+        owner.active,
+        trusted dispatch_acquired(owner = &owner.acquisition),
+        outcome matches Phase.Completed(_) | Phase.Terminal(_)
+    )
+    ensures(trusted dispatch_acquired(owner = &owner.acquisition))
+{
+    complete(control, outcome);
+
+    return trusted finish_registration(trusted dispatch_reference(owner), control, owner.follower);
+}
+
+// The task ends with the failure of its worker. A panic that it already had keeps the failure as a suppressed report.
+trusted internal func add_worker_failure(
+    pos reference: &Reference,
+    pos progress: &mut bray.runtime.bootstrap.activation.Progress,
+    pos failure: &bray.runtime.bootstrap.worker.Failure
+)
+    requires(
+        trusted retained(owner = reference),
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &progress.report)
+    )
+    ensures(
+        trusted retained(owner = reference),
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &progress.report)
+    )
+    uses(intrinsic)
+{
+    let reserved =
+    {
+        let mut guard = trusted lock_cell(reference);
+        let control = guard.get();
+
+        yield std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
+            &mut control.failure_records,
+            bray.runtime.bootstrap.empty_records()
+        );
+    };
+
+    if reserved.count != 1
+    {
+        trusted core.target.abort();
+    }
+
+    let mut incoming: bray.runtime.bootstrap.activation.Progress =
+    {
+        kind = 3,
+        state = progress.state,
+        payload = 0,
+        report = bray.runtime.bootstrap.worker.failure_report(failure, reservation = reserved.head)
+    };
+
+    progress.* = trusted bray.runtime.bootstrap.activation.execution.merge_panic(progress, &mut incoming);
+}
+
+// Why a task paused.
 @copy
-internal union End
+internal union Pause
 {
     // The task runs again when what it waits for is there.
     Suspended;
@@ -131,16 +167,16 @@ internal union End
     Yielded;
     // The task waits for the event with this handle.
     Waiting(pos event: usize);
-    // The task has an outcome now, which also ended its turn. The audience still has to learn of it.
-    Finished(pos audience: bray.runtime.bootstrap.scheduler.Audience);
 }
 
+// How a turn of a task ended.
 @copy
-internal struct Turn
+internal union Turn
 {
-    end: End;
-    // What the task needs in order to run next.
-    execution: bray.runtime.bootstrap.activation.requirements.Execution;
+    // The task has an outcome now, which also ended its turn. The audience still has to learn of it.
+    Finished(pos audience: bray.runtime.bootstrap.scheduler.Audience);
+    // The execution says what the task needs in order to run next.
+    Paused(pos pause: Pause, pos execution: bray.runtime.bootstrap.activation.requirements.Execution);
 }
 
 // A dispatch runs outside the cell lock. Producer code may wake, observe or
@@ -170,21 +206,7 @@ trusted internal func advance_dispatch(
 
         if step.outcome == bray.runtime.bootstrap.activation.run.FINISHED
         {
-            let execution = trusted frame_snapshot(owner, false);
-            let mut root = trusted cursor(owner);
-
-            let audience = trusted complete_dispatch(
-                owner,
-                execution,
-                trusted bray.runtime.bootstrap.activation.run.take_outcome(&mut root),
-                failure
-            );
-
-            return
-            {
-                end = End.Finished(audience),
-                execution = execution
-            };
+            return Turn.Finished(trusted complete_dispatch(owner, failure));
         }
 
         if step.outcome == bray.runtime.bootstrap.activation.run.SUSPEND && step.kind == 7 && !trusted wait_for_claim(
@@ -195,18 +217,10 @@ trusted internal func advance_dispatch(
             continue;
         }
 
-        return
-        {
-            end = suspension(step),
-            execution = trusted next_snapshot(owner)
-        };
+        return Turn.Paused(suspension(step), trusted next_snapshot(owner));
     }
 
-    return
-    {
-        end = End.Yielded,
-        execution = trusted next_snapshot(owner)
-    };
+    return Turn.Paused(Pause.Yielded, trusted next_snapshot(owner));
 }
 
 // Registers the task for the outcome of the one that its frame waits for. False means that the outcome is there.
@@ -241,7 +255,7 @@ trusted internal func wait_for_claim(pos owner: &Dispatch, pos claim: usize) -> 
     return status == 6;
 }
 
-trusted internal func suspension(pos step: bray.runtime.bootstrap.activation.Step) -> End
+trusted internal func suspension(pos step: bray.runtime.bootstrap.activation.Step) -> Pause
     uses(intrinsic)
 {
     if step.outcome == bray.runtime.bootstrap.activation.run.DEFERRED
@@ -251,7 +265,7 @@ trusted internal func suspension(pos step: bray.runtime.bootstrap.activation.Ste
             trusted core.target.abort();
         }
 
-        return End.Yielded;
+        return Pause.Yielded;
     }
 
     if step.outcome != bray.runtime.bootstrap.activation.run.SUSPEND
@@ -261,9 +275,9 @@ trusted internal func suspension(pos step: bray.runtime.bootstrap.activation.Ste
 
     return match step.kind
     {
-        case 5 { yield End.Yielded; }
-        case 6 { yield End.Waiting(step.payload); }
-        case _ { yield End.Suspended; }
+        case 5 { yield Pause.Yielded; }
+        case 6 { yield Pause.Waiting(step.payload); }
+        case _ { yield Pause.Suspended; }
     };
 }
 

@@ -1,13 +1,17 @@
+use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceSnapshot, TextRange, TextSize};
-use bray_syntax::SyntaxKind;
+use bray_syntax::{SyntaxKind, SyntaxToken};
 
 use super::super::diagnostic;
-use super::super::scan::TokenScan;
 use super::super::text::{
     first_character, make_token, offset_after_character, text_size_from_usize, text_size_to_usize,
 };
 
-pub(in crate::lexer) fn scan_numeric_literal(snapshot: &SourceSnapshot, start: TextSize) -> TokenScan {
+pub(in crate::lexer) fn scan_numeric_literal(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    diagnostics: &mut DiagnosticBag,
+) -> SyntaxToken {
     let bytes = snapshot.bytes();
     let start_index = text_size_to_usize(start);
 
@@ -20,7 +24,7 @@ pub(in crate::lexer) fn scan_numeric_literal(snapshot: &SourceSnapshot, start: T
     };
 
     if !scan.valid {
-        return make_invalid_numeric_token(snapshot, start, NumericLiteralError::Malformed);
+        return make_invalid_numeric_token(snapshot, start, NumericLiteralError::Malformed, diagnostics);
     }
 
     let mut end_index = scan.end_index;
@@ -40,13 +44,17 @@ pub(in crate::lexer) fn scan_numeric_literal(snapshot: &SourceSnapshot, start: T
             NumericLiteralError::InvalidSuffix(first_character(snapshot, text_size_from_usize(end_index)))
         };
 
-        return make_invalid_numeric_token(snapshot, start, error);
+        return make_invalid_numeric_token(snapshot, start, error, diagnostics);
     }
 
-    TokenScan::clean(make_token(kind, start, text_size_from_usize(end_index)))
+    make_token(kind, start, text_size_from_usize(end_index))
 }
 
-pub(in crate::lexer) fn scan_tuple_element_index_token(snapshot: &SourceSnapshot, start: TextSize) -> TokenScan {
+pub(in crate::lexer) fn scan_tuple_element_index_token(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    diagnostics: &mut DiagnosticBag,
+) -> SyntaxToken {
     let bytes = snapshot.bytes();
     let start_index = text_size_to_usize(start);
     let end_index = decimal_digits_end(bytes, start_index);
@@ -54,14 +62,10 @@ pub(in crate::lexer) fn scan_tuple_element_index_token(snapshot: &SourceSnapshot
     if !tuple_index_text_is_valid(bytes, start_index, end_index)
         || bytes.get(end_index).copied().is_some_and(is_numeric_suffix_byte)
     {
-        return make_invalid_numeric_token(snapshot, start, NumericLiteralError::Malformed);
+        return make_invalid_numeric_token(snapshot, start, NumericLiteralError::Malformed, diagnostics);
     }
 
-    TokenScan::clean(make_token(
-        SyntaxKind::TupleElementIndexToken,
-        start,
-        text_size_from_usize(end_index),
-    ))
+    make_token(SyntaxKind::TupleElementIndexToken, start, text_size_from_usize(end_index))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -222,19 +226,24 @@ fn is_numeric_suffix_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-fn make_invalid_numeric_token(snapshot: &SourceSnapshot, start: TextSize, error: NumericLiteralError) -> TokenScan {
+fn make_invalid_numeric_token(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    error: NumericLiteralError,
+    diagnostics: &mut DiagnosticBag,
+) -> SyntaxToken {
     let end = invalid_numeric_like_end(snapshot, start);
     let range = TextRange::new(start, end);
     let token = make_token(SyntaxKind::InvalidToken, start, end);
 
-    let diagnostic = match error {
+    diagnostics.add(match error {
         NumericLiteralError::InvalidSuffix(suffix_start) => {
             diagnostic::invalid_numeric_suffix(snapshot, range, suffix_start)
         }
         NumericLiteralError::Malformed => diagnostic::malformed_numeric_literal(snapshot, range),
-    };
+    });
 
-    TokenScan::with_diagnostic(token, diagnostic)
+    token
 }
 
 fn invalid_numeric_like_end(snapshot: &SourceSnapshot, start: TextSize) -> TextSize {

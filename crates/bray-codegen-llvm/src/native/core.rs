@@ -256,10 +256,7 @@ pub(crate) fn run_result_layout_type<'context>(
     context.struct_type(
         &[
             usize.into(),
-            usize.into(),
-            usize.into(),
             context.i64_type().into(),
-            usize.into(),
             usize.into(),
             usize.into(),
             context.i64_type().into(),

@@ -66,11 +66,11 @@ trusted internal func snapshot(
 
     let (operation, argument): (u32, usize) = if root_state.broadcast_next != 0
     {
-        yield (2, 0);
+        yield (bray.runtime.bootstrap.activation.callback.BROADCAST, 0);
     }
     else if header.phase == bray.runtime.bootstrap.activation.TERMINAL
     {
-        yield (4, 0);
+        yield (bray.runtime.bootstrap.activation.callback.MOVE, 0);
     }
     else
     {

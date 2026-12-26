@@ -42,7 +42,12 @@ trusted internal func broadcast(pos cursor: &mut Cursor, pos driver: usize) -> b
 
     if bray.runtime.bootstrap.activation.execution.broadcast_pending(&header)
     {
-        let (_, _, _, status) = trusted advance(cursor, driver, 2, 0);
+        let (_, _, _, status) = trusted advance(
+            cursor,
+            driver,
+            bray.runtime.bootstrap.activation.callback.BROADCAST,
+            0
+        );
 
         if status != 0
         {
