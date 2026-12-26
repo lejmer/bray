@@ -38,6 +38,15 @@ pub(in crate::compilation) struct SelectedNativePayload {
     pub(in crate::compilation) native_links: Arc<[LinkInputSpec]>,
 }
 
+/// Returns how a library with the given options divides its definitions into units.
+pub(super) const fn library_partition_policy(options: CodegenOptions) -> CodegenPartitionPolicy {
+    if options.runs_backend_optimizations() {
+        CodegenPartitionPolicy::OPTIMIZED_LIBRARY_PUBLICATION
+    } else {
+        CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION
+    }
+}
+
 /// Identifies the exact backend, partition policy, and configuration of published units.
 pub(in crate::compilation) fn native_producer_identity(
     backend: &BackendIdentity,
@@ -50,7 +59,7 @@ pub(in crate::compilation) fn native_producer_identity(
     "bray native publication v1".hash(&mut hasher);
     backend.hash(&mut hasher);
     options.hash(&mut hasher);
-    CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.hash(&mut hasher);
+    library_partition_policy(*options).hash(&mut hasher);
     configuration.hash(&mut hasher);
     target.hash(&mut hasher);
 
