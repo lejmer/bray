@@ -44,7 +44,7 @@ trusted internal func start_with_completion<State, T>(
                 completion_event = completion_event,
             },
             result = core.memory.guarded<Uninit<T>>(std.memory.uninit<T>()),
-            report = std.memory.uninit<PanicReport>(),
+            report = core.memory.guarded<Uninit<PanicReport>>(std.memory.uninit<PanicReport>()),
         },
     );
 
@@ -436,7 +436,6 @@ trusted internal func observe_thread<T>(
     pos propagate_caller_cancellation: bool,
 ) -> RunResult<T>
     ensures(trusted core.memory.finished<Thread<T>>(value = &thread.*))
-    uses(unchecked_init)
 {
     assert(thread.active, "native thread ownership has already been observed");
 
@@ -479,22 +478,20 @@ trusted internal func observe_thread<T>(
         yield caller_cancelled;
     };
 
-    let mut terminal: (u32, ThreadStorage<T>) = internal joined_thread_storage<T>(thread);
+    let terminal: (u32, ThreadStorage<T>) = internal joined_thread_storage<T>(thread);
     let state: u32 = terminal.0;
 
     let outcome: RunResult<T> = match state
     {
         case THREAD_COMPLETED
         {
-            let completed: RunResult<T> = .Completed(internal take_completed_result<T>(&terminal.1));
+            let completed: RunResult<T> = .Completed(internal take_published<T>(&terminal.1.result));
 
             yield completed;
         }
         case THREAD_PANICKED
         {
-            let panicked: RunResult<T> = .Panicked(
-                trusted std.memory.move_initialized<PanicReport>(&mut terminal.1.report)
-            );
+            let panicked: RunResult<T> = .Panicked(internal take_published<PanicReport>(&terminal.1.report));
 
             yield panicked;
         }
@@ -520,9 +517,6 @@ trusted internal func observe_thread<T>(
 }
 
 trusted internal func joined_thread_storage<T>(pos thread: &mut Thread<T>) -> (u32, ThreadStorage<T>)
-    ensures(
-        result.0 != THREAD_PANICKED || trusted core.memory.uninit_initialized<PanicReport>(storage = &result.1.report),
-    )
 {
     // The thread can still be ending after it published its terminal state.
     let status: std.platform.PlatformStatus = with _ = std.run.blocking()
@@ -543,13 +537,11 @@ trusted internal func joined_thread_storage<T>(pos thread: &mut Thread<T>) -> (u
     return (state, terminal);
 }
 
-// Only OS join publishes the result, so the slot holds it once the thread completed.
-trusted internal func take_completed_result<T>(pos storage: &ThreadStorage<T>) -> T
-    uses(raw_memory, layout_reinterpret)
+// Only OS join publishes the outcome, so the slot holds its value once the thread completed or panicked.
+trusted internal func take_published<T>(pos slot: &core.memory.Guarded<Uninit<T>>) -> T
+    uses(raw_memory)
 {
-    let slot: DataPointer<T> = trusted std.memory.reinterpret<T, Uninit<T>>(
-        core.memory.guarded_address<Uninit<T>>(&storage.result)
-    );
+    let source: DataPointer<T> = internal std.memory.open_slot_pointer<T>(slot);
 
     let published = trusted lambda(pos source: DataPointer<T>)
         ensures(
@@ -559,9 +551,9 @@ trusted internal func take_completed_result<T>(pos storage: &ThreadStorage<T>) -
         )
         executes(pure, total) {};
 
-    published(slot);
+    published(source);
 
-    return trusted std.memory.read<T>(slot);
+    return trusted std.memory.read<T>(source);
 }
 
 trusted internal func wait_for_thread_state(pos control: &ThreadControl) -> u32

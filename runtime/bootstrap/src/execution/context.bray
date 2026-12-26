@@ -90,9 +90,9 @@ internal const func open_binding_owner(pos owner: &BindingOwnership) -> &Owner
 // another task or copying its checked continuation metadata.
 internal struct Context
 {
-    mut binding: Uninit<(Binding?)>;
-    mut attachment: Uninit<(bray.runtime.bootstrap.host.attachment.Owner?)>;
-    mut previous: Uninit<(bray.runtime.bootstrap.host.ExecutionOwner?)>;
+    mut binding: core.memory.Guarded<Uninit<(Binding?)>>;
+    attachment: core.memory.Guarded<Uninit<(bray.runtime.bootstrap.host.attachment.Owner?)>>;
+    previous: core.memory.Guarded<Uninit<(bray.runtime.bootstrap.host.ExecutionOwner?)>>;
     phase: core.atomic.Atomic<u32>;
     views: core.atomic.Atomic<usize>;
     thread: u64;

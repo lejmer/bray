@@ -270,6 +270,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         })
     }
 
+    /// Returns whether a storage is the one where the caller receives the result.
+    pub(super) fn rests_in_result(&self, storage: MirStorageId) -> bool {
+        let ty = self.unit.storage(storage).expect("a place names a storage of its unit").ty();
+
+        self.result_storage(ty)
+            .is_some_and(|result| self.storages.get(&storage) == Some(&result))
+    }
+
     /// Returns the storage of the result when this value rests there.
     pub(super) fn returned_value_storage(&self, value: MirValueId) -> Option<PointerValue<'context>> {
         let ty = self.unit.value(value).expect("a returned value has its checked type").ty();

@@ -176,7 +176,7 @@ trusted internal func nested_context(
     value.blocking = core.atomic.initialize<u32>(core.atomic.load<u32, 0>(&active.blocking));
     value.stranded = core.atomic.initialize<u32>(core.atomic.load<u32, 0>(&active.stranded));
 
-    value.binding = internal std.memory.store_without_cleanup<(Binding?)>(
+    value.binding = internal std.memory.open_slot<(Binding?)>(
         trusted pin_binding(trusted pin(bound_execution(parent)))
     );
 

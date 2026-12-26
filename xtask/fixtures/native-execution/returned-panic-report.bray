@@ -1,0 +1,27 @@
+module app;
+
+// The report rests where the caller receives it, from the local that holds it to the return.
+func caught() -> PanicReport
+{
+    let report: PanicReport = match consume catch fail(1)
+    {
+        case Ok(_) { panic("the call did not fail"); }
+        case Error(failure) { yield failure; }
+    };
+
+    return report;
+}
+
+func fail(pos count: usize) -> usize
+{
+    assert(count == 0, "expected failure");
+
+    return count;
+}
+
+func main()
+{
+    let report: PanicReport = caught();
+
+    _ = report;
+}

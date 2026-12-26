@@ -95,7 +95,7 @@ internal struct ThreadStorage<T>
 {
     control: ThreadControl;
     result: core.memory.Guarded<Uninit<T>>;
-    mut report: Uninit<PanicReport>;
+    report: core.memory.Guarded<Uninit<PanicReport>>;
 }
 
 internal struct ThreadStart<State, T>

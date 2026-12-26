@@ -5,6 +5,7 @@ using core.memory;
 using core.atomic;
 using core.target;
 using std.memory;
+using internal std.memory;
 using internal bray.runtime.bootstrap.host;
 
 // The stack scope owns its descriptor through attachment and service cleanup.
@@ -32,7 +33,7 @@ trusted internal func execution_storage(pos owner: &Scope) -> DataPointer<(bray.
     )
     executes(pure, total)
 {
-    return std.memory.uninit_pointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>(&owner.execution);
+    return internal std.memory.open_slot_pointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>(&owner.execution);
 }
 
 trusted internal func install_execution(pos owner: &Scope, pos execution: bray.runtime.bootstrap.host.ExecutionOwner)
@@ -182,7 +183,7 @@ trusted internal func take_scope_execution(
 
         let scope = trusted &address.*;
 
-        return std.memory.uninit_pointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>(&scope.execution);
+        return internal std.memory.open_slot_pointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>(&scope.execution);
     };
 
     let storage = trusted pointer(owner);

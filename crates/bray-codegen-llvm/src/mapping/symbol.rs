@@ -12,7 +12,7 @@ use inkwell::module::{Linkage, Module};
 use inkwell::values::{BasicMetadataValueEnum, CallSiteValue, FunctionValue, PointerValue};
 
 use super::LlvmTypeMappings;
-use super::attribute::{enum_attribute, type_attribute, value_attribute_name};
+use super::attribute::{enum_attribute, type_attribute, value_attribute};
 
 pub(crate) fn declare_symbols<'context, 'mappings>(
     module: &Module<'context>,
@@ -501,7 +501,7 @@ fn apply_call_value_attributes(
     types: &LlvmTypeMappings<'_, '_>,
 ) -> Result<(), CodegenFailure> {
     for attribute in attributes {
-        apply_call_enum_attribute(call, location, value_attribute_name(*attribute), 0, types)?;
+        call.add_attribute(location, value_attribute(*attribute, types.context())?);
     }
 
     Ok(())
@@ -562,7 +562,7 @@ fn apply_value_attributes(
     types: &LlvmTypeMappings<'_, '_>,
 ) -> Result<(), CodegenFailure> {
     for attribute in attributes {
-        apply_enum_attribute(function, location, value_attribute_name(*attribute), 0, types)?;
+        function.add_attribute(location, value_attribute(*attribute, types.context())?);
     }
 
     Ok(())
@@ -1200,7 +1200,12 @@ mod tests {
                     scalar,
                     CodegenIndirectParameterKind::ByValue,
                     four,
-                    [CodegenValueAttribute::NonNull],
+                    [
+                        CodegenValueAttribute::NonNull,
+                        CodegenValueAttribute::ReadOnly,
+                        CodegenValueAttribute::Aligned(eight),
+                        CodegenValueAttribute::Dereferenceable(four),
+                    ],
                 ),
             ],
             CodegenResultMapping::indirect(pointer, scalar, four, [CodegenValueAttribute::NoAlias]),
@@ -1264,6 +1269,17 @@ mod tests {
             .expect("fixture `super::declare_symbol` call must succeed");
 
         assert_eq!(function.count_params(), 4);
+
+        for (name, value) in [("readonly", 0), ("align", 8), ("dereferenceable", 4)] {
+            let attribute = function
+                .get_enum_attribute(
+                    AttributeLoc::Param(2),
+                    inkwell::attributes::Attribute::get_named_enum_kind_id(name),
+                )
+                .unwrap_or_else(|| panic!("the parameter carries {name}"));
+
+            assert_eq!(attribute.get_enum_value(), value, "{name}");
+        }
 
         let exclusive = ["noalias", "captures"].map(inkwell::attributes::Attribute::get_named_enum_kind_id);
 
