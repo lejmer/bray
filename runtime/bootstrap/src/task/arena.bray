@@ -16,13 +16,12 @@ internal struct ArenaMarker {}
 internal struct ArenaReference
 {
     marker: ArenaMarker;
-    // The slots of the arena hold references too, so a reference keeps the memory without owning the arena.
+    // Its slots point back to the arena, so other values can reach the memory too.
     pointer: core.memory.SharedPointer<Arena>;
 }
 
 internal struct Arena
 {
-    references: core.atomic.Atomic<usize>;
     identity: u64;
     entries: core.memory.Guarded<Uninit<Entries>>;
 }
@@ -31,12 +30,9 @@ trusted internal predicate arena_acquired(owner: &ArenaMarker);
 
 internal predicate arena_retained(owner: &ArenaReference) = arena_acquired(owner = &owner.marker);
 
-trusted internal predicate arena_final(owner: &ArenaMarker);
-
 trusted internal predicate optional_arena(owner: &(ArenaReference?));
 
-// The arena is independently usable by a native control owner. An executor
-// retains this same owner rather than relying on ambient host task storage.
+// One execution owns the arena. Each task in it keeps that execution.
 trusted internal func create_arena() -> ArenaReference?
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(trusted optional_arena(owner = &result))
@@ -79,7 +75,6 @@ trusted internal func initialize_arena(pos memory: core.memory.OwnedPointer<Aren
     trusted std.memory.write<Arena>(
         pointer,
         {
-            references = core.atomic.initialize<usize>(1),
             identity = identity,
             entries = internal std.memory.open_slot<Entries>(
                 {
@@ -124,41 +119,6 @@ trusted internal func arena(pos owner: &ArenaReference) -> &Arena
     trusted permit(owner);
 
     return trusted &owner.pointer.address.*;
-}
-
-trusted internal func retain_arena(pos owner: &ArenaReference) -> ArenaReference
-    requires(trusted arena_retained(owner = owner))
-    ensures(trusted arena_retained(owner = owner), trusted arena_retained(owner = &result))
-    borrows(owner.pointer.address.*)
-    uses(intrinsic)
-{
-    let value = trusted arena(owner);
-    let mut count = core.atomic.load<usize, 1>(&value.references);
-
-    while true
-    {
-        if count == 0 || count == std.numeric.USIZE_MAX
-        {
-            trusted core.target.abort();
-        }
-
-        let (observed, acquired) = core.atomic.compare_exchange<usize, 3, 1>(
-            &value.references,
-            expected = count,
-            desired = count + 1
-        );
-
-        if acquired
-        {
-            return
-            {
-                marker = ArenaMarker {},
-                pointer = std.memory.counted_pointer<Arena>(owner.pointer.address)
-            };
-        }
-
-        count = observed;
-    }
 }
 
 internal struct ArenaAnchor
@@ -239,35 +199,14 @@ trusted internal func take_arena(pos owner: ArenaReference?) -> ArenaReference
     };
 }
 
-trusted internal func last_arena_reference(pos owner: &ArenaReference) -> bool
-    requires(trusted arena_retained(owner = owner))
-    ensures(!result || trusted arena_final(owner = &owner.marker))
-    uses(intrinsic)
-{
-    let value = trusted arena(owner);
-    let previous = core.atomic.fetch_sub<usize, 3>(&value.references, 1);
-
-    if previous == 0
-    {
-        trusted core.target.abort();
-    }
-
-    return previous == 1;
-}
-
 trusted internal func release_arena(pos owner: ArenaReference)
     requires(trusted arena_retained(owner = &owner))
     uses(raw_memory, intrinsic)
 {
-    if !trusted last_arena_reference(&owner)
-    {
-        return;
-    }
-
     let pointer = owner.pointer.address;
 
     {
-        // No slot or other owner can remain when the last arena reference ends.
+        // No cell can be in use when the owner of the arena ends.
         // The resident lease also waits for every scoped intrusive-link access.
         let retired =
         {
@@ -335,7 +274,7 @@ trusted internal func take_retired_arena(
     pos lease: &bray.runtime.bootstrap.host.HostLease
 ) -> Arena
     requires(
-        trusted arena_final(owner = &owner.marker),
+        trusted arena_retained(owner = &owner),
         lease.active,
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
@@ -343,7 +282,7 @@ trusted internal func take_retired_arena(
     uses(raw_memory)
 {
     let permit = trusted lambda(pos owner: &ArenaReference)
-        requires(trusted arena_final(owner = &owner.marker))
+        requires(trusted arena_retained(owner = owner))
         ensures(
             trusted core.memory.valid_read<Arena>(pointer = owner.pointer.address, count = 1),
             trusted core.memory.initialized_as<Arena>(pointer = owner.pointer.address),
