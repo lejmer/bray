@@ -327,7 +327,8 @@ fn only_normal_returns_state_that_the_outcome_is_empty() {
     let (failed, normal): (Vec<_>, Vec<_>) = blocks.iter().partition(|block| block.starts_with("outcome.propagated"));
 
     // Both functions of the module return an integer. Only a predicate returns `bool`, and no caller checks its outcome.
-    let (predicates, functions): (Vec<_>, Vec<_>) = normal.iter().partition(|block| block.contains("  ret i1 "));
+    let (predicates, functions): (Vec<&String>, Vec<&String>) =
+        normal.into_iter().partition(|block| block.contains("  ret i1 "));
 
     assert!(!failed.is_empty() && !functions.is_empty(), "{blocks:#?}");
     assert!(functions.iter().all(|block| block.contains("llvm.assume")), "{functions:#?}");
