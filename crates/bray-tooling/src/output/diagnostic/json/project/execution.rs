@@ -8,6 +8,7 @@ pub(in crate::output::diagnostic::json) struct DiagnosticProfileContextJson {
     package: String,
     product: String,
     target: String,
+    cpu: String,
 }
 
 impl DiagnosticProfileContextJson {
@@ -16,6 +17,7 @@ impl DiagnosticProfileContextJson {
             package: context.package.structured_output_source().to_owned(),
             product: context.product.structured_output_source().to_owned(),
             target: context.target.structured_output_source().to_owned(),
+            cpu: context.cpu.structured_output_source().to_owned(),
         }
     }
 }
@@ -355,6 +357,10 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectSelectionJson {
         value: String,
     },
     UnavailableCpu(UnavailableCpuJson),
+    TestTargetAmbiguous {
+        product: String,
+        targets: Vec<String>,
+    },
     ProductTargetUnavailable {
         product: String,
         target: String,
@@ -454,6 +460,10 @@ impl DiagnosticProjectSelectionJson {
             }
             Problem::UnknownTarget(value) => Self::UnknownTarget { value: value.structured_output_source().to_owned() },
             Problem::UnavailableCpu(cpu) => Self::UnavailableCpu(UnavailableCpuJson::from_cpu(cpu)),
+            Problem::TestTargetAmbiguous { product, targets } => Self::TestTargetAmbiguous {
+                product: product.as_str().to_owned(),
+                targets: targets.iter().map(|target| target.as_str().to_owned()).collect(),
+            },
             Problem::ProductTargetUnavailable { product, target } => Self::ProductTargetUnavailable {
                 product: product.as_str().to_owned(),
                 target: target.as_str().to_owned(),

@@ -102,6 +102,18 @@ pub(crate) fn format_english_project_selection_problem(
             format!("project has no target {}", format_english_quoted_text(value.bounded()))
         }
         Problem::UnavailableCpu(cpu) => format_english_unavailable_cpu(cpu),
+        Problem::TestTargetAmbiguous { product, targets } => {
+            let targets = targets
+                .iter()
+                .map(|target| format_english_quoted_text(target.as_str()))
+                .collect::<Vec<_>>()
+                .join(", ");
+
+            format!(
+                "test product {} is selected for several targets: {targets}. Select one of them with `--target`",
+                format_english_quoted_text(product.as_str())
+            )
+        }
         Problem::ProductTargetUnavailable { product, target } => format!(
             "product {} is not available for target {}",
             format_english_quoted_text(product.as_str()),

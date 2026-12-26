@@ -20,6 +20,7 @@ pub(crate) fn profile_context() -> crate::CompilationProfileContext {
         target: bray_profile::ProfileText::of(
             &bray_target::TargetIdentity::try_new("test-target").expect("fixture target identity is valid"),
         ),
+        cpu: bray_profile::ProfileText::key("test-cpu"),
     }
 }
 

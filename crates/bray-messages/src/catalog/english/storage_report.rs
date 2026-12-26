@@ -3,7 +3,7 @@ use crate::StorageReportMessage;
 pub(crate) const fn message(message: StorageReportMessage) -> &'static str {
     match message {
         StorageReportMessage::Heading => {
-            "Category\tProduct\tTarget\tProfile\tToolchain\tBytes\tAlready counted\tAction\n"
+            "Category\tProduct\tTarget\tCPU\tProfile\tToolchain\tBytes\tAlready counted\tAction\n"
         }
         StorageReportMessage::Empty => "No managed build state matches this selection.\n",
         StorageReportMessage::CurrentOutputs => "current outputs",

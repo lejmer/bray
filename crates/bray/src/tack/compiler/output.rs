@@ -59,7 +59,7 @@ impl<'project> ProjectCompiler<'project> {
         let product = self.project_product(planned)?;
         let output_root = self.graph.output_root().beneath(self.workspace_root);
 
-        bray_emitter::ManagedOperation::begin(&output_root, product.identity(), &planned.target().identity(), &|| false)
+        bray_emitter::ManagedOperation::begin(&output_root, product.identity(), planned.target(), &|| false)
             .map_err(storage_diagnostics)
     }
 

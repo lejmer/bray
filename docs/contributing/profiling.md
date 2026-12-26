@@ -78,7 +78,7 @@ needed.
 Every report begins with its compilation identity:
 
 ```text
-Compiler profile: hello_world/application (x86_64-pc-windows-msvc)
+Compiler profile: hello_world/application (x86_64-pc-windows-msvc, x86-64)
 ```
 
 Only compare results with the same package, product, target, action, build configuration, toolchain, and worker count.
@@ -229,9 +229,9 @@ The comparison reports before, after, absolute change, and percentage change for
 activity, critical-path, and ready-value categories. It also ranks the largest operation and query self-time changes,
 then lists changed unit and artifact measurements.
 
-Bray rejects incompatible reports. Package, product, target, schema, and shared descriptor meanings must agree. Reports
-should also come from equivalent actions and build environments even where that context is controlled outside the report
-schema.
+Bray rejects incompatible reports. Package, product, target, CPU, schema, and shared descriptor meanings must agree.
+Reports should also come from equivalent actions and build environments even where that context is controlled outside
+the report schema.
 
 Timing is noisy. Run each case several times, compare representative runs, and investigate changes that remain larger
 than normal variation. Keep these inputs fixed:

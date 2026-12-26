@@ -82,8 +82,8 @@ CPU gets the oldest one of its target. These are the CPUs:
 | `apple-m1`  | 64-bit Arm macOS      | the features of `generic` and the ones listed below                            |
 
 The features that `apple-m1` adds are `aes`, `altnzcv`, `ccdp`, `ccidx`, `ccpp`, `complxnum`, `crc`, `dit`, `dotprod`,
-`flagm`, `fp16fml`, `fptoint`, `fullfp16`, `jsconv`, `lse`, `pauth`, `perfmon`, `predres`, `ras`, `rcpc`, `rdm`, `sb`,
-`sha2`, `sha3`, `specrestrict` and `ssbs`.
+`flagm`, `fp16fml`, `fptoint`, `fullfp16`, `jsconv`, `lse`, `lse2`, `pauth`, `perfmon`, `predres`, `ras`, `rcpc`,
+`rcpc-immo`, `rdm`, `sb`, `sha2`, `sha3`, `specrestrict` and `ssbs`.
 
 Each x86 CPU also has the features of the rows above it. No other CPU can be selected, and a single feature can't be
 selected. The same name therefore always selects the same program.
@@ -91,12 +91,12 @@ selected. The same name therefore always selects the same program.
 A package built for one CPU can be used by a product for a newer CPU. Using it in a product for an older CPU is an error.
 
 `core.target.feature_enabled` accepts a string literal and returns whether that feature is guaranteed by the selected
-profile. Code in a package that was built earlier gets the answer for the CPU that the package was built for. An instance
-of a generic declaration that the product itself creates gets the answer for the CPU of the product.
+profile. The answer is for the CPU that the package containing the call is built for. It stays the same when a product
+for a newer CPU uses the package, also in instances of generic declarations that the product creates.
 
 Some registers need a CPU feature. On x86, the `ymm` registers need `avx`. The `zmm` registers, `xmm16` to `xmm31`,
-`ymm16` to `ymm31` and the mask registers `k0` to `k7` need `avx512f`. The mask registers are available only as
-clobbers. An assembly operation that uses a register without its feature is rejected.
+`ymm16` to `ymm31` and the mask registers `k0` to `k7` need `avx512f`. The named `ymm`, `zmm` and mask registers are
+available only as clobbers. An assembly operation that uses a register without its feature is rejected.
 
 Assembly feature lists are comma-separated literal feature names. Every named feature must be guaranteed by the selected
 profile. Unsupported or dynamically computed feature requirements are rejected.

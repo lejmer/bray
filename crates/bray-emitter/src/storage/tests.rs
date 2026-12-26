@@ -4,6 +4,8 @@ use std::time::{Duration, SystemTime};
 use super::index::ManagedStore;
 use super::record::{EntryKind, EntryState, StorageOwner};
 use crate::test_support::{product_identity, target_identity, wait_for_lease_release};
+use bray_target::{BuildTarget, NativeTarget, TargetCpu};
+
 use crate::{ManagedCache, ManagedOperation, StorageCategory, StoragePolicy, StorageSelection, inspect_storage};
 
 #[test]
@@ -460,19 +462,56 @@ fn cache_age_and_budget_never_evict_an_active_linker() {
 }
 
 #[test]
+fn a_cpu_selects_its_own_files_and_those_that_every_cpu_shares() {
+    let root = bray_testing::temporary_directory();
+    let native = NativeTarget::X86_64LinuxGnu;
+    let modern = BuildTarget::try_new(native, TargetCpu::X86_64V3).expect("the target has every x86-64 CPU");
+
+    let _cache = ManagedCache::thin_lto(root.path(), &native.identity(), "llvm", &|| false)
+        .expect("fixture `ManagedCache::thin_lto` call must succeed");
+
+    let _operations = [native.into(), modern].map(|target| {
+        ManagedOperation::begin(root.path(), &product_identity(), target, &|| false)
+            .expect("fixture operation must begin successfully")
+    });
+
+    for (cpu, expected) in [
+        (None, vec![None, Some(TargetCpu::X86_64), Some(TargetCpu::X86_64V3)]),
+        (Some(TargetCpu::X86_64V3), vec![None, Some(TargetCpu::X86_64V3)]),
+    ] {
+        let selection = StorageSelection {
+            target: Some(native.identity()),
+            cpu,
+            ..StorageSelection::default()
+        };
+
+        let rows = inspect_storage(root.path(), &selection, StoragePolicy::default(), &|| false)
+            .expect("fixture storage must be inspectable");
+
+        let mut cpus = rows.iter().map(|row| row.cpu).collect::<Vec<_>>();
+
+        cpus.sort_unstable();
+
+        assert_eq!(cpus, expected);
+    }
+}
+
+#[test]
 fn repeated_operations_reclaim_completed_intermediates_and_keep_live_work() {
     let root = bray_testing::temporary_directory();
 
-    let active = ManagedOperation::begin(root.path(), &product_identity(), &target_identity(), &|| false)
-        .expect("fixture operation must begin successfully");
+    let active =
+        ManagedOperation::begin(root.path(), &product_identity(), NativeTarget::X86_64LinuxGnu.into(), &|| false)
+            .expect("fixture operation must begin successfully");
 
     let active_path = active.directory().join("input");
 
     std::fs::write(&active_path, b"live input").expect("fixture contents must be written");
 
     for _ in 0..24 {
-        let operation = ManagedOperation::begin(root.path(), &product_identity(), &target_identity(), &|| false)
-            .expect("fixture operation must begin successfully");
+        let operation =
+            ManagedOperation::begin(root.path(), &product_identity(), NativeTarget::X86_64LinuxGnu.into(), &|| false)
+                .expect("fixture operation must begin successfully");
 
         std::fs::write(operation.directory().join("temporary"), b"completed output")
             .expect("fixture contents must be written");
@@ -483,8 +522,9 @@ fn repeated_operations_reclaim_completed_intermediates_and_keep_live_work() {
         wait_for_lease_release(&lease);
     }
 
-    let next = ManagedOperation::begin(root.path(), &product_identity(), &target_identity(), &|| false)
-        .expect("fixture operation must begin successfully");
+    let next =
+        ManagedOperation::begin(root.path(), &product_identity(), NativeTarget::X86_64LinuxGnu.into(), &|| false)
+            .expect("fixture operation must begin successfully");
 
     let rows = inspect_storage(root.path(), &StorageSelection::default(), StoragePolicy::default(), &|| false)
         .expect("fixture storage must be inspectable");
@@ -548,8 +588,9 @@ fn a_process_exit_releases_ownership_and_allows_abandoned_work_to_be_reclaimed()
             .all(|row| !row.active && row.category == StorageCategory::Reclaimable)
     );
 
-    let next = ManagedOperation::begin(root.path(), &product_identity(), &target_identity(), &|| false)
-        .expect("fixture operation must begin successfully");
+    let next =
+        ManagedOperation::begin(root.path(), &product_identity(), NativeTarget::X86_64LinuxGnu.into(), &|| false)
+            .expect("fixture operation must begin successfully");
 
     assert!(!abandoned.exists());
     assert!(next.directory().exists());
@@ -563,7 +604,7 @@ fn abandoned_operation_child() {
 
     let root = std::path::PathBuf::from(root);
 
-    let operation = ManagedOperation::begin(&root, &product_identity(), &target_identity(), &|| false)
+    let operation = ManagedOperation::begin(&root, &product_identity(), NativeTarget::X86_64LinuxGnu.into(), &|| false)
         .expect("fixture operation must begin successfully");
 
     std::fs::write(operation.directory().join("partial"), b"interrupted operation")

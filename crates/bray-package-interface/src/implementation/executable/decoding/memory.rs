@@ -177,7 +177,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             35 => Ok(Kind::DebuggerTrap),
             36 => Ok(Kind::UnreachableTermination),
             37 => Ok(Kind::SpinLoopHint),
-            38 => Ok(Kind::TargetFeatureEnabled { feature: self.constant_value()? }),
             39 => {
                 let inputs = self.ty()?;
 

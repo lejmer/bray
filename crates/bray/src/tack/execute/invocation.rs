@@ -803,24 +803,8 @@ mod tests {
 
     #[test]
     fn a_product_is_built_apart_for_every_cpu_that_its_targets_name() {
-        let workspace = ProjectWorkspace::basic();
+        let workspace = ProjectWorkspace::with_two_cpus();
         let executor = RecordingExecutor::default();
-
-        for (path, target, both) in [
-            (
-                "bray-workspace.json",
-                r#""identity": "x86_64-unknown-linux-gnu""#,
-                r#""identity": "x86_64-unknown-linux-gnu"},
-                {"name": "modern", "identity": "x86_64-unknown-linux-gnu", "cpu": "x86-64-v3""#,
-            ),
-            ("app/bray-package.json", r#"["native"]"#, r#"["native", "modern"]"#),
-        ] {
-            let manifest = std::fs::read_to_string(workspace.path().join(path)).expect("the fixture has the manifest");
-
-            assert!(manifest.contains(target), "{manifest}");
-
-            workspace.write(path, &manifest.replace(target, both));
-        }
 
         let result = run_tack_result_with_input(
             [
@@ -854,6 +838,35 @@ mod tests {
         .map(|(cpu, directory)| (Some(OsStr::new(cpu)), Some(OsStr::new(directory))));
 
         assert_eq!(builds, expected.into());
+    }
+
+    #[test]
+    fn a_test_run_takes_one_target_of_each_test_product() {
+        let workspace = ProjectWorkspace::with_two_cpus();
+        let executor = RecordingExecutor::default();
+
+        workspace.replace("app/bray-package.json", r#""kind": "executable""#, r#""kind": "test""#);
+
+        let result = run_tack_result_with_input(
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.path().as_os_str().to_os_string(),
+                "test".into(),
+            ],
+            &executor,
+            Cursor::new(Vec::new()),
+        );
+
+        assert_eq!(result.exit_code(), ExitCode::FAILURE);
+        assert!(executor.requests().is_empty());
+
+        let rendered = super::DiagnosticRenderer::english().render_bag(result.diagnostics());
+
+        assert!(
+            format!("{rendered:?}").contains("Select one of them with `--target`"),
+            "{rendered:#?}"
+        );
     }
 
     #[test]

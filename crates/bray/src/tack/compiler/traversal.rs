@@ -412,9 +412,8 @@ impl<'project> ProjectCompiler<'project> {
 
             (interface, None, action)
         } else {
-            let operation =
-                bray_emitter::ManagedOperation::begin(&output_root, identity, &target.identity(), &|| false)
-                    .map_err(storage_diagnostics)?;
+            let operation = bray_emitter::ManagedOperation::begin(&output_root, identity, target, &|| false)
+                .map_err(storage_diagnostics)?;
 
             let interface = operation.directory().join(format!("{}.brayi", identity.name()));
 

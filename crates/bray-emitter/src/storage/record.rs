@@ -83,6 +83,8 @@ impl StorageProduct {
 #[serde(deny_unknown_fields)]
 pub(crate) struct StorageContext {
     pub(crate) target: Option<String>,
+    /// The CPU that the files were built for. It is absent for files that every CPU of the target shares.
+    pub(crate) cpu: Option<String>,
     pub(crate) profile: Option<String>,
     pub(crate) toolchain: Option<String>,
 }
@@ -98,6 +100,10 @@ impl StorageContext {
                 .target
                 .as_deref()
                 .is_some_and(|target| bray_target::TargetIdentity::try_new(target).is_none())
+            || self
+                .cpu
+                .as_deref()
+                .is_some_and(|cpu| bray_target::TargetCpu::from_name(cpu).is_none())
         {
             return Err(super::error::StorageError::new(
                 path,
@@ -115,6 +121,7 @@ impl StorageContext {
     pub(crate) fn for_plan(plan: &EmissionPlan) -> Self {
         Self {
             target: Some(plan.request().target().as_str().to_owned()),
+            cpu: plan.request().storage_cpu().map(|cpu| cpu.as_str().to_owned()),
             profile: plan.request().storage_profile().map(str::to_owned),
             toolchain: plan.backend().map(|backend| backend.toolchain_revision().to_owned()),
         }

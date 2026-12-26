@@ -62,7 +62,23 @@ pub(crate) fn select_products(
                 continue;
             }
 
-            products.extend(product_targets(graph, product, selected_target)?);
+            let planned = product_targets(graph, product, selected_target)?;
+
+            // Test results name the test product but not its target.
+            if kind == ProductSelectionKind::Test && planned.len() > 1 {
+                return Err(selection_diagnostics(DiagnosticProjectSelectionProblem::TestTargetAmbiguous {
+                    product: bray_diagnostics::DiagnosticName::of(&product.identity().local_name()),
+                    targets: planned
+                        .iter()
+                        .filter_map(|planned| {
+                            graph.targets().iter().find(|target| target.name() == planned.target_name())
+                        })
+                        .map(bray_diagnostics::DiagnosticName::of)
+                        .collect(),
+                }));
+            }
+
+            products.extend(planned);
         }
     }
 

@@ -122,8 +122,7 @@ impl TargetControlSupport {
     /// Returns whether the name identifies one exact physical register that an operand can select.
     pub fn supports_physical_register(self, register: &str) -> bool {
         architecture_registers(self.architecture).contains(&register)
-            || (self.supports_feature("avx") && AVX_REGISTERS.contains(&register))
-            || (self.supports_feature("avx512f") && AVX512_REGISTERS.contains(&register))
+            || (self.supports_feature("avx512f") && AVX512_XMM_REGISTERS.contains(&register))
     }
 
     /// Returns whether assembly on this target can declare the named clobber.
@@ -142,7 +141,9 @@ impl TargetControlSupport {
             ),
             _ => {
                 self.supports_physical_register(clobber)
-                    || (self.supports_feature("avx512f") && AVX512_MASK_REGISTERS.contains(&clobber))
+                    || (self.supports_feature("avx") && AVX_REGISTERS.contains(&clobber))
+                    || (self.supports_feature("avx512f")
+                        && (AVX512_REGISTERS.contains(&clobber) || AVX512_MASK_REGISTERS.contains(&clobber)))
             }
         }
     }
@@ -239,14 +240,18 @@ const AVX_REGISTERS: [&str; 16] = [
     "ymm14", "ymm15",
 ];
 
-/// The registers that only AVX-512 names. The first ones do not overlap a register of an older CPU.
-const AVX512_REGISTERS: [&str; 64] = [
+/// The 128-bit registers that only AVX-512 names.
+const AVX512_XMM_REGISTERS: [&str; 16] = [
+    "xmm16", "xmm17", "xmm18", "xmm19", "xmm20", "xmm21", "xmm22", "xmm23", "xmm24", "xmm25", "xmm26", "xmm27",
+    "xmm28", "xmm29", "xmm30", "xmm31",
+];
+
+/// The wider registers that only AVX-512 names. The first ones do not overlap a register of an older CPU.
+const AVX512_REGISTERS: [&str; 48] = [
     "zmm16", "zmm17", "zmm18", "zmm19", "zmm20", "zmm21", "zmm22", "zmm23", "zmm24", "zmm25", "zmm26", "zmm27",
-    "zmm28", "zmm29", "zmm30", "zmm31", "xmm16", "xmm17", "xmm18", "xmm19", "xmm20", "xmm21", "xmm22", "xmm23",
-    "xmm24", "xmm25", "xmm26", "xmm27", "xmm28", "xmm29", "xmm30", "xmm31", "ymm16", "ymm17", "ymm18", "ymm19",
-    "ymm20", "ymm21", "ymm22", "ymm23", "ymm24", "ymm25", "ymm26", "ymm27", "ymm28", "ymm29", "ymm30", "ymm31", "zmm0",
-    "zmm1", "zmm2", "zmm3", "zmm4", "zmm5", "zmm6", "zmm7", "zmm8", "zmm9", "zmm10", "zmm11", "zmm12", "zmm13",
-    "zmm14", "zmm15",
+    "zmm28", "zmm29", "zmm30", "zmm31", "ymm16", "ymm17", "ymm18", "ymm19", "ymm20", "ymm21", "ymm22", "ymm23",
+    "ymm24", "ymm25", "ymm26", "ymm27", "ymm28", "ymm29", "ymm30", "ymm31", "zmm0", "zmm1", "zmm2", "zmm3", "zmm4",
+    "zmm5", "zmm6", "zmm7", "zmm8", "zmm9", "zmm10", "zmm11", "zmm12", "zmm13", "zmm14", "zmm15",
 ];
 
 /// How many of [`AVX512_REGISTERS`] cover every register that no older CPU has.
@@ -357,8 +362,12 @@ mod tests {
         assert_eq!(avx.register_constraint("zmm"), None);
         assert_eq!(avx512.register_constraint("zmm"), Some("x"));
 
-        assert!(!oldest.supports_physical_register("ymm0"));
-        assert!(avx.supports_physical_register("ymm0"));
+        assert!(!oldest.supports_clobber("ymm0"));
+        assert!(avx.supports_clobber("ymm0"));
+        assert!(!avx512.supports_physical_register("ymm0"));
+        assert!(!avx512.supports_physical_register("zmm0"));
+        assert!(!avx.supports_physical_register("xmm16"));
+        assert!(avx512.supports_physical_register("xmm16"));
         assert!(!avx.supports_clobber("ymm16"));
         assert!(avx512.supports_clobber("ymm16"));
         assert!(!avx.supports_clobber("k1"));

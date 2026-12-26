@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use bray_base::Cancellation;
 use bray_symbols::ProductIdentity;
-use bray_target::TargetIdentity;
+use bray_target::{TargetCpu, TargetIdentity};
 
 use super::accounting::StorageAccounting;
 use super::error::{StorageError, StorageErrorKind};
@@ -52,6 +52,8 @@ pub struct StorageSelection {
     pub product: Option<ProductIdentity>,
     /// Restrict the operation to this target.
     pub target: Option<TargetIdentity>,
+    /// Restrict the operation to this CPU and to files that every CPU of the target shares.
+    pub cpu: Option<TargetCpu>,
     /// Restrict the operation to this build profile.
     pub profile: Option<String>,
     /// Restrict the operation to this toolchain revision.
@@ -69,6 +71,8 @@ pub struct StorageEntryReport {
     pub product: Option<ProductIdentity>,
     /// Target for which these files were produced, when applicable.
     pub target: Option<TargetIdentity>,
+    /// CPU for which these files were produced. It is absent for files that every CPU of the target shares.
+    pub cpu: Option<TargetCpu>,
     /// Build profile recorded by the producer.
     pub profile: Option<String>,
     /// Toolchain revision recorded by the producer.
@@ -113,10 +117,17 @@ impl StorageEntryReport {
             .map(|target| TargetIdentity::try_new(target.as_str()).ok_or_else(invalid))
             .transpose()?;
 
+        let cpu = context
+            .cpu
+            .as_ref()
+            .map(|cpu| TargetCpu::from_name(cpu).ok_or_else(invalid))
+            .transpose()?;
+
         Ok(Self {
             category,
             product,
             target,
+            cpu,
             profile: context.profile.clone(),
             toolchain: context.toolchain.clone(),
             bytes,
@@ -348,6 +359,10 @@ impl StorageSelection {
         self.target
             .as_ref()
             .is_none_or(|selected| context.target.as_deref() == Some(selected.as_str()))
+            && self
+                .cpu
+                .zip(context.cpu.as_deref())
+                .is_none_or(|(selected, cpu)| cpu == selected.as_str())
             && self
                 .profile
                 .as_ref()

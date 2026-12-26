@@ -393,7 +393,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
-    pub(super) fn constant_string(&self, value: ConstantValueId) -> &str {
+    fn constant_string(&self, value: ConstantValueId) -> &str {
         let mapping = self
             .request
             .mappings()

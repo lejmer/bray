@@ -471,6 +471,11 @@ fn emission_request(
     .unwrap_or_else(|error| panic!("validated build emission request must be valid: {error:?}"))
     .with_storage_profile(configuration.build().as_str());
 
+    let request = match selected.build_target() {
+        Some(target) => request.with_storage_cpu(target.cpu()),
+        None => request,
+    };
+
     match configuration.build_identity().cloned() {
         Some(identity) => request.with_build_identity(identity),
         None => request,

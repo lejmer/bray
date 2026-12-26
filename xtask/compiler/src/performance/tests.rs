@@ -1306,6 +1306,7 @@ fn profile(elapsed_nanoseconds: u64) -> CompilationProfileReport {
             package: crate::profile_fixture::text("test"),
             product: crate::profile_fixture::text("application"),
             target: crate::profile_fixture::text("x86_64-pc-windows-msvc"),
+            cpu: crate::profile_fixture::text("x86-64"),
         },
         trace_event_limit: None,
         elapsed_nanoseconds,

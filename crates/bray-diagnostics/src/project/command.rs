@@ -65,6 +65,11 @@ pub enum DiagnosticProjectSelectionProblem {
     UnknownTarget(crate::DiagnosticSnippet),
     /// The selected target has no CPU of the selected name.
     UnavailableCpu(DiagnosticUnavailableCpu),
+    /// A test run selected one test product for several targets.
+    TestTargetAmbiguous {
+        product: crate::DiagnosticName,
+        targets: Box<[crate::DiagnosticName]>,
+    },
     /// A selected product is not available for the selected target.
     ProductTargetUnavailable {
         product: crate::DiagnosticName,
@@ -275,12 +280,12 @@ pub enum DiagnosticTestSchedulingProblem {
 /// Exact incompatibility between two otherwise valid compiler profile reports.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticProfileComparisonProblem {
-    /// Package, product, or target identity differs between the reports.
+    /// Package, product, target, or CPU differs between the reports.
     Context {
-        /// Package/product/target identity of the older report.
-        before: DiagnosticProfileContext,
-        /// Package/product/target identity of the newer report.
-        after: DiagnosticProfileContext,
+        /// Compilation identity of the older report.
+        before: Box<DiagnosticProfileContext>,
+        /// Compilation identity of the newer report.
+        after: Box<DiagnosticProfileContext>,
     },
     /// A shared descriptor identity has incompatible metadata.
     Descriptor {
@@ -291,7 +296,7 @@ pub enum DiagnosticProfileComparisonProblem {
     },
 }
 
-/// Package, product, and target spellings decoded from a profile report.
+/// Package, product, target, and CPU spellings decoded from a profile report.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticProfileContext {
     /// Decoded source package spelling.
@@ -300,6 +305,8 @@ pub struct DiagnosticProfileContext {
     pub product: crate::DiagnosticSnippet,
     /// Decoded compilation target spelling.
     pub target: crate::DiagnosticSnippet,
+    /// Decoded CPU spelling.
+    pub cpu: crate::DiagnosticSnippet,
 }
 
 /// Descriptor domain owning a profile descriptor identity.

@@ -20,6 +20,7 @@ pub(crate) fn report(elapsed_nanoseconds: u64) -> CompilationProfileReport {
             package: crate::test_support::text("example"),
             product: crate::test_support::text("application"),
             target: crate::test_support::text("x86_64-test"),
+            cpu: crate::test_support::text("x86-64"),
         },
         trace_event_limit: None,
         elapsed_nanoseconds,

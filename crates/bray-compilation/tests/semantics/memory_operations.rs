@@ -651,6 +651,56 @@ fn label_row(labels_type: &str, labels: &str) -> String {
     )
 }
 
+/// A scalar has no place in a named register that is wider than 128 bits.
+#[test]
+fn wide_registers_cannot_be_named_as_operands() {
+    let target =
+        bray_target::BuildTarget::try_new(bray_target::NativeTarget::X86_64LinuxGnu, bray_target::TargetCpu::X86_64V4)
+            .expect("the target has every x86-64 CPU");
+
+    for register in ["ymm3", "zmm3"] {
+        let constraints = format!("={{{register}}},{{{register}}}");
+        let compilation = compile_main(target, &typed_operands("(r32,), (r32,)", &constraints, "(real,)"));
+
+        let operations = compilation
+            .memory_operations(source_function_body_key(&compilation, "main"))
+            .unwrap_or_else(|error| panic!("memory operations must publish: {error:?}"));
+
+        assert_goal_state_diagnostic_kind(operations.diagnostics(), DiagnosticKind::CheckingTargetControlUnsupported);
+    }
+}
+
+/// Lowering answers the query, so a published body keeps the answer for the CPU of its own package.
+#[test]
+fn a_feature_query_lowers_to_the_answer_for_the_selected_cpu() {
+    use bray_ir::{MirImmediateValue, MirOperand, MirOperationKind};
+    use bray_target::TargetCpu::{X86_64, X86_64V3};
+
+    for (cpu, expected) in [(X86_64, false), (X86_64V3, true)] {
+        let target = bray_target::BuildTarget::try_new(bray_target::NativeTarget::X86_64LinuxGnu, cpu)
+            .expect("the target has every x86-64 CPU");
+
+        let compilation = compile_main(target, "let enabled = core.target.feature_enabled(\"avx2\");");
+
+        let lowered = compilation
+            .lowered_unit(source_function_body_key(&compilation, "main"))
+            .unwrap_or_else(|error| panic!("the query must lower: {error:?}"));
+
+        let mir = crate::test_support::lowered_mir(&lowered);
+
+        assert!(
+            mir.operations().iter().any(|operation| matches!(
+                operation.kind(),
+                MirOperationKind::Store {
+                    value: MirOperand::Immediate { value: MirImmediateValue::Boolean(answer), .. },
+                    ..
+                } if *answer == expected
+            )),
+            "{mir:?}"
+        );
+    }
+}
+
 /// Each row needs something that only newer CPUs have. The checks for its CPU and all newer ones accept it, and older
 /// ones reject it and name that CPU.
 #[test]
@@ -663,6 +713,7 @@ fn assembly_requirements_follow_the_selected_cpu() {
         (X86_64V3, literal("", "ymm3", "", "0")),
         (X86_64V4, literal("", "zmm3", "", "0")),
         (X86_64V4, literal("", "k1", "", "0")),
+        (X86_64V4, typed_operands("(r32,), (r32,)", "={xmm16},{xmm17}", "(real,)")),
     ];
 
     for (needed, statement) in rows {
