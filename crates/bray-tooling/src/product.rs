@@ -317,7 +317,10 @@ type SystemLinkerSelection = (SystemLinkerFamily, PathBuf, Vec<(OsString, OsStri
 
 #[cfg(feature = "compiler")]
 fn system_linker_configuration(target: NativeTarget) -> Result<Option<SystemLinkerSelection>, NativeLinkerBuildError> {
-    if NativeTarget::current().is_none_or(|host| host.architecture() != target.architecture()) {
+    // The linker for macOS handles both architectures.
+    if !cfg!(target_os = "macos")
+        && NativeTarget::current().is_none_or(|host| host.architecture() != target.architecture())
+    {
         return Ok(None);
     }
 
