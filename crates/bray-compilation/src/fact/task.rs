@@ -529,8 +529,7 @@ mod tests {
         context.finish();
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| context.finish()))
-            .err()
-            .expect("compiler invariant must panic");
+            .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -551,8 +550,7 @@ mod tests {
                 Ok(())
             })
         }))
-        .err()
-        .expect("compiler invariant must panic");
+        .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
