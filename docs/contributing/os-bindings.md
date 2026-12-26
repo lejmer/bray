@@ -15,7 +15,8 @@ The generator reads `standard-library/targets/os-bindings.json`, which lists foc
 `standard-library/targets/os-bindings`. Shared POSIX and operating-system files hold common declarations, while one file
 per exact target names its pinned SDK authority, revision, header set, and target-specific declarations. The generator
 writes Bray declarations beneath `standard-library/std/src/os/generated` and matching C probes beneath
-`standard-library/targets/probes`. Every generated file records the complete model's SHA-256 digest. Production
+`standard-library/targets/probes`. When a target exports a shared function under another symbol, its `symbols` map the
+native name to that symbol. Every generated file records the complete model's SHA-256 digest. Production
 compilation consumes only the generated Bray declarations and does not inspect ambient host headers.
 
 Check that the generated bindings, probes, and recorded input digest are current without modifying them:
@@ -35,7 +36,9 @@ cargo xtask standard-library os-bindings probe [--target <triple>] --sdk-root <p
 The SDK root is the exact Linux sysroot, macOS SDK directory, or Windows Kits root named by the model. The probe removes
 ambient SDK include and library paths, selects that root explicitly, and verifies the recorded SDK revision before it
 checks emitted constants, scalar mappings, layouts, field offsets, flexible tails, bitfield access, callable signatures,
-linked symbols, thread-local storage, and dynamic lookup. A probe runs only on its exact target host. For checks across
+linked symbols, thread-local storage, and dynamic lookup. On macOS it
+also checks that each function uses the symbol that the SDK headers select, which can differ from the native name.
+A probe runs only on its exact target host. For checks across
 all supported targets, use [standard-library verification](standard-library.md#verify-conformance-and-reproducibility).
 
 Windows probes also require `--compiler-root` naming the exact Visual C++ tools revision recorded by the model. This

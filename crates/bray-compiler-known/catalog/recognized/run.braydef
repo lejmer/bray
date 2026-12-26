@@ -80,6 +80,15 @@ scope StandardTask at std.task {
         surface { internal func yield_current_task(); }
     }
 }
+scope StandardPlatform at std.platform {
+    declaration StandardProcessStartState {
+        identity name process_start_state;
+        implementation ProcessStartState;
+
+        surface { internal func process_start_state(pos operation: u32) -> usize; }
+    }
+}
+
 scope StandardThread at std.thread {
     declaration StandardThreadTransferredSharedValue {
         identity name transferred_shared_value;

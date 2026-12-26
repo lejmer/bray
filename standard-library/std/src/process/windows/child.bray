@@ -239,8 +239,6 @@ trusted internal func platform_child_spawn(
         std.memory.address_of_mut<u64>(&mut process_information[0])
     );
 
-    let working_pointer: DataPointer<u16> = internal windows_optional_text_pointer(&storage.working_directory);
-
     let created: i32 = trusted std.os.windows.create_process_w(
         internal windows_text_pointer(&storage.executable),
         internal windows_text_pointer(&storage.command_line),
@@ -249,7 +247,7 @@ trusted internal func platform_child_spawn(
         inherit_handles = 1,
         creation_flags = std.os.windows.CREATE_UNICODE_ENVIRONMENT | std.os.windows.EXTENDED_STARTUPINFO_PRESENT,
         environment = std.memory.byte_address<u16>(std.memory.pointer<u16>(&storage.environment)),
-        working_directory = working_pointer,
+        working_directory = internal windows_text_pointer(&storage.working_directory),
         startup = startup_pointer,
         process_information = process_information_pointer,
     );

@@ -29,6 +29,18 @@ trusted internal func descriptor(pos key: usize) -> Descriptor
     return trusted std.memory.read<Descriptor>(trusted address(key));
 }
 
+trusted internal func provider_operations(pos selected: &Descriptor) -> DataPointer<ProviderOperations>
+    requires(trusted native_host())
+    ensures(
+        trusted core.memory.valid_read<ProviderOperations>(pointer = result, count = 1),
+        trusted core.memory.initialized_as<ProviderOperations>(pointer = result),
+        trusted core.memory.aligned_for<ProviderOperations>(pointer = result)
+    )
+    executes(pure, total)
+{
+    return selected.provider.address;
+}
+
 trusted internal func commit_formation(
     pos host: &mut bray.runtime.bootstrap.host.HostOwner,
     pos key: usize,

@@ -10,16 +10,6 @@ trusted internal func windows_text_pointer(pos buffer: &std.memory.RawBuffer<u16
     return std.memory.pointer<u16>(buffer);
 }
 
-trusted internal func windows_optional_text_pointer(pos buffer: &std.memory.RawBuffer<u16>) -> DataPointer<u16>
-{
-    if std.memory.initialized_count<u16>(buffer) == 0
-    {
-        return std.memory.null<u16>();
-    }
-
-    return internal windows_text_pointer(buffer);
-}
-
 internal func write_windows_unit(pos destination: &mut [u16], pos value: u16, index: usize) -> unit
 {
     destination[index] = value;

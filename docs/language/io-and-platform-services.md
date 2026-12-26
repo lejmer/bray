@@ -130,9 +130,10 @@ return the error of the platform. When an owner ends without `close`, its finali
 The result of closing a file does not show whether its data reached the disk. `File.sync` writes the data to the disk
 and returns an error when that fails. Source that must know calls it before the file ends.
 
-Relative filesystem paths resolve against the process-start working-directory snapshot. Bray does not provide an
-operation that mutates a process-wide current directory. A child process can instead receive an explicit working
-directory in its construction request.
+Relative filesystem paths resolve against the working directory in the
+[process-context snapshot](#process-context) of the product instance. Bray does not provide an operation that mutates a
+process-wide current directory. A child process can instead receive an explicit working directory in its construction
+request.
 
 An API that promises deterministic directory traversal orders entries by the target path ordering before exposing them.
 An incremental native-order traversal can explicitly leave ordering unspecified. Source requiring reproducible behavior
@@ -140,12 +141,19 @@ must choose a deterministic traversal or sort the results.
 
 ## Process context
 
-The executable root receives one immutable process-context snapshot containing:
+Each product instance has one immutable process-context snapshot containing:
 
 - process identity,
 - process arguments,
 - environment entries,
-- and the startup working directory.
+- and the working directory.
+
+The snapshot is formed when the product instance is activated, before any source of the product runs. An executable or
+test product is activated when its process starts. A loaded library product is activated by the first foreign entry into
+it, so its snapshot shows the process at that entry. Entries that arrive at the same time observe one snapshot.
+
+A product instance is activated even when a part of its snapshot is unavailable. The first operation that needs the
+missing part fails.
 
 Standard input, standard output, and standard error are separate process-root resources obtained through `std.io`. They
 are not encoded as interchangeable handles in the process-context snapshot.
@@ -161,7 +169,7 @@ iteration is ordered lexicographically by the unsigned target-native code units 
 ordering does not replace the target's key-equality rule.
 
 Bray does not expose mutation of the current process environment. A child-process request builds an explicit environment
-from an empty set or the immutable startup snapshot and applies explicit additions and removals. Inheritance is
+from an empty set or the immutable snapshot and applies explicit additions and removals. Inheritance is
 therefore a declared request policy rather than hidden ambient behavior.
 
 `std.process.Id`, `Arguments`, and `Environment` are nonforgeable value types with no public primary construction.
@@ -197,9 +205,9 @@ func current_directory() -> std.path.Path;
 
 `arguments()` excludes the executable path. Indexing is zero-based and `value_at` returns `none` outside the snapshot.
 `Environment.value` uses target environment-key equality. `Environment.entry_at` uses that code-unit order, making
-iteration deterministic and independent of host enumeration order. `current_directory()` returns the startup
-working-directory snapshot and never observes later host-global mutation. Two `Id` values are equal exactly when they
-identify the same process lifetime in the same host observation domain.
+iteration deterministic and independent of host enumeration order. `current_directory()` returns the working directory in
+the snapshot and never observes later host-global mutation. Two `Id` values are equal exactly when they identify the same
+process lifetime in the same host observation domain.
 
 ## Child processes
 
@@ -307,8 +315,9 @@ impl ChildProcess
 ```
 
 `ChildCommand` begins with no child arguments, `EnvironmentPolicy.InheritSnapshot`, no explicit working directory, and
-`ChildStreamPolicy.Inherit` for every standard stream. No explicit working directory means the current process's startup
-working-directory snapshot. A piped handle can be taken at most once. Inherited and null policies produce no pipe owner.
+`ChildStreamPolicy.Inherit` for every standard stream. Without an explicit working directory, the child starts in the
+working directory of the [process-context snapshot](#process-context) of the product instance. A piped handle can be
+taken at most once. Inherited and null policies produce no pipe owner.
 
 `ChildInput` implements `std.io.Writer`. `ChildOutput` implements `std.io.Reader`. Their `close` operations consume the
 pipe and return the error of the platform. When a pipe ends without `close`, its finalizer releases it and reports an

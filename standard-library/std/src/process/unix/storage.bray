@@ -9,10 +9,17 @@ trusted internal func spawn_storage(
     pos executable: &[u8],
     pos arguments: &[&[u8]],
     pos environment: &[PlatformEnvironmentEntry],
+    program: &[u8],
     working_directory_span: &[u8],
 ) -> Result<SpawnStorage, std.platform.PlatformStatus>
 {
     let executable_length: usize = match internal native_text_length(executable, allow_empty = false)
+    {
+        case Ok(value) { yield value; }
+        case Error(status) { return Error(status); }
+    };
+
+    let program_length: usize = match internal native_text_length(program, allow_empty = false)
     {
         case Ok(value) { yield value; }
         case Error(status) { return Error(status); }
@@ -28,6 +35,12 @@ trusted internal func spawn_storage(
     let environment_count: usize = environment.length();
 
     let mut total: usize = match internal added_text_capacity(0, executable_length)
+    {
+        case Ok(value) { yield value; }
+        case Error(status) { return Error(status); }
+    };
+
+    total = match internal added_text_capacity(total, program_length)
     {
         case Ok(value) { yield value; }
         case Error(status) { return Error(status); }
@@ -102,6 +115,9 @@ trusted internal func spawn_storage(
         case Error(_) { return Error(internal std.platform.exhausted_status()); }
     };
 
+    let program_pointer: DataPointer<u8> = internal copy_native_text(&mut text, program);
+
+    // The child sees the name that the caller gave.
     let executable_pointer: DataPointer<u8> = internal copy_native_text(&mut text, executable);
 
     let mut working_directory: DataPointer<u8> = std.memory.null<u8>();
@@ -137,7 +153,7 @@ trusted internal func spawn_storage(
             text = text,
             arguments = argument_pointers,
             environment = environment_pointers,
-            executable = executable_pointer,
+            executable = program_pointer,
             working_directory = working_directory,
         }
     );

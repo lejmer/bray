@@ -317,6 +317,8 @@ trusted internal func progress(pos key: usize, pos mut observation: Observation,
 
         cleanup.reservations = none;
 
+        trusted change_start_state(key, 1);
+
         trusted release_provider_dependencies(key);
 
         observation =

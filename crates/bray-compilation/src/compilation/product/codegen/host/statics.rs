@@ -26,6 +26,7 @@ impl Compilation {
             bray_runtime_abi::NativeStaticIdentity,
             Vec<bray_runtime_abi::NativeStaticIdentity>,
         >,
+        records_start: bool,
         target: &CodegenTarget,
     ) -> Result<Option<CodegenProductHostMapping>, NativeProductPlanningError> {
         let foreign_entry = mappings.iter().flat_map(CodegenMappings::symbols).any(|symbol| {
@@ -49,7 +50,7 @@ impl Compilation {
                     .is_some_and(|binding| binding.implementation() == RuntimeRoleImplementation::CompilerLowering)
         });
 
-        if entries.is_empty() && native_statics.is_empty() && !foreign_entry && !publishes_value {
+        if entries.is_empty() && native_statics.is_empty() && !foreign_entry && !publishes_value && !records_start {
             return Ok(None);
         }
 
@@ -188,7 +189,8 @@ impl Compilation {
         Ok(Some(
             CodegenProductHostMapping::try_new(owner.clone(), identity, descriptor_symbol, control_symbol, statics)
                 .expect("ordered static host contributions must form a valid product mapping")
-                .with_unattached_statics(unattached),
+                .with_unattached_statics(unattached)
+                .with_start_record(records_start),
         ))
     }
 }

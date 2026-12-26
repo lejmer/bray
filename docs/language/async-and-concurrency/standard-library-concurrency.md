@@ -729,10 +729,11 @@ target-specific escalation. `Program<Input, T>` stores those four values plus ex
 directory, and standard-stream policy. It validates their target, protocol, panic-report, and cancellation
 compatibility.
 
-`program` begins with no child arguments, `EnvironmentPolicy.InheritSnapshot`, the current process's startup
-working-directory snapshot, and `ChildStreamPolicy.Inherit` for all three standard streams. Configuration is applied
-only to the returned program value and never mutates the current process. Configuration allocation or target validation
-failure is `ProcessError.Creation(ProcessFailure)`.
+`program` begins with no child arguments, `EnvironmentPolicy.InheritSnapshot`, the working directory in the
+[process-context snapshot](../io-and-platform-services.md#process-context) of the product instance, and
+`ChildStreamPolicy.Inherit` for all three standard streams. Configuration is applied only to the returned program value
+and never mutates the current process. Configuration allocation or target validation failure is
+`ProcessError.Creation(ProcessFailure)`.
 
 The codec byte owner is `std.bytes.Buffer`, and grace periods use `std.time.Duration`. `wait_for_cooperative_exit()`
 waits indefinitely after cancellation. `force_after(grace)` constructs a policy only when the target supports the

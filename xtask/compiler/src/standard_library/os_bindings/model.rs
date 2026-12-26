@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
@@ -63,6 +63,7 @@ impl Description {
         }
 
         for target in &mut self.targets {
+            target.select_symbols()?;
             target.constants.sort_by(|left, right| left.name.cmp(&right.name));
 
             target.functions.sort_by(|left, right| left.name.cmp(&right.name));
@@ -138,6 +139,9 @@ pub(super) struct TargetDescription {
     pub(super) usings: BTreeSet<String>,
     #[serde(default)]
     pub(super) links: Vec<LinkDescription>,
+    /// The symbols of shared functions that this target exports under another name, by native name.
+    #[serde(default)]
+    pub(super) symbols: BTreeMap<String, String>,
     #[serde(default)]
     pub(super) scalars: Vec<ScalarDescription>,
     #[serde(default)]
@@ -152,6 +156,33 @@ pub(super) struct TargetDescription {
     pub(super) statics: Vec<StaticDescription>,
     #[serde(default)]
     pub(super) dynamic_symbols: Vec<DynamicSymbolDescription>,
+}
+
+impl TargetDescription {
+    fn select_symbols(&mut self) -> Result<(), String> {
+        for (native, name) in &self.symbols {
+            let function = self
+                .functions
+                .iter_mut()
+                .find(|function| function.native == *native && function.symbol.is_none())
+                .ok_or_else(|| {
+                    format!(
+                        "{} names a symbol for {native}, but binds no such function without one",
+                        self.target
+                    )
+                })?;
+
+            function.symbol = Some(SymbolDescription {
+                name: Some(name.clone()),
+                ordinal: None,
+                version: None,
+                binding: default_binding(),
+                presence: default_presence(),
+            });
+        }
+
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]

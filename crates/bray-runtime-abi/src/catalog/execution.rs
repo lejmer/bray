@@ -344,6 +344,16 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [ControlProductHost]
             }
+            ProcessStartState {
+                "Record the process state that a product instance starts with, or release that record.", "process_start_state",
+                native: (PROCESS_START_STATE_SYMBOL = "bray_runtime_process_start_state", [U32] -> Usize),
+                service: Report,
+                call_hook: (ProcessStartState),
+                compiler: Bray [U32] -> Usize,
+                owner: Bootstrap, availability: All, bootstrap: ("start.state"), host_control: false,
+                capabilities: [],
+                effects: []
+            }
             ProviderDomainAccess {
                 "Export the resident host storage and provider operations.", "provider_domain_access",
                 native: (PROVIDER_DOMAIN_ACCESS_SYMBOL = "bray_runtime_provider_domain_access", [Pointer] -> U32),

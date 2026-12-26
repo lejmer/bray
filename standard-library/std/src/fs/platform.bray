@@ -419,7 +419,6 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
         trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
     )
-    uses(raw_memory, unchecked_init)
 {
     let width: usize = if target.identity.SYSTEM == "windows"
     {
@@ -432,16 +431,7 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
 
     let count: usize = path.length as usize;
 
-    let extra: usize = if width == 2
-    {
-        yield 3;
-    }
-    else
-    {
-        yield 1;
-    };
-
-    if count as u64 != path.length || count % width != 0 || count > std.numeric.USIZE_MAX - extra || count > 0 &&
+    if count as u64 != path.length || count % width != 0 || count > std.numeric.USIZE_MAX - 3 || count > 0 &&
         std.memory.is_null<u8>(path.address)
     {
         return Error(internal std.platform.invalid_input_status());
@@ -472,9 +462,43 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
         );
     }
 
-    let capacity: usize = count + extra;
+    return Ok(copied_path(trusted internal copy_native_path(path, width)));
+}
 
-    let mut buffer: std.memory.RawBuffer<u8> = internal std.memory.allocate_bytes(capacity = capacity);
+internal func copied_path(pos copy: (std.memory.RawBuffer<u8>, isize)) -> PreparedPath
+{
+    let (buffer, start) = copy;
+    let pointer: DataPointer<u8> = std.memory.offset<u8>(buffer.pointer.address, elements = start);
+
+    return
+    {
+        pointer = pointer,
+        storage = buffer
+    };
+}
+
+// Returns a terminated copy and the index at which its text starts. The result has no pointer, so it can outlive the
+// given path.
+trusted internal func copy_native_path(pos path: PlatformPath, pos width: usize) -> (std.memory.RawBuffer<u8>, isize)
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
+        trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
+    )
+    uses(raw_memory, unchecked_init)
+{
+    let count: usize = path.length as usize;
+
+    // Two bytes of a wide terminator, and one that can align the text.
+    let extra: usize = if width == 2
+    {
+        yield 3;
+    }
+    else
+    {
+        yield 1;
+    };
+
+    let mut buffer: std.memory.RawBuffer<u8> = internal std.memory.allocate_bytes(capacity = count + extra);
 
     if count > 0
     {
@@ -512,12 +536,5 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
         internal std.memory.initialize_spare<u8>(&mut buffer, 0);
     }
 
-    let pointer: DataPointer<u8> = std.memory.offset<u8>(buffer.pointer.address, elements = start);
-
-    return Ok(
-        {
-            pointer = pointer,
-            storage = buffer
-        }
-    );
+    return (buffer, start);
 }

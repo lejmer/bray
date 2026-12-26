@@ -80,6 +80,7 @@ pub struct CodegenProductHostMapping {
     final_image: bool,
     independent: bool,
     unattached: bool,
+    records_start: bool,
 }
 
 impl CodegenProductHostMapping {
@@ -136,6 +137,7 @@ impl CodegenProductHostMapping {
             final_image: false,
             independent: false,
             unattached: false,
+            records_start: false,
         })
     }
 
@@ -168,6 +170,18 @@ impl CodegenProductHostMapping {
     /// Returns whether the program entry admits and cleans the statics without a host.
     pub const fn has_unattached_statics(&self) -> bool {
         self.unattached
+    }
+
+    /// Lets the first entry into the product record the process state.
+    pub const fn with_start_record(mut self, records_start: bool) -> Self {
+        self.records_start = records_start;
+
+        self
+    }
+
+    /// Returns whether the first entry into the product records the process state.
+    pub const fn records_start(&self) -> bool {
+        self.records_start
     }
 
     /// Returns whether this is the complete descriptor rather than a library contribution.

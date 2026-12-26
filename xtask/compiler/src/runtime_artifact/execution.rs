@@ -16,9 +16,11 @@ use bray_tooling::{llvm_tool_path, load_llvm_compilation};
 use super::command::{CommandError, Package};
 use super::smoke::{command_output, standard_library};
 
+const PROCESS_START: &str = "process-start";
+
 // Each fixture is built in development and release modes and must exit with its code. It must write one report line
 // for each cleanup failure that no code receives or for its failed entry, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 44] = [
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 45] = [
     (
         "async-panicked-entry",
         include_str!("../../../fixtures/native-execution/async-panicked-entry.bray"),
@@ -283,6 +285,12 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 44] = [
         0,
         0,
     ),
+    (
+        PROCESS_START,
+        include_str!("../../../fixtures/native-execution/process-start.bray"),
+        0,
+        0,
+    ),
 ];
 
 pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
@@ -298,6 +306,13 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
     let owners = c_fixture_library(
         "bray_foreign_owners",
         include_str!("../../../fixtures/foreign-owners.c"),
+        target,
+        directory,
+    )?;
+
+    let process_start = c_fixture_library(
+        "bray_process_start",
+        include_str!("../../../fixtures/process-start.c"),
         target,
         directory,
     )?;
@@ -343,6 +358,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 "blocked-tasks" | "nested-native-entry" | "foreign-entry-cancellation" | "foreign-entry-cleanup" => {
                     vec![caller.clone()]
                 }
+                PROCESS_START => vec![process_start.clone()],
                 _ => Vec::new(),
             }),
         )
@@ -449,7 +465,14 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 .map_err(|error| CommandError::EntrySmoke(format!("could not resolve {name}: {error:?}")))?;
 
             let starting = Instant::now();
-            let result = command_output(Exec::cmd(executable.path()), "generated async execution")?;
+
+            let command = if name == PROCESS_START {
+                process_start_command(executable.path(), directory)?
+            } else {
+                Exec::cmd(executable.path())
+            };
+
+            let result = command_output(command, "generated async execution")?;
             let startup_seconds = starting.elapsed().as_secs_f64();
 
             let stderr = String::from_utf8_lossy(&result.stderr);
@@ -478,6 +501,10 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 refuse_each_allocation(name, executable.path(), mode, 0, reports)?;
             }
 
+            if name == PROCESS_START && cfg!(unix) {
+                verify_restricted_start(executable.path(), directory, mode)?;
+            }
+
             if matches!(name, "async-refused-records" | "thread-refused-allocation") {
                 for held in 0..HELD_RECORD_COUNTS {
                     refuse_each_allocation(name, executable.path(), mode, held, reports)?;
@@ -493,6 +520,42 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             println!(
                 "asynchronous_product name={name} mode={mode} bytes={bytes} preparation_seconds={preparation_seconds:.6} build_seconds={build_seconds:.6} whole_build_seconds={whole_build_seconds:.6} startup_seconds={startup_seconds:.6} exit={expected}"
             );
+        }
+    }
+
+    Ok(())
+}
+
+/// Starts the program in the directory, which it knows only by its relative name from there.
+fn process_start_command(executable: &Path, directory: &Path) -> Result<Exec, CommandError> {
+    let canonical = |path: &Path| fs::canonicalize(path).map_err(|error| CommandError::read(path, error));
+    let path = canonical(executable)?;
+
+    let relative = path
+        .strip_prefix(canonical(directory)?)
+        .expect("fixture executables are published in the smoke directory");
+
+    Ok(Exec::cmd(executable)
+        .cwd(directory)
+        .env("BRAY_PROCESS_START", "start")
+        .arg(relative))
+}
+
+/// Starts the program without standard input, whose descriptor the start directory must not take, and without any
+/// descriptor for the start directory.
+fn verify_restricted_start(executable: &Path, directory: &Path, mode: &str) -> Result<(), CommandError> {
+    for restriction in [
+        "BRAY_PROCESS_START_CLOSE_INPUT",
+        "BRAY_PROCESS_START_NO_DESCRIPTORS",
+    ] {
+        let command = process_start_command(executable, directory)?.env(restriction, "1");
+        let result = command_output(command, "restricted process start")?;
+
+        if !result.status.success() {
+            return Err(CommandError::EntrySmoke(xtask::command::failure(
+                &format!("{PROCESS_START} ({mode}, {restriction})"),
+                &result,
+            )));
         }
     }
 

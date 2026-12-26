@@ -531,22 +531,44 @@ fn declare_provider_operations<'context>(
     let formation = formation?;
     let root = root?;
 
+    let start = product_host
+        .records_start()
+        .then(|| {
+            crate::native::declare_runtime_function(
+                module,
+                context,
+                types.target(),
+                bray_runtime_interface::RuntimeAbiRole::ProcessStartState,
+            )
+        })
+        .transpose()?;
+
+    // Every image uses its own definitions, also when the program that loads it exports the same symbols.
     if types.target().machine().object_format() == bray_target::ObjectFormat::Elf {
         formation.as_global_value().set_visibility(GlobalVisibility::Protected);
 
         root.as_global_value().set_visibility(GlobalVisibility::Protected);
+
+        if let Some(start) = start {
+            start.as_global_value().set_visibility(GlobalVisibility::Protected);
+        }
     }
 
-    let ty = context.struct_type(&[pointer.into(), pointer.into()], false);
+    let ty = context.struct_type(&[pointer.into(), pointer.into(), pointer.into()], false);
     let operations = module.add_global(ty, None, "__bray_provider_operations");
 
     operations.set_constant(true);
     operations.set_linkage(Linkage::Internal);
 
-    operations.set_initializer(&ty.const_named_struct(&[
-        formation.as_global_value().as_pointer_value().into(),
-        root.as_global_value().as_pointer_value().into(),
-    ]));
+    operations.set_initializer(
+        &ty.const_named_struct(&[
+            formation.as_global_value().as_pointer_value().into(),
+            root.as_global_value().as_pointer_value().into(),
+            start
+                .map_or_else(|| pointer.const_null(), |start| start.as_global_value().as_pointer_value())
+                .into(),
+        ]),
+    );
 
     Ok(operations.as_pointer_value())
 }

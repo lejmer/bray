@@ -13,6 +13,8 @@
         "headers": [
           "Availability.h",
           "CoreFoundation/CoreFoundation.h",
+          "crt_externs.h",
+          "dirent.h",
           "dlfcn.h",
           "errno.h",
           "fcntl.h",
@@ -30,6 +32,12 @@
           "time.h",
           "unistd.h"
         ]
+      },
+      "symbols": {
+        "fdopendir": "fdopendir$INODE64",
+        "fstat": "fstat$INODE64",
+        "fstatat": "fstatat$INODE64",
+        "readdir": "readdir$INODE64"
       },
       "links": [
         {
@@ -129,6 +137,12 @@
           "native": "O_CLOEXEC",
           "type": "i32",
           "value": 16777216
+        },
+        {
+          "name": "O_DIRECTORY",
+          "native": "O_DIRECTORY",
+          "type": "i32",
+          "value": 1048576
         },
         {
           "name": "O_RDONLY",
@@ -431,6 +445,9 @@
           "initialization": "no output storage",
           "dependencies": [
             "foreign_call"
+          ],
+          "executes": [
+            "total"
           ]
         },
         {
@@ -602,6 +619,39 @@
           "native": "open",
           "abi": "c",
           "parameters": [
+            {
+              "name": "path",
+              "type": "DataPointer<u8>",
+              "native_type": "const char *"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "variadic": true,
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "success returns one caller-owned descriptor",
+          "initialization": "path points to a terminated native string",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "open_at",
+          "native": "openat",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "directory",
+              "type": "i32",
+              "native_type": "int"
+            },
             {
               "name": "path",
               "type": "DataPointer<u8>",
