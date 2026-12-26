@@ -1,9 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirCall, MirFrameInitializer, MirOperand, MirOperationId, MirOperationKind,
-    MirProjectionKind, MirRunResultVariants, MirStorageId, MirStorageKind, MirSuspensionKind, MirTerminatorKind,
-    MirUnit, MirValueId,
+    MirAsyncOperation, MirBlockId, MirCall, MirOperand, MirOperationId, MirOperationKind, MirProjectionKind,
+    MirStorageId, MirStorageKind, MirSuspensionKind, MirTerminatorKind, MirUnit, MirValueId,
 };
 use bray_symbols::{UnionPayloadFieldSymbolId, UnionVariantSymbolId};
 
@@ -176,22 +175,21 @@ pub(in crate::flow) struct ObservedTask {
     pub(in crate::flow) result: Option<UnionPayloadFieldSymbolId>,
 }
 
-/// Finds the calls whose tasks the body observes, by the block where the body goes on after it awaits the observation.
-/// The task can pass through whole storages that are each written once, so tasks from different calls don't merge.
-pub(in crate::flow) fn observed_tasks(unit: &MirUnit) -> HashMap<MirBlockId, ObservedTask> {
+/// Finds the calls whose tasks the body observes, by the operation that takes the result of the task. The task can pass
+/// through whole storages that are each written once, so tasks from different calls don't merge.
+pub(in crate::flow) fn observed_tasks(unit: &MirUnit) -> HashMap<MirOperationId, ObservedTask> {
     let mut frames = None;
     let mut observed = HashMap::new();
 
-    for (block, data) in unit.blocks_with_ids() {
-        let MirTerminatorKind::Suspend { kind: MirSuspensionKind::Awaited, resume, .. } = data.terminator().kind()
-        else {
+    for (id, operation) in unit.operations_with_ids() {
+        let MirOperationKind::Async(MirAsyncOperation::ResolveTask { task, variants, .. }) = operation.kind() else {
             continue;
         };
 
         let frames = frames.get_or_insert_with(|| FrameCalls::new(unit));
 
-        if let Some((call, variants)) = frames.observed(unit, block) {
-            observed.insert(resume.target(), (call, variants.completed()));
+        if let Some(call) = frames.started_by(task) {
+            observed.insert(id, (call, variants.completed()));
         }
     }
 
@@ -213,10 +211,10 @@ pub(in crate::flow) fn observed_tasks(unit: &MirUnit) -> HashMap<MirBlockId, Obs
 
     observed
         .into_iter()
-        .map(|(block, (call, completed))| {
+        .map(|(resolution, (call, completed))| {
             let result = payloads.get(&completed).copied();
 
-            (block, ObservedTask { call, completed, result })
+            (resolution, ObservedTask { call, completed, result })
         })
         .collect()
 }
@@ -227,8 +225,6 @@ struct FrameCalls<'unit> {
     made: HashMap<MirValueId, (MirOperationId, &'unit MirCall)>,
     /// The frame that each started task runs.
     started: HashMap<MirValueId, &'unit MirOperand>,
-    /// The task that each observation frame observes, and the variants of its run result.
-    observations: HashMap<MirValueId, (&'unit MirOperand, MirRunResultVariants)>,
     /// The values that are stored into each whole storage.
     stored: HashMap<MirStorageId, Vec<&'unit MirOperand>>,
     /// The values that the edges into a block bring to each of its parameters.
@@ -239,28 +235,12 @@ impl<'unit> FrameCalls<'unit> {
     fn new(unit: &'unit MirUnit) -> Self {
         let mut made = HashMap::new();
         let mut started = HashMap::new();
-        let mut observations = HashMap::new();
         let mut stored = HashMap::<_, Vec<_>>::new();
 
         for (id, operation) in unit.operations_with_ids() {
             match (operation.kind(), operation.result()) {
-                (
-                    MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                        initializer: MirFrameInitializer::Callable(call),
-                        ..
-                    }),
-                    Some(frame),
-                ) => {
+                (MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }), Some(frame)) => {
                     made.insert(frame, (id, call.as_ref()));
-                }
-                (
-                    MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                        initializer: MirFrameInitializer::TaskObservation { task, variants, .. },
-                        ..
-                    }),
-                    Some(frame),
-                ) => {
-                    observations.insert(frame, (task, *variants));
                 }
                 (MirOperationKind::Async(MirAsyncOperation::StartTask { value, .. }), Some(task)) => {
                     started.insert(task, value);
@@ -284,7 +264,7 @@ impl<'unit> FrameCalls<'unit> {
             });
         }
 
-        Self { made, started, observations, stored, brought }
+        Self { made, started, stored, brought }
     }
 
     /// Returns the value that an operand moves, when only that value can be there. The value can pass through whole
@@ -349,16 +329,11 @@ impl<'unit> FrameCalls<'unit> {
         self.of(Self::awaited_frame(unit, block)?)
     }
 
-    /// Returns the operation that made the frame of the task whose observation a block awaits, and the variants of the
-    /// task's run result.
-    fn observed(&self, unit: &'unit MirUnit, block: MirBlockId) -> Option<(MirOperationId, MirRunResultVariants)> {
-        let frame = self.value_of(Self::awaited_frame(unit, block)?)?;
-
-        let (task, variants) = self.observations.get(&frame)?;
-
+    /// Returns the operation that made the frame which a task runs, when only that operation can have made it.
+    fn started_by(&self, task: &MirOperand) -> Option<MirOperationId> {
         let started = self.started.get(&self.value_of(task)?)?;
 
-        Some((self.of(started)?.0, *variants))
+        self.of(started).map(|(operation, _)| operation)
     }
 
     /// Returns the operation that made the frame which a block awaits.

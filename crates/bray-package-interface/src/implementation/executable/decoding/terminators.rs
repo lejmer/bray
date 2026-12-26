@@ -46,6 +46,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     0 => bray_ir::MirSuspensionKind::Awaited,
                     1 => bray_ir::MirSuspensionKind::Yield,
                     2 => bray_ir::MirSuspensionKind::TaskEvent,
+                    3 => bray_ir::MirSuspensionKind::Task,
                     other => return Err(unknown_tag(field, other)),
                 };
 

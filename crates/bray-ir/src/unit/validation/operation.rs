@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use bray_bound_tree::BoundUnitKind;
+use bray_bound_tree::{BoundCallResult, BoundUnitKind};
 use bray_diagnostics::DiagnosticMirValidationRule as Rule;
 use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::AnySymbolId;
@@ -207,8 +207,7 @@ fn allows_operation(block_kind: MirBlockKind, kind: &MirOperationKind) -> bool {
             | MirAsyncOperation::ComposeAwaitedFrame { .. }
             | MirAsyncOperation::CommitAwaitedCompletion { .. }
             | MirAsyncOperation::ResolveTask { .. }
-            | MirAsyncOperation::ReportCleanupIncident { .. }
-            | MirAsyncOperation::DestroyTerminalTask { .. },
+            | MirAsyncOperation::ReportCleanupIncident { .. },
         ) => block_kind != MirBlockKind::CleanupBroadcast,
         MirOperationKind::Async(_) => block_kind == MirBlockKind::Ordinary,
         MirOperationKind::Host(_) => block_kind == MirBlockKind::Ordinary,
@@ -305,7 +304,6 @@ fn validate_operation_result(
                     | MirAsyncOperation::ResolveInactiveFrame { .. }
                     | MirAsyncOperation::RunInactiveFrame { .. }
                     | MirAsyncOperation::ReportCleanupIncident { .. }
-                    | MirAsyncOperation::DestroyTerminalTask { .. }
             )
     );
 
@@ -331,7 +329,10 @@ fn validate_operation_result(
         MirOperationKind::Convert { conversion, .. } => Some(conversion.target_type()),
         MirOperationKind::Call(call) => Some(call.result().ty()),
         MirOperationKind::Memory(memory) => memory.result_type(),
-        MirOperationKind::Async(MirAsyncOperation::CreateFrame { initializer, .. }) => initializer.future_type(),
+        MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => match call.result() {
+            BoundCallResult::LazyFuture(result) => Some(result.future_type()),
+            BoundCallResult::Immediate(_) => None,
+        },
         _ => return Ok(()),
     };
 
@@ -360,7 +361,7 @@ fn validate_call(
                 return Err(site.error(Rule::LifecycleCallCleanup));
             }
 
-            if !matches!(call.result(), bray_bound_tree::BoundCallResult::LazyFuture(_)) {
+            if !matches!(call.result(), BoundCallResult::LazyFuture(_)) {
                 return Err(site.error(Rule::LifecycleCallResult));
             }
 
@@ -383,7 +384,7 @@ fn validate_call(
             }
         }
         MirCallTarget::Predicate(_) => {
-            if !matches!(call.result(), bray_bound_tree::BoundCallResult::Immediate(_)) {
+            if !matches!(call.result(), BoundCallResult::Immediate(_)) {
                 return Err(site.error(Rule::PredicateCallResult));
             }
         }
@@ -399,7 +400,7 @@ fn validate_call(
                 return Err(site.error(Rule::DefaultValueProvider));
             }
 
-            if !matches!(call.result(), bray_bound_tree::BoundCallResult::Immediate(_)) {
+            if !matches!(call.result(), BoundCallResult::Immediate(_)) {
                 return Err(site.error(Rule::DefaultValueCallResult));
             }
         }
@@ -414,13 +415,13 @@ fn validate_call(
     let deferred = call.phase_behaviors().map(|behaviors| behaviors.deferred_execution().is_some());
 
     match (call.result(), deferred) {
-        (bray_bound_tree::BoundCallResult::Immediate(_), Some(true)) => {
+        (BoundCallResult::Immediate(_), Some(true)) => {
             return Err(site.error(Rule::ImmediateCallWithDeferredExecution));
         }
-        (bray_bound_tree::BoundCallResult::LazyFuture(_), Some(false)) => {
+        (BoundCallResult::LazyFuture(_), Some(false)) => {
             return Err(site.error(Rule::LazyCallWithoutDeferredExecution));
         }
-        (bray_bound_tree::BoundCallResult::Immediate(_) | bray_bound_tree::BoundCallResult::LazyFuture(_), _) => {}
+        (BoundCallResult::Immediate(_) | BoundCallResult::LazyFuture(_), _) => {}
     }
 
     let mut parameters = BTreeSet::new();
@@ -513,9 +514,7 @@ fn validate_async_operation(
     let site = MirValidationSite::Operation(operation_id);
 
     match operation {
-        MirAsyncOperation::CreateFrame { initializer, .. } => {
-            validate_frame_initializer(unit, block, operation_id, initializer)?;
-        }
+        MirAsyncOperation::CreateFrame { call, .. } => validate_call(unit, block, operation_id, call)?,
         MirAsyncOperation::MoveInactiveFrame { source, destination, .. } => {
             validate_place(unit, source, block, Some(operation_id))?;
             validate_place(unit, destination, block, Some(operation_id))?;
@@ -574,7 +573,7 @@ fn validate_async_operation(
             validate_runtime_role(unit, *runtime, role, site)?;
         }
         MirAsyncOperation::ResolveTask { task, runtime, .. } => {
-            validate_place(unit, task, block, Some(operation_id))?;
+            validate_operand(unit, task, block, Some(operation_id))?;
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::TaskResolution, site)?;
         }
         MirAsyncOperation::PublishTerminalState { state, runtime } => {
@@ -597,33 +596,9 @@ fn validate_async_operation(
             validate_place(unit, incident, block, Some(operation_id))?;
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::CleanupIncidentConsumer, site)?;
         }
-        MirAsyncOperation::DestroyTerminalTask { task } => {
-            validate_operand(unit, task, block, Some(operation_id))?;
-        }
     }
 
     Ok(())
-}
-
-fn validate_frame_initializer(
-    unit: &MirUnit,
-    block: crate::MirBlockId,
-    operation: MirOperationId,
-    initializer: &crate::MirFrameInitializer,
-) -> Result<(), MirValidationError> {
-    match initializer {
-        crate::MirFrameInitializer::Callable(call) => validate_call(unit, block, operation, call),
-        crate::MirFrameInitializer::TaskObservation { task, runtime, .. } => {
-            validate_operand(unit, task, block, Some(operation))?;
-
-            validate_runtime_role(
-                unit,
-                *runtime,
-                RuntimeAbiRole::TaskObservationCreation,
-                MirValidationSite::Operation(operation),
-            )
-        }
-    }
 }
 
 fn validate_terminal_state(

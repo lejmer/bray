@@ -77,31 +77,10 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         use bray_ir::MirAsyncOperation as Operation;
 
         match operation {
-            Operation::CreateFrame { frame, initializer } => {
+            Operation::CreateFrame { frame, call } => {
                 self.wire.write_u32(0);
                 self.frame_reference(*frame);
-
-                match initializer {
-                    bray_ir::MirFrameInitializer::Callable(call) => {
-                        self.wire.write_u32(0);
-                        self.call(call)?;
-                    }
-                    bray_ir::MirFrameInitializer::TaskObservation {
-                        task,
-                        result,
-                        variants,
-                        runtime,
-                        request_cancellation,
-                    } => {
-                        self.wire.write_u32(1);
-                        self.operand(task)?;
-                        self.ty(result.completion_type())?;
-                        self.ty(result.future_type())?;
-                        self.run_result_variants(*variants)?;
-                        self.runtime_reference(*runtime);
-                        write_bool(&mut self.wire, *request_cancellation);
-                    }
-                }
+                self.call(call)?;
             }
             Operation::MoveInactiveFrame { frame, source, destination } => {
                 self.wire.write_u32(1);
@@ -149,14 +128,14 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.place(task)?;
                 self.runtime_reference(*runtime);
             }
-            Operation::ObserveFrameCancellation => self.wire.write_u32(14),
+            Operation::ObserveFrameCancellation => self.wire.write_u32(13),
             Operation::ObserveCurrentRunCancellation { runtime } => {
                 self.wire.write_u32(7);
                 self.runtime_reference(*runtime);
             }
             Operation::ResolveTask { task, variants, runtime } => {
                 self.wire.write_u32(8);
-                self.place(task)?;
+                self.operand(task)?;
                 self.run_result_variants(*variants)?;
                 self.runtime_reference(*runtime);
             }
@@ -186,7 +165,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.runtime_reference(*runtime);
             }
             Operation::ResolveInactiveFrame { frame, runtime } => {
-                self.wire.write_u32(15);
+                self.wire.write_u32(14);
                 self.operand(frame)?;
                 self.runtime_reference(*runtime);
             }
@@ -200,10 +179,6 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.place(incident)?;
                 self.symbol(declaration.symbol())?;
                 self.runtime_reference(*runtime);
-            }
-            Operation::DestroyTerminalTask { task } => {
-                self.wire.write_u32(13);
-                self.operand(task)?;
             }
         }
 

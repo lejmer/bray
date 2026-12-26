@@ -57,7 +57,7 @@ async func prepare(pos outcome: Child) -> Future<unit>
     if outcome matches Child.Panicked
     {
         core.atomic.store<bool, 2>(&CHILD_REACHED_OUTCOME, true);
-        panic("");
+        panic("the child panicked");
     }
 
     if outcome matches Child.Cancelled

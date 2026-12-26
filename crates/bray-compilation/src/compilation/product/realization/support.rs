@@ -21,6 +21,4 @@ pub(super) use signatures::{
     callable_type_signature, invocation_signature, is_void_result, operation_result_type, parameter_types,
     signature_types, void_signature,
 };
-pub(super) use symbols::{
-    dependency_symbol, direct_helper_symbol, helper_runtime_symbol, native_boundary_mapping, source_backed_symbol_key,
-};
+pub(super) use symbols::{dependency_symbol, direct_helper_symbol, native_boundary_mapping, source_backed_symbol_key};

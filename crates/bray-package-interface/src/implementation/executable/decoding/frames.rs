@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 
-use bray_bound_tree::BoundFutureConstruction;
 use bray_ir::{MirFrameDescriptor, MirFrameReference, MirFrameState, MirStorageId};
 use bray_runtime_interface::{ExecutionLaneRequirement, ProtectedFrameAbiOperation, ProtectedFrameAbiVersions};
 
@@ -38,28 +37,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         let field = ExecutableTemplateField::AsyncOperation;
 
         match read_u32(&mut self.reader, field)? {
-            0 => {
-                let frame = self.frame_reference()?;
-
-                let field = ExecutableTemplateField::FrameInitializer;
-
-                let initializer = match read_u32(&mut self.reader, field)? {
-                    0 => bray_ir::MirFrameInitializer::Callable(Box::new(self.call()?)),
-                    1 => bray_ir::MirFrameInitializer::TaskObservation {
-                        task: self.operand()?,
-                        result: BoundFutureConstruction::new(self.ty()?, self.ty()?),
-                        variants: self.run_result_variants()?,
-                        runtime: self.runtime_reference()?,
-                        request_cancellation: read_bool(
-                            &mut self.reader,
-                            ExecutableTemplateField::RequestCancellation,
-                        )?,
-                    },
-                    other => return Err(unknown_tag(field, other)),
-                };
-
-                Ok(Operation::CreateFrame { frame, initializer })
-            }
+            0 => Ok(Operation::CreateFrame {
+                frame: self.frame_reference()?,
+                call: Box::new(self.call()?),
+            }),
             1 => Ok(Operation::MoveInactiveFrame {
                 frame: self.frame_reference()?,
                 source: self.place()?,
@@ -104,7 +85,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             7 => Ok(Operation::ObserveCurrentRunCancellation { runtime: self.runtime_reference()? }),
             8 => Ok(Operation::ResolveTask {
-                task: self.place()?,
+                task: self.operand()?,
                 variants: self.run_result_variants()?,
                 runtime: self.runtime_reference()?,
             }),
@@ -129,9 +110,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 declaration: self.callable_definition()?,
                 runtime: self.runtime_reference()?,
             }),
-            13 => Ok(Operation::DestroyTerminalTask { task: self.operand()? }),
-            14 => Ok(Operation::ObserveFrameCancellation),
-            15 => Ok(Operation::ResolveInactiveFrame {
+            13 => Ok(Operation::ObserveFrameCancellation),
+            14 => Ok(Operation::ResolveInactiveFrame {
                 frame: self.operand()?,
                 runtime: self.runtime_reference()?,
             }),

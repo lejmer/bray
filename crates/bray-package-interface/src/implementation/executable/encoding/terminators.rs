@@ -59,6 +59,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                     bray_ir::MirSuspensionKind::Awaited => 0,
                     bray_ir::MirSuspensionKind::Yield => 1,
                     bray_ir::MirSuspensionKind::TaskEvent => 2,
+                    bray_ir::MirSuspensionKind::Task => 3,
                 });
 
                 self.optional_operand(payload.as_ref())?;

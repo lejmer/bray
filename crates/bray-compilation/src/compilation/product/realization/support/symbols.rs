@@ -44,10 +44,7 @@ pub(in crate::compilation::product::realization) fn native_boundary_mapping(
     })
 }
 
-pub(in crate::compilation::product::realization) fn helper_runtime_symbol(
-    owner: &CodegenInstance,
-    role: RuntimeAbiRole,
-) -> CodegenSymbolKey {
+fn helper_runtime_symbol(owner: &CodegenInstance, role: RuntimeAbiRole) -> CodegenSymbolKey {
     CodegenSymbolKey::Runtime(MirRuntimeReference::new(role, owner.key().target().runtime_abi()))
 }
 

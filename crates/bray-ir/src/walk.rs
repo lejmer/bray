@@ -1,6 +1,6 @@
 use crate::{
-    MirAsyncOperation, MirBlock, MirBlockId, MirCall, MirCallTarget, MirEdge, MirFrameInitializer, MirHostOperation,
-    MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPanicCause, MirPlace, MirProjectionKind, MirStorage,
+    MirAsyncOperation, MirBlock, MirBlockId, MirCall, MirCallTarget, MirEdge, MirHostOperation, MirOperand,
+    MirOperation, MirOperationId, MirOperationKind, MirPanicCause, MirPlace, MirProjectionKind, MirStorage,
     MirStorageId, MirTaskTerminalState, MirTerminator, MirTerminatorKind, MirUnit, MirValue, MirValueId,
 };
 
@@ -222,20 +222,15 @@ fn visit_call_operands(call: &MirCall, visit: &mut impl FnMut(&MirOperand)) {
 
 fn visit_async_operands(operation: &MirAsyncOperation, visit: &mut impl FnMut(&MirOperand)) {
     match operation {
-        MirAsyncOperation::CreateFrame { initializer, .. } => match initializer {
-            MirFrameInitializer::Callable(call) => visit_call_operands(call, visit),
-            MirFrameInitializer::TaskObservation { task, .. } => visit_operand(task, visit),
-        },
+        MirAsyncOperation::CreateFrame { call, .. } => visit_call_operands(call, visit),
         MirAsyncOperation::MoveInactiveFrame { source, destination, .. } => {
             visit_place_operands(source, visit);
             visit_place_operands(destination, visit);
         }
         MirAsyncOperation::ComposeAwaitedFrame { frame, .. } => visit_operand(frame, visit),
         MirAsyncOperation::StartTask { value, .. } => visit_operand(value, visit),
-        MirAsyncOperation::DestroyTerminalTask { task } => visit_operand(task, visit),
-        MirAsyncOperation::RequestTaskCancellation { task, .. } | MirAsyncOperation::ResolveTask { task, .. } => {
-            visit_place_operands(task, visit)
-        }
+        MirAsyncOperation::ResolveTask { task, .. } => visit_operand(task, visit),
+        MirAsyncOperation::RequestTaskCancellation { task, .. } => visit_place_operands(task, visit),
         MirAsyncOperation::PublishTerminalState { state, .. } => {
             for operand in state.operands() {
                 visit_operand(operand, visit);
@@ -395,12 +390,7 @@ pub fn for_each_operation_storage(operation: &MirOperationKind, mut visit: impl 
             }
         }
         MirOperationKind::Async(MirAsyncOperation::ReportCleanupIncident { incident, .. }) => visit(incident.storage()),
-        MirOperationKind::Async(
-            MirAsyncOperation::ResolveTask { task: incident, .. }
-            | MirAsyncOperation::RequestTaskCancellation { task: incident, .. },
-        ) => {
-            visit(incident.storage());
-        }
+        MirOperationKind::Async(MirAsyncOperation::RequestTaskCancellation { task, .. }) => visit(task.storage()),
         MirOperationKind::TraitView { .. }
         | MirOperationKind::TraitViewMethod { .. }
         | MirOperationKind::Unary { .. }

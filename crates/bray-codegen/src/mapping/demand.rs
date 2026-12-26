@@ -1,9 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{
-    MirAsyncOperation, MirCall, MirCallTarget, MirCleanupEdge, MirEdge, MirFrameInitializer, MirHostOperation,
-    MirOperand, MirOperationKind, MirPanicCause, MirPatternPredicate, MirPlace, MirProjectionKind, MirTerminatorKind,
-    MirUnit,
+    MirAsyncOperation, MirCall, MirCallTarget, MirCleanupEdge, MirEdge, MirHostOperation, MirOperand, MirOperationKind,
+    MirPanicCause, MirPatternPredicate, MirPlace, MirProjectionKind, MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{ConstantValueId, ConstantValueKind, TypeId};
 
@@ -209,12 +208,7 @@ fn collect_terminator_values(terminator: &MirTerminatorKind, demands: &mut Const
 
 fn collect_async_values(operation: &MirAsyncOperation, demands: &mut ConstantDemands) {
     match operation {
-        MirAsyncOperation::CreateFrame { initializer, .. } => match initializer {
-            MirFrameInitializer::Callable(call) => collect_call_values(call, demands),
-            MirFrameInitializer::TaskObservation { task, .. } => {
-                collect_operand_value(task, demands);
-            }
-        },
+        MirAsyncOperation::CreateFrame { call, .. } => collect_call_values(call, demands),
         MirAsyncOperation::MoveInactiveFrame { source, destination, .. } => {
             collect_place_values(source, demands);
             collect_place_values(destination, demands);
@@ -231,12 +225,8 @@ fn collect_async_values(operation: &MirAsyncOperation, demands: &mut ConstantDem
         MirAsyncOperation::ComposeAwaitedFrame { frame, .. } | MirAsyncOperation::StartTask { value: frame, .. } => {
             collect_operand_value(frame, demands);
         }
-        MirAsyncOperation::DestroyTerminalTask { task } => {
-            collect_operand_value(task, demands);
-        }
-        MirAsyncOperation::RequestTaskCancellation { task, .. } | MirAsyncOperation::ResolveTask { task, .. } => {
-            collect_place_values(task, demands)
-        }
+        MirAsyncOperation::ResolveTask { task, .. } => collect_operand_value(task, demands),
+        MirAsyncOperation::RequestTaskCancellation { task, .. } => collect_place_values(task, demands),
         MirAsyncOperation::PublishTerminalState { state, .. } => {
             for operand in state.operands() {
                 collect_operand_value(operand, demands);

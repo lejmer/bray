@@ -31,6 +31,7 @@ pub(super) const STANDARD_TESTING_SOURCE: &str = "standard-library/std/src/testi
 pub(super) const SYNC_PANIC_FIXTURE: &str = "xtask/fixtures/runtime-products/synchronous/sync-panic.bray";
 pub(super) const SYNC_CATCH_PROPAGATION_FIXTURE: &str = "xtask/fixtures/native-execution/sync-catch-propagation.bray";
 pub(super) const RETURNED_PANIC_REPORT_FIXTURE: &str = "xtask/fixtures/native-execution/returned-panic-report.bray";
+pub(super) const CONDITIONAL_ADDITIONS_FIXTURE: &str = "xtask/fixtures/native-execution/conditional-additions.bray";
 pub(super) const MEMORY_FIXTURE: &str = "xtask/fixtures/native-execution/memory-operations.bray";
 pub(super) const ATOMIC_FIXTURE: &str = "xtask/fixtures/native-execution/atomic-operations.bray";
 pub(super) const MEMORY_LAYOUT_FIXTURE: &str = "xtask/fixtures/native-execution/memory-layout.bray";

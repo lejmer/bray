@@ -1,8 +1,7 @@
 use bray_bound_tree::{BoundOperator, CheckedMemoryOperationKind, ConversionTarget, StorageProjection};
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirConstantCall, MirFrameInitializer,
-    MirMemoryOperation, MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind, MirPlace,
-    MirValueId,
+    MirAsyncOperation, MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirConstantCall, MirMemoryOperation,
+    MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind, MirPlace, MirValueId,
 };
 use bray_symbols::{
     CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
@@ -92,7 +91,7 @@ impl StartedCall {
         Self { completion, ..self.clone() }
     }
 
-    /// Returns the call of a frame that a task runs, which completes where the body awaits an observation of the task.
+    /// Returns the call of a frame that a task runs, which completes where the body takes the result of the task.
     pub(super) fn observed(&self, completion: MirOperationId, task: ObservedTask) -> Self {
         Self { completion, observed: Some(task), ..self.clone() }
     }
@@ -702,10 +701,7 @@ impl<'body> ContractCall<'body> {
 
         let (call, completes) = match operation.kind() {
             MirOperationKind::Call(call) => (call, true),
-            MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::Callable(call),
-                ..
-            }) => (call, false),
+            MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => (call, false),
             MirOperationKind::Memory(memory) => {
                 let contract = memory.contract()?;
 

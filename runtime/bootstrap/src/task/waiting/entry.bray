@@ -7,7 +7,7 @@ using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.product;
 
-trusted internal func wait_references(pos child: &Reference, pos parent: &Reference, pos retirement: u8) -> u32
+trusted internal func wait_references(pos child: &Reference, pos parent: &Reference) -> u32
     requires(
         trusted retained(owner = child),
         trusted retained(owner = parent),
@@ -23,19 +23,19 @@ trusted internal func wait_references(pos child: &Reference, pos parent: &Refere
             return 4;
         }
 
-        if retirement > 1 || child.runtime != parent.runtime || child.handle == parent.handle
+        if child.runtime != parent.runtime || child.handle == parent.handle
         {
             return 3;
         }
 
-        let (status, register) = trusted check_wait(child, retirement);
+        let (status, register) = trusted check_wait(child);
 
         if !register
         {
             return status;
         }
 
-        yield trusted publish_wait(trusted admit_wait(child, parent, retirement), &lease);
+        yield trusted publish_wait(trusted admit_wait(child, parent), &lease);
     };
 
     // The resident collection has unlocked, so a spare owner can be released and a published wait can be linked.

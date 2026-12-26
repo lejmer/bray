@@ -218,7 +218,7 @@ fn a_value_moved_into_the_awaited_call_is_kept_across_the_await() {
 }
 
 #[test]
-fn a_parameter_that_can_never_move_shows_that_the_body_stays_on_one_thread() {
+fn a_value_that_can_move_whenever_the_parameters_can_needs_no_requirement() {
     let body = "async func keep<T>(PARAMETER, pos make: func() -> T) with(disposable<T>())
         {
             let local: T = make();
@@ -236,7 +236,7 @@ fn a_parameter_that_can_never_move_shows_that_the_body_stays_on_one_thread() {
         assert_eq!(kept_values(&body), [], "{body}");
     }
 
-    // Some type arguments can move to another thread, and so can the body then.
+    // The body only changes its thread when its input can, and then the value can move as well.
     for parameter in [
         "pos given: &T",
         "pos given: &Task<T>",
@@ -244,7 +244,45 @@ fn a_parameter_that_can_never_move_shows_that_the_body_stays_on_one_thread() {
     ] {
         let body = body.replace("PARAMETER", parameter);
 
+        assert_eq!(kept_values(&body), [], "{body}");
+    }
+
+    // These can move whether or not the value can.
+    for parameter in ["pos given: u64", "pos given: &func() -> T"] {
+        let body = body.replace("PARAMETER", parameter);
+
         assert_eq!(kept_values(&body), [(3, 4)], "{body}");
+    }
+}
+
+#[test]
+fn an_awaited_task_is_kept_until_it_ends() {
+    let body = "async func produce<T>(pos make: func() -> T) -> T with(disposable<T>())
+        {
+            await pause();
+            return make();
+        }
+
+        async func keep<T>(PARAMETER) with(disposable<T>())
+        {
+            _ = await produce<T>(make).start().OPERATION();
+        }";
+
+    for operation in ["join", "cancel"] {
+        let body = body.replace("OPERATION", operation);
+        let alone = body.replace("PARAMETER", "pos make: func() -> T");
+
+        assert!(matches!(kept_values(&alone)[..], [(9, 9)]), "{alone}");
+
+        for accepted in [
+            alone.replace(
+                "with(disposable<T>())\n        {\n            _",
+                "with(disposable<T>(), transferable<T>())\n        {\n            _",
+            ),
+            body.replace("PARAMETER", "pos make: func() -> T, pos given: &T"),
+        ] {
+            assert_eq!(kept_values(&accepted), [], "{accepted}");
+        }
     }
 }
 

@@ -18,7 +18,7 @@ internal struct Delivery
 
 trusted internal predicate delivery_owned(owner: &Delivery);
 
-trusted internal func take_waiters(pos reference: &Reference, pos retirement: u8) -> Delivery
+trusted internal func take_waiters(pos reference: &Reference) -> Delivery
     requires(trusted retained(owner = reference))
     ensures(trusted delivery_owned(owner = &result), trusted retained(owner = reference))
     borrows(reference.pointer.address.*)
@@ -34,18 +34,9 @@ trusted internal func take_waiters(pos reference: &Reference, pos retirement: u8
     let mut access = trusted task_slot_access(reference, &lease);
     let slot = trusted link_slot(&lease, &mut access);
 
-    let next = if retirement == 0
-    {
-        yield std.memory.replace<WaitLink>(&mut slot.terminal_waiters, no_wait_link());
-    }
-    else
-    {
-        yield std.memory.replace<WaitLink>(&mut slot.retirement_waiters, no_wait_link());
-    };
-
     return
     {
-        next = next
+        next = std.memory.replace<WaitLink>(&mut slot.terminal_waiters, no_wait_link())
     };
 }
 
@@ -99,9 +90,9 @@ trusted internal func pop_delivery(pos owner: Delivery) -> (WaitRegistration, De
     return (registration, remaining);
 }
 
-// Wakes the tasks that wait for the outcome or the retirement of this one. The dispatch that brought it about has
+// Wakes the tasks that wait for the outcome of this one. The dispatch that brought it about has
 // returned, so a waiter can retire the task at once.
-trusted internal func notify_waiters(pos reference: &Reference, pos services: &Services, pos retirement: u8)
+trusted internal func notify_waiters(pos reference: &Reference, pos services: &Services)
     requires(
         trusted retained(owner = reference),
         trusted native_services(owner = services),
@@ -109,7 +100,7 @@ trusted internal func notify_waiters(pos reference: &Reference, pos services: &S
     )
     ensures(trusted retained(owner = reference), trusted native_services(owner = services))
 {
-    let mut delivery = trusted take_waiters(reference, retirement);
+    let mut delivery = trusted take_waiters(reference);
 
     while !delivery.next.empty()
     {

@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use bray_bound_tree::BoundOperator;
-use bray_ir::{MirAsyncOperation, MirBlockId, MirOperation, MirOperationId, MirOperationKind};
+use bray_ir::{MirBlockId, MirOperation, MirOperationId};
 use bray_symbols::{
     ConstantBinaryOperation, ConstantTermData, ConstantTermId, PredicateDomain, SemanticValueStore,
     SemanticValueStoreError, TypeId,
@@ -251,8 +251,8 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             }
 
             *started = Some(call_started);
-        } else if let MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion { .. }) = operation.kind() {
-            *started = self.premises.awaited_call(&self.frames, block, id);
+        } else {
+            *started = self.premises.completed_call(&self.frames, block, id);
         }
 
         self.add_changes(location);

@@ -130,9 +130,9 @@ trusted internal func acquire_dispatch(
     )
     uses(intrinsic)
 {
-    // A wake without observable cancellation leaves an unready event wait in place.
+    // A wake without observable cancellation leaves an unready wait in place.
     // Recovery from a worker failure keeps it only while cleanup shields delivery.
-    let preserve_unready_event = if !waiting
+    let preserve_unready = if !waiting
     {
         yield false;
     }
@@ -145,7 +145,7 @@ trusted internal func acquire_dispatch(
         yield !trusted cancellation_observable(reference);
     };
 
-    let available = !waiting || trusted withdraw_wait(reference, preserve_unready_event);
+    let available = !waiting || trusted withdraw_wait(reference, preserve_unready);
 
     let (root, finished, retires) =
     {

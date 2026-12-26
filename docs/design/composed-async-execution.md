@@ -31,9 +31,10 @@ wait before advancing. The scheduler combines exclusive dispatch with a pending-
 with dispatch release cannot disappear or cause concurrent execution.
 
 An event is signaled once and stays signaled. An event wait retains its event. A join wait observes persistent child
-terminal state without consuming its result. Installed registrations cover the interval between checking readiness and
-releasing dispatch. Delayed notifications may request another check but cannot manufacture readiness or access retired
-frame memory.
+terminal state without consuming its result. A body that awaits a join waits in its own activation, which keeps the task
+until it takes the result. Only a join that is stored or passed on has an activation of its own. Installed registrations
+cover the interval between checking readiness and releasing dispatch. Delayed notifications may request another check but
+cannot manufacture readiness or access retired frame memory.
 
 Persistent I/O subscriptions belong to the operation that created them. An operation may combine several sources into
 one readiness condition for the run. Enclosing direct awaits do not each allocate another subscription or task record.

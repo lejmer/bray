@@ -341,6 +341,8 @@ pub enum MirSuspensionKind {
     Yield,
     /// The frame is waiting for one runtime task event.
     TaskEvent,
+    /// The frame is waiting for the end of a task that it owns.
+    Task,
 }
 
 impl MirSuspensionKind {
@@ -350,6 +352,7 @@ impl MirSuspensionKind {
             Self::Awaited => "awaited",
             Self::Yield => "yield",
             Self::TaskEvent => "task_event",
+            Self::Task => "task",
         }
     }
 }

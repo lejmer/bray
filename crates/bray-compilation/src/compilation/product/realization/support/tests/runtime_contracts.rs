@@ -38,10 +38,6 @@ fn generated_helpers_map_to_exact_runtime_and_frame_roles() {
             MirHelperReference::CommitAwaitedCompletion(MirFrameReference::Erased),
             runtime(RuntimeAbiRole::FrameCompletionMove),
         ),
-        (
-            MirHelperReference::DestroyTerminalTask,
-            runtime(RuntimeAbiRole::TaskDestruction),
-        ),
     ];
 
     for (reference, expected) in cases {

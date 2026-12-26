@@ -167,7 +167,7 @@ fn generator_cleanup_broadcast_reaches_exact_element_cleanup() {
 }
 
 #[test]
-fn task_cleanup_checks_completed_payload_before_releasing_the_task() {
+fn task_cleanup_ends_the_completed_payload_of_the_resolved_task() {
     let compilation = compilation("module app;");
     let target = codegen_target(&compilation);
 
@@ -213,31 +213,17 @@ fn task_cleanup_checks_completed_payload_before_releasing_the_task() {
         })
         .expect("completed task payload borrows the enclosing cleanup collection");
 
-    let release = operations
+    let resolution = operations
         .iter()
         .position(|operation| {
             matches!(
                 operation.kind(),
-                MirOperationKind::Async(bray_ir::MirAsyncOperation::DestroyTerminalTask { .. })
+                MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveTask { .. })
             )
         })
-        .expect("the resolved task retains one terminal release");
+        .expect("the task gives its result to the cleanup");
 
-    assert!(
-        payload < release,
-        "payload cleanup finishes before its task storage is released"
-    );
-
-    assert_eq!(
-        operations
-            .iter()
-            .filter(|operation| matches!(
-                operation.kind(),
-                MirOperationKind::Async(bray_ir::MirAsyncOperation::DestroyTerminalTask { .. })
-            ))
-            .count(),
-        1
-    );
+    assert!(resolution < payload, "the result ends after the task gave it away");
 }
 
 #[test]
@@ -567,30 +553,27 @@ fn cancellation_retains_terminal_task_ownership() {
         92,
     );
 
-    let resolved = generated
+    let requested = generated
         .operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            MirOperationKind::Async(
-                bray_ir::MirAsyncOperation::ResolveTask { task, .. }
-                | bray_ir::MirAsyncOperation::RequestTaskCancellation { task, .. },
-            ) => Some(task),
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::RequestTaskCancellation { task, .. }) => Some(task),
             _ => None,
         })
         .collect::<Vec<_>>();
 
-    assert_eq!(resolved.len(), 1);
-    assert_eq!(resolved[0].ty(), task);
+    assert_eq!(requested.len(), 1);
+    assert_eq!(requested[0].ty(), task);
 
     for operation in generated.operations() {
         operation.kind().for_each_operand(|operand| {
-            assert!(!matches!(operand, bray_ir::MirOperand::Move(place) if place == resolved[0]));
+            assert!(!matches!(operand, bray_ir::MirOperand::Move(place) if place == requested[0]));
         });
     }
 
     assert!(!generated.operations().iter().any(|operation| matches!(
         operation.kind(),
-        MirOperationKind::Async(bray_ir::MirAsyncOperation::DestroyTerminalTask { .. })
+        MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveTask { .. })
             | MirOperationKind::DischargeOutgoing { .. }
     )));
 
