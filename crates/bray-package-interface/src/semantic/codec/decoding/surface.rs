@@ -178,7 +178,6 @@ pub(super) fn decode_runtime_record(
             read_version(reader)?,
             read_version(reader)?,
             read_version(reader)?,
-            read_version(reader)?,
         )),
         false => None,
     };

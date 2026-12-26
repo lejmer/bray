@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.activation.run;
 
+using core.target;
 using internal bray.runtime.bootstrap;
 using std.memory;
 
@@ -11,6 +12,7 @@ trusted internal func transfer(pos cursor: &mut Cursor, pos driver: usize) -> u3
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
     ensures(trusted selected(cursor = &cursor.*))
+    uses(intrinsic)
 {
     let header = trusted bray.runtime.bootstrap.activation.execution.read(cursor);
     let descriptor = trusted bray.runtime.bootstrap.activation.execution.describe(cursor);
@@ -20,7 +22,8 @@ trusted internal func transfer(pos cursor: &mut Cursor, pos driver: usize) -> u3
     {
         // Root completion remains in its admitted region until its observer
         // consumes it. The destination was reserved before capture transfer.
-        destination = header.lease.address + descriptor.completion;
+        destination = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer) +
+            descriptor.completion;
     }
 
     // A completion that already occupies its destination stays in place and commits

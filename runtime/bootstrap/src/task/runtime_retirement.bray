@@ -95,7 +95,7 @@ trusted internal func detach_runtime_slot(
     let entries = trusted arena_entries(&lease, &mut anchor);
     let slot = slot_at(entries, index);
 
-    if slot.runtime != (trusted bray.runtime.bootstrap.execution.domain(owner)).identity || slot.control matches none
+    if slot.control matches none
     {
         return none;
     }
@@ -104,8 +104,7 @@ trusted internal func detach_runtime_slot(
     // pinned slot and owns no additional counted reference or source claim.
     let issue_reference = trusted lambda(
         pos lease: &bray.runtime.bootstrap.host.HostLease,
-        pos slot: &Slot,
-        pos index: usize
+        pos slot: &Slot
     ) -> Reference
         requires(lease.active, trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
         ensures(
@@ -117,16 +116,12 @@ trusted internal func detach_runtime_slot(
         return
         {
             acquisition = bray.runtime.bootstrap.task.Marker {},
-            pointer = std.memory.counted_pointer<Slot>(std.memory.address_of<Slot>(slot)),
-            runtime = slot.runtime,
-            handle = std.numeric.truncate_to<u64, u32>(slot.generation) << 32 | std.numeric.truncate_to<u64, usize>(
-                index
-            )
+            pointer = std.memory.counted_pointer<Slot>(std.memory.address_of<Slot>(slot))
         };
     };
 
-    let reference = trusted issue_reference(&lease, &slot.*, index);
-    let (last, record) = trusted close_runtime_admission(&lease, &reference, owner);
+    let reference = trusted issue_reference(&lease, &slot.*);
+    let (last, record) = trusted close_runtime_admission(&lease, &reference);
 
     return if last
     {
@@ -140,17 +135,14 @@ trusted internal func detach_runtime_slot(
 
 trusted internal func close_runtime_admission(
     pos lease: &bray.runtime.bootstrap.host.HostLease,
-    pos reference: &Reference,
-    pos owner: &bray.runtime.bootstrap.execution.Reference
+    pos reference: &Reference
 ) -> (bool, bray.runtime.bootstrap.ReportRecords)
     requires(
-        trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted retained(owner = reference),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
     ensures(
         !result.0 || trusted released(owner = reference),
-        trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
     uses(intrinsic)
@@ -158,7 +150,7 @@ trusted internal func close_runtime_admission(
     let mut guard = trusted lock_cell(reference);
     let control = guard.get();
 
-    if reference.runtime != (trusted bray.runtime.bootstrap.execution.domain(owner)).identity || !control.source_owner
+    if !control.source_owner
     {
         return (false, bray.runtime.bootstrap.empty_records());
     }

@@ -314,7 +314,6 @@ mod tests {
             RuntimeAbiVersion::new(1, 0),
             RuntimeAbiVersion::new(1, 0),
             RuntimeAbiVersion::new(1, 0),
-            RuntimeAbiVersion::new(1, 0),
         ));
 
         assert_eq!(

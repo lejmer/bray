@@ -218,10 +218,7 @@ internal func hash_table_without_first(pos marks: u64) -> u64
 /// Returns the bucket of the lowest marked byte in a group. At least one byte must have a mark.
 internal func hash_table_first(pos group: usize, pos marks: u64) -> usize
 {
-    let lowest: u64 = (marks ^ hash_table_without_first(marks)) >> 7;
-
-    // The factor holds the position of each byte. The product moves the one of the marked byte to the top.
-    let position: u64 = std.numeric.wrapping_multiply<u64>(lowest, 0x0001020304050607) >> 56;
+    let position: u64 = std.numeric.count_trailing_zeros<u64>(marks) >> 3;
 
     return group << 3 | position as usize;
 }
@@ -230,12 +227,8 @@ internal func hash_table_first(pos group: usize, pos marks: u64) -> usize
 internal func hash_table_end(pos group: usize, pos marks: u64) -> usize
     executes(total)
 {
-    let upper: u64 = marks | marks >> 8;
-    let quarter: u64 = upper | upper >> 16;
-    let filled: u64 = (quarter | quarter >> 32) >> 7;
-
-    // Every byte up to the marked one holds a one now. The product adds them up in the top byte.
-    let end: u64 = std.numeric.wrapping_multiply<u64>(filled, HASH_TABLE_GROUP_ONES) >> 56;
+    let position: u64 = std.numeric.count_leading_zeros<u64>(marks) >> 3;
+    let end: u64 = std.numeric.wrapping_subtract<u64>(8, position);
 
     return std.numeric.wrapping_add<usize>(group << 3, end as usize);
 }

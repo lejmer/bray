@@ -186,7 +186,10 @@ impl Compilation {
             return Ok(Vec::new());
         }
 
-        Ok(vec![self.outgoing_requirement((callee, result, execution), cancellation)?])
+        Ok(vec![CodegenCleanupRequirement::new(
+            callee.key().clone(),
+            execution,
+        )])
     }
 
     pub(in crate::compilation) fn owner_outgoing_requirements(
@@ -194,17 +197,18 @@ impl Compilation {
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<Vec<CodegenCleanupRequirement>, CodegenPreparationError> {
-        self.owner_outgoing_calls(ty, cancellation)?
+        Ok(self
+            .owner_outgoing_calls(ty, cancellation)?
             .into_iter()
-            .map(|call| self.outgoing_requirement(call, cancellation))
-            .collect()
+            .map(|(callee, execution)| CodegenCleanupRequirement::new(callee.key().clone(), execution))
+            .collect())
     }
 
     pub(super) fn owner_outgoing_calls(
         &self,
         ty: TypeId,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<(ConcreteCodegenInstance, TypeId, CallableExecution)>, CodegenPreparationError> {
+    ) -> Result<Vec<(ConcreteCodegenInstance, CallableExecution)>, CodegenPreparationError> {
         let target = self
             .selected_target()
             .codegen_target()
@@ -237,7 +241,6 @@ impl Compilation {
                 if self.lifecycle_requires_frame(ty, role, cancellation)? {
                     requirements.push((
                         self.concrete_codegen_lifecycle(MirHelperReference::LifecycleFrame { role, ty }, &target)?,
-                        self.codegen_representation_type(RepresentationRole::Unit)?,
                         CallableExecution::Asynchronous,
                     ));
                 }
@@ -253,7 +256,7 @@ impl Compilation {
                     let callee =
                         self.concrete_codegen_callable_data(&instance, &call.callable, &target, cancellation)?;
 
-                    requirements.push((callee, call.result.completion_type(), call.result.execution()));
+                    requirements.push((callee, call.result.execution()));
                 }
             }
         }
@@ -264,7 +267,6 @@ impl Compilation {
 
             requirements.push((
                 self.concrete_codegen_lifecycle(MirHelperReference::LifecycleFrame { role, ty }, &target)?,
-                self.codegen_representation_type(RepresentationRole::Unit)?,
                 CallableExecution::Asynchronous,
             ));
         }
@@ -307,19 +309,6 @@ impl Compilation {
         let invocation = contract.value().phase_behaviors().invocation();
 
         Ok(invocation.may_unwind() || invocation.has_runtime_requirements())
-    }
-
-    pub(super) fn outgoing_requirement(
-        &self,
-        (callee, result, execution): (ConcreteCodegenInstance, TypeId, CallableExecution),
-        cancellation: &CancellationToken,
-    ) -> Result<CodegenCleanupRequirement, CodegenPreparationError> {
-        Ok(CodegenCleanupRequirement::new(
-            self.cleanup_storage_identity(&callee, cancellation)?,
-            callee.key().clone(),
-            result,
-            execution,
-        ))
     }
 
     #[cfg(test)]
@@ -369,7 +358,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
         // The finalizer, and the frame in which synchronous code waits for it. The owner can still move there.
         assert_eq!(calls.len(), 2);
 
-        assert!(calls.iter().all(|call| call.2 == bray_symbols::CallableExecution::Asynchronous));
+        assert!(calls.iter().all(|call| call.1 == bray_symbols::CallableExecution::Asynchronous));
     }
 
     #[test]

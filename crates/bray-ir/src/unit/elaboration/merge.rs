@@ -1,13 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::unit::local_id_remap::{MirLocalIdMapping, remap_operand_ids};
-use crate::unit::reconstruction::rebuild_unit;
-use crate::{
-    MirBlock, MirBlockId, MirCapacityError, MirOperand, MirRequiredProof, MirStorageId, MirTerminatorKind, MirUnit,
-    MirValueId,
-};
+use crate::unit::reconstruction::{Edits, reconstruct, retained_blocks};
+use crate::{MirBlockId, MirCapacityError, MirOperand, MirRequiredProof, MirTerminatorKind, MirUnit};
 
-/// Joins each block that only continues at another one with that block, when nothing else reaches it.
+/// Applies edits to a body and joins each block that only continues at another one with that block, when nothing else
+/// reaches it. Returns `None` when nothing changes.
 ///
 /// Lowering starts a block wherever control flow might meet. Where none does, the split only hides from later steps
 /// that a failure leaves the body unchanged or that a value never changes.
@@ -15,206 +12,101 @@ use crate::{
 /// # Errors
 ///
 /// Returns an error when the joined body does not fit its identity spaces.
-pub(super) fn merge_blocks(unit: MirUnit) -> Result<MirUnit, MirCapacityError> {
-    let merge = Merge::new(&unit);
+pub(super) fn join_blocks(edits: Edits<'_>) -> Result<Option<MirUnit>, MirCapacityError> {
+    let blocks = retained_blocks(edits);
+    let entered = entered_blocks(edits, &blocks);
 
-    if merge.runs.iter().all(|run| run.len() == 1) {
-        return Ok(unit);
+    // The count of a source is proven before the cursor gives its first element.
+    let counting = edits
+        .unit
+        .required_proofs()
+        .iter()
+        .filter(|(_, proof)| matches!(proof, MirRequiredProof::SourceFillsArray { .. }))
+        .map(|(block, _)| *block)
+        .collect::<BTreeSet<_>>();
+
+    let continuations = blocks
+        .iter()
+        .filter(|block| !counting.contains(block))
+        .filter_map(|block| Some((*block, continuation(edits, &entered, *block)?)))
+        .collect::<BTreeMap<_, _>>();
+
+    if edits.is_empty() && continuations.is_empty() && blocks.len() == edits.unit.blocks().len() {
+        return Ok(None);
     }
 
-    merge.rebuild()
+    let inner = continuations.values().map(|(next, _)| *next).collect::<BTreeSet<_>>();
+
+    // A run starts at each block that no other block continues into alone.
+    let runs = blocks
+        .iter()
+        .filter(|block| !inner.contains(block))
+        .map(|start| {
+            std::iter::successors(Some(*start), |block| continuations.get(block).map(|(next, _)| *next)).collect()
+        })
+        .collect::<Vec<Vec<_>>>();
+
+    // Every use of a parameter inside a run takes a copy of the argument that the parameter always receives.
+    let arguments = continuations
+        .values()
+        .flat_map(|(next, arguments)| edits.block(*next).parameters().iter().copied().zip(arguments.iter().cloned()))
+        .collect();
+
+    let (joined, _) = reconstruct(edits, &runs, arguments, &BTreeMap::new())?;
+
+    Ok(Some(joined))
 }
 
-/// The runs of blocks that become one block each, and what the identities of the body turn into.
-struct Merge<'unit> {
-    unit: &'unit MirUnit,
-    runs: Vec<Vec<MirBlockId>>,
-    /// The joined block that starts with a block. A block inside a run has none.
-    blocks: BTreeMap<MirBlockId, MirBlockId>,
-    /// The new identity of each value that the joined body still computes.
-    values: BTreeMap<MirValueId, MirValueId>,
-    /// The argument that each parameter inside a run always received, in the identities of the old body.
-    arguments: BTreeMap<MirValueId, MirOperand>,
-}
+/// Returns the block that joins `block`, if it jumps to one that nothing else enters, with the arguments of the jump.
+fn continuation<'unit>(
+    edits: Edits<'unit>,
+    entered: &BTreeMap<MirBlockId, usize>,
+    block: MirBlockId,
+) -> Option<(MirBlockId, &'unit [MirOperand])> {
+    let MirTerminatorKind::Goto(edge) = edits.terminator(block) else {
+        return None;
+    };
 
-impl MirLocalIdMapping for Merge<'_> {
-    fn block(&self, old: MirBlockId) -> MirBlockId {
-        self.blocks[&old]
+    // Cleanup that can suspend expands into the blocks that follow it, so it stays the last operation of its block.
+    let suspends = edits.operations(block).next_back().is_some_and(|(_, operation)| {
+        operation
+            .kind()
+            .cleanup_collection()
+            .is_some_and(|collection| collection.retention().is_some())
+    });
+
+    if suspends {
+        return None;
     }
 
-    fn storage(&self, old: MirStorageId) -> MirStorageId {
-        old
-    }
+    // An argument that reads storage does so once, before the block it enters does anything.
+    let reads = edge
+        .arguments()
+        .iter()
+        .any(|argument| matches!(argument, MirOperand::Copy(_) | MirOperand::Move(_)));
 
-    fn value(&self, old: MirValueId) -> MirValueId {
-        self.values[&old]
-    }
+    let target = edge.target();
 
-    fn remap_operand(&self, operand: &mut MirOperand) {
-        if let MirOperand::Value(value) = operand
-            && let Some(argument) = self.arguments.get(value)
-        {
-            *operand = argument.clone();
-
-            return self.remap_operand(operand);
-        }
-
-        remap_operand_ids(operand, self);
-    }
-}
-
-impl<'unit> Merge<'unit> {
-    fn new(unit: &'unit MirUnit) -> Self {
-        let entered = entered_blocks(unit);
-
-        let mut merge = Self {
-            unit,
-            runs: Vec::new(),
-            blocks: BTreeMap::new(),
-            values: BTreeMap::new(),
-            arguments: BTreeMap::new(),
-        };
-
-        // A run starts at each block that no other block continues into alone.
-        let inner = unit
-            .blocks_with_ids()
-            .filter_map(|(id, block)| merge.continuation(&entered, id, block))
-            .collect::<BTreeSet<_>>();
-
-        for (start, block) in unit.blocks_with_ids().filter(|(id, _)| !inner.contains(id)) {
-            let slot = u32::try_from(merge.runs.len()).expect("a joined body has no more blocks than before");
-
-            merge.blocks.insert(start, MirBlockId::from_slot(unit.unit(), slot));
-
-            for parameter in block.parameters() {
-                merge.number(*parameter);
-            }
-
-            let mut run = vec![start];
-            let mut current = (start, block);
-
-            loop {
-                for operation in current.1.operations() {
-                    let operation = unit.operation(*operation).expect("a block lists operations of its body");
-
-                    if let Some(result) = operation.result() {
-                        merge.number(result);
-                    }
-                }
-
-                let Some(next) = merge.continuation(&entered, current.0, current.1) else {
-                    break;
-                };
-
-                let MirTerminatorKind::Goto(edge) = current.1.terminator().kind() else {
-                    unreachable!("only a jump continues a run");
-                };
-
-                current = (next, unit.block(next).expect("an edge reaches a block of its body"));
-
-                merge
-                    .arguments
-                    .extend(current.1.parameters().iter().copied().zip(edge.arguments().iter().cloned()));
-
-                run.push(next);
-            }
-
-            merge.runs.push(run);
-        }
-
-        merge
-    }
-
-    /// Gives a value that the joined body still computes its new identity.
-    fn number(&mut self, old: MirValueId) {
-        let slot = u32::try_from(self.values.len()).expect("a joined body has no more values than before");
-
-        self.values.insert(old, MirValueId::from_slot(self.unit.unit(), slot));
-    }
-
-    /// Returns the block that joins `block`, if it jumps to one that nothing else enters.
-    fn continuation(
-        &self,
-        entered: &BTreeMap<MirBlockId, usize>,
-        id: MirBlockId,
-        block: &MirBlock,
-    ) -> Option<MirBlockId> {
-        let MirTerminatorKind::Goto(edge) = block.terminator().kind() else {
-            return None;
-        };
-
-        // Cleanup that can suspend expands into the blocks that follow it, so it stays the last operation of its block.
-        let suspends = block.operations().last().is_some_and(|operation| {
-            let operation = self.unit.operation(*operation).expect("a block lists operations of its body");
-
-            operation
-                .kind()
-                .cleanup_collection()
-                .is_some_and(|collection| collection.retention().is_some())
-        });
-
-        // The count of a source is proven before the cursor gives its first element.
-        let counts_source = self
-            .unit
-            .required_proofs()
-            .iter()
-            .any(|(block, proof)| *block == id && matches!(proof, MirRequiredProof::SourceFillsArray { .. }));
-
-        if suspends || counts_source {
-            return None;
-        }
-
-        let target = self.unit.block(edge.target()).expect("an edge reaches a block of its body");
-
-        // An argument that reads storage does so once, before the block it enters does anything.
-        let reads = edge
-            .arguments()
-            .iter()
-            .any(|argument| matches!(argument, MirOperand::Copy(_) | MirOperand::Move(_)));
-
-        (edge.target() != id
-            && entered[&edge.target()] == 1
-            && target.kind() == block.kind()
-            && (!reads || only_exits(target)))
-        .then_some(edge.target())
-    }
-
-    fn rebuild(&self) -> Result<MirUnit, MirCapacityError> {
-        let mut joined = rebuild_unit(self.unit, &self.runs, |_| true, &BTreeSet::new(), &BTreeMap::new(), self)?;
-
-        // Joining only appends blocks that nothing else reaches.
-        joined.required_proofs = self
-            .runs
-            .iter()
-            .flat_map(|run| {
-                self.unit
-                    .required_proofs()
-                    .iter()
-                    .filter(|(block, _)| run.contains(block))
-                    .map(|(_, proof)| (self.blocks[&run[0]], proof.clone()))
-            })
-            .collect();
-
-        if let Err(error) = joined.validate() {
-            panic!("joining blocks must produce a valid unit for {:?}: {error}", self.unit.key());
-        }
-
-        Ok(joined)
-    }
+    (target != block
+        && entered[&target] == 1
+        && edits.block(target).kind() == edits.block(block).kind()
+        && (!reads || only_exits(edits, target)))
+    .then_some((target, edge.arguments()))
 }
 
 /// Returns whether a block does nothing but leave the body.
-fn only_exits(block: &MirBlock) -> bool {
-    let mut exits = block.operations().is_empty();
+fn only_exits(edits: Edits<'_>, block: MirBlockId) -> bool {
+    let mut exits = edits.operations(block).next().is_none();
 
-    block.terminator().kind().for_each_successor(|_| exits = false);
+    edits.terminator(block).for_each_successor(|_| exits = false);
 
     exits
 }
 
-/// Counts the ways into each block, including those that no terminator names.
-fn entered_blocks(unit: &MirUnit) -> BTreeMap<MirBlockId, usize> {
-    let mut entered = unit.blocks_with_ids().map(|(id, _)| (id, 0)).collect::<BTreeMap<_, _>>();
+/// Counts the ways into each block from `blocks`, including those that no terminator names.
+fn entered_blocks(edits: Edits<'_>, blocks: &[MirBlockId]) -> BTreeMap<MirBlockId, usize> {
+    let unit = edits.unit;
+    let mut entered = BTreeMap::new();
 
     // Code outside the edges needs these blocks to keep their own identity.
     let mut keep = |block: MirBlockId| *entered.entry(block).or_default() += 2;
@@ -232,14 +124,13 @@ fn entered_blocks(unit: &MirUnit) -> BTreeMap<MirBlockId, usize> {
         keep(continuation.tail());
     }
 
-    for operation in unit.operations() {
+    for (_, operation) in blocks.iter().flat_map(|block| edits.operations(*block)) {
         operation.kind().for_each_retained_block(&mut keep);
     }
 
-    for block in unit.blocks() {
-        block
-            .terminator()
-            .kind()
+    for block in blocks {
+        edits
+            .terminator(*block)
             .for_each_successor(|target| *entered.entry(target).or_default() += 1);
     }
 

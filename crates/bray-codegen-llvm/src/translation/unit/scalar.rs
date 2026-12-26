@@ -2,7 +2,7 @@ use super::core::UnitTranslator;
 use super::support::{float_predicate, integer_predicate, llvm, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenTypeKind};
 use bray_ir::{MirBinaryOperator, MirOperand, MirUnaryOperator};
-use inkwell::values::{BasicValueEnum, IntValue};
+use inkwell::values::{BasicValueEnum, FunctionValue, IntValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     fn intrinsic_operand(
@@ -65,6 +65,24 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
             (MirUnaryOperator::Not | MirUnaryOperator::BitwiseNot, BasicValueEnum::IntValue(value)) => {
                 llvm(self.builder.build_not(value, "not")).map(Into::into)
+            }
+            (MirUnaryOperator::CountOnes, BasicValueEnum::IntValue(value)) => {
+                self.bit_intrinsic("ctpop", value, &[]).map(Into::into)
+            }
+            (MirUnaryOperator::CountLeadingZeros, BasicValueEnum::IntValue(value)) => {
+                self.bit_intrinsic("ctlz", value, &[self.zero_is_counted()]).map(Into::into)
+            }
+            (MirUnaryOperator::CountTrailingZeros, BasicValueEnum::IntValue(value)) => {
+                self.bit_intrinsic("cttz", value, &[self.zero_is_counted()]).map(Into::into)
+            }
+            // LLVM reverses only integers with an even number of bytes.
+            (MirUnaryOperator::ReverseBytes, BasicValueEnum::IntValue(value))
+                if value.get_type().get_bit_width() == 8 =>
+            {
+                Ok(value.into())
+            }
+            (MirUnaryOperator::ReverseBytes, BasicValueEnum::IntValue(value)) => {
+                self.bit_intrinsic("bswap", value, &[]).map(Into::into)
             }
             unexpected => panic!("checked MIR translation violated an established compiler contract: {unexpected:?}"),
         }
@@ -149,6 +167,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             Operator::BitwiseXor => llvm(self.builder.build_xor(left, right, "xor"))?.into(),
             Operator::ShiftLeft => llvm(self.builder.build_left_shift(left, right, "shift.left"))?.into(),
             Operator::ShiftRight => llvm(self.builder.build_right_shift(left, right, signed, "shift.right"))?.into(),
+            // A funnel shift of a value with itself is a rotation. LLVM reads the count as unsigned and reduces it
+            // modulo the bit width. The width is a power of two, so a negative count has the right remainder too.
+            Operator::RotateLeft => self.bit_intrinsic("fshl", left, &[left, right])?.into(),
+            Operator::RotateRight => self.bit_intrinsic("fshr", left, &[left, right])?.into(),
             Operator::Equal
             | Operator::NotEqual
             | Operator::LessThan
@@ -169,6 +191,38 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(value)
     }
 
+    /// Calls an LLVM intrinsic that takes `value` and then `others`, and returns an integer of the type of `value`.
+    fn bit_intrinsic(
+        &self,
+        operation: &str,
+        value: IntValue<'context>,
+        others: &[IntValue<'context>],
+    ) -> Result<IntValue<'context>, CodegenFailure> {
+        let function = self.intrinsic(&format!("llvm.{operation}"), value.get_type());
+
+        let arguments = std::iter::once(value)
+            .chain(others.iter().copied())
+            .map(Into::into)
+            .collect::<Vec<_>>();
+
+        let result = llvm(self.builder.build_call(function, &arguments, "bits"))?;
+
+        Ok(result.try_as_basic_value().unwrap_basic().into_int_value())
+    }
+
+    /// Asks an LLVM count of leading or trailing zeros for the bit width of an integer that is zero.
+    fn zero_is_counted(&self) -> IntValue<'context> {
+        self.module.get_context().bool_type().const_zero()
+    }
+
+    /// Declares the LLVM intrinsic `name` for one integer type.
+    fn intrinsic(&self, name: &str, ty: inkwell::types::IntType<'context>) -> FunctionValue<'context> {
+        inkwell::intrinsics::Intrinsic::find(name)
+            .unwrap_or_else(|| panic!("LLVM supplies {name}"))
+            .get_declaration(self.module, &[ty.into()])
+            .unwrap_or_else(|| panic!("{name} is overloaded on one type"))
+    }
+
     /// Tells whether the exact result of `operation` is outside the operand type.
     ///
     /// The test carries no hint that it is unlikely, because the optimization after linking doesn't remove
@@ -186,12 +240,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             'u'
         };
 
-        let name = format!("llvm.{sign}{operation}.with.overflow");
-
-        let function = inkwell::intrinsics::Intrinsic::find(&name)
-            .unwrap_or_else(|| panic!("LLVM supplies {name}"))
-            .get_declaration(self.module, &[left.get_type().into()])
-            .unwrap_or_else(|| panic!("{name} is overloaded on one type"));
+        let function = self.intrinsic(&format!("llvm.{sign}{operation}.with.overflow"), left.get_type());
 
         let result = llvm(self.builder.build_call(function, &[left.into(), right.into()], "checked"))?
             .try_as_basic_value()
@@ -354,6 +403,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | Operator::BitwiseXor
             | Operator::ShiftLeft
             | Operator::ShiftRight
+            | Operator::RotateLeft
+            | Operator::RotateRight
             | Operator::AddOverflows
             | Operator::SubtractOverflows
             | Operator::MultiplyOverflows => {

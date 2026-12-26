@@ -226,7 +226,7 @@ mod tests {
             .push_storage(source.clone(), MirStorageKind::Parameter(0), ty)
             .expect("storage fits");
 
-        let [entry, done, failed] =
+        let [entry, done, last, failed] =
             std::array::from_fn(|_| builder.push_block(source.clone(), MirBlockKind::Ordinary).expect("block fits"));
 
         let place = MirPlace::new(storage, [], ty);
@@ -261,7 +261,8 @@ mod tests {
         builder.set_terminator(entry, source.clone(), check);
         mark(&mut builder, entry);
 
-        builder.set_terminator(done, source.clone(), MirTerminatorKind::Return { value: None });
+        builder.set_terminator(done, source.clone(), MirTerminatorKind::Goto(MirEdge::new(last, [])));
+        builder.set_terminator(last, source.clone(), MirTerminatorKind::Return { value: None });
 
         builder.set_terminator(failed, source, MirTerminatorKind::Unreachable);
 
@@ -306,7 +307,12 @@ mod tests {
 
         assert_eq!(decided.entry_checks(), [entry]);
 
-        let direct = enter_directly(MirConstructionCapability::obtain(), decided).expect("the body fits");
+        // Joining other blocks keeps the mark.
+        let pruned = prune_cleanup(MirConstructionCapability::obtain(), decided, None).expect("the body fits");
+
+        assert_eq!((pruned.blocks().len(), pruned.entry_checks()), (3, &[entry][..]));
+
+        let direct = enter_directly(MirConstructionCapability::obtain(), pruned).expect("the body fits");
 
         assert_eq!(
             (direct.operations().len(), direct.blocks().len(), direct.entry_checks()),

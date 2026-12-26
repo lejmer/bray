@@ -1,116 +1,69 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.outgoing;
 
-using core.target;
 using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap;
 
+// Takes the record that a cleanup action secured for its failure.
 @abi(c)
-trusted internal func activation(
-    pos descriptor: DataPointer<bray.runtime.bootstrap.storage.Descriptor>,
-    pos destination: DataPointer<bray.runtime.bootstrap.storage.Lease>
-) -> usize
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(descriptor) || trusted core.memory.valid_read<
-            bray.runtime.bootstrap.storage.Descriptor
-        >(pointer = descriptor, count = 1),
-        std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(descriptor) || trusted core.memory.initialized_as<
-            bray.runtime.bootstrap.storage.Descriptor
-        >(pointer = descriptor),
-        std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(descriptor) || trusted core.memory.aligned_for<
-            bray.runtime.bootstrap.storage.Descriptor
-        >(pointer = descriptor),
-        std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(descriptor) || trusted core.memory.valid_write<
-            bray.runtime.bootstrap.storage.Lease
-        >(pointer = destination, count = 1),
-        std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(descriptor) || trusted core.memory.aligned_for<
-            bray.runtime.bootstrap.storage.Lease
-        >(pointer = destination),
-    )
-    ensures(
-        std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(descriptor) || trusted core.memory.initialized_as<
-            bray.runtime.bootstrap.storage.Descriptor
-        >(pointer = descriptor)
-    )
-    uses(raw_memory, unchecked_init)
-{
-    if std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(descriptor)
-    {
-        let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-
-        return bray.runtime.bootstrap.activate_records(guard.get(), 1).head;
-    }
-
-    let value = trusted std.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
-    let (handle, lease) = trusted acquire(value, destination);
-
-    trusted std.memory.write<bray.runtime.bootstrap.storage.Lease>(destination, lease);
-
-    return handle;
-}
-
-trusted internal func acquire(
-    pos descriptor: bray.runtime.bootstrap.storage.Descriptor,
-    pos destination: DataPointer<bray.runtime.bootstrap.storage.Lease>
-) -> (usize, bray.runtime.bootstrap.storage.Lease)
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_write<bray.runtime.bootstrap.storage.Lease>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Lease>(pointer = destination),
-    )
-    ensures(
-        trusted core.memory.valid_write<bray.runtime.bootstrap.storage.Lease>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Lease>(pointer = destination),
-    )
+trusted internal func activation() -> usize
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let pool = guard.get();
-    let lease = bray.runtime.bootstrap.storage.claim_value(pool, descriptor);
 
-    return (bray.runtime.bootstrap.activate_records(pool, 1).head, lease);
+    return bray.runtime.bootstrap.activate_records(guard.get(), 1).head;
 }
 
 @abi(c)
-trusted internal func retirement(
-    pos handle: usize,
-    pos backing: DataPointer<bray.runtime.bootstrap.storage.Lease>,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-)
+trusted internal func retirement(pos handle: usize, pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
-        std.memory.is_null<bray.runtime.bootstrap.storage.Lease>(backing) || trusted core.memory.valid_read<
-            bray.runtime.bootstrap.storage.Lease
-        >(pointer = backing, count = 1),
-        std.memory.is_null<bray.runtime.bootstrap.storage.Lease>(backing) || trusted core.memory.initialized_as<
-            bray.runtime.bootstrap.storage.Lease
-        >(pointer = backing),
-        std.memory.is_null<bray.runtime.bootstrap.storage.Lease>(backing) || trusted core.memory.aligned_for<
-            bray.runtime.bootstrap.storage.Lease
-        >(pointer = backing),
         trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
         trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
         trusted core.memory.valid_read<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
         trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome)
     )
-    uses(raw_memory)
 {
-    let unused = trusted keep_reservation(handle, outcome);
+    trusted bray.runtime.bootstrap.recycle_reservation(trusted keep_reservation(handle, outcome));
+}
 
-    let lease: bray.runtime.bootstrap.storage.Lease = if std.memory.is_null<bray.runtime.bootstrap.storage.Lease>(
-        backing
+// Takes the storage and the record that a frame secured before.
+@abi(c)
+trusted internal func frame_claim(
+    pos descriptor: DataPointer<bray.runtime.bootstrap.storage.Descriptor>,
+    pos destination: DataPointer<bray.runtime.bootstrap.storage.Claim>
+)
+    requires(
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+        trusted core.memory.valid_read<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor, count = 1),
+        trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor),
+        trusted core.memory.valid_write<bray.runtime.bootstrap.storage.Claim>(pointer = destination, count = 1),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Claim>(pointer = destination)
     )
-    {
-        yield bray.runtime.bootstrap.storage.empty_lease();
-    }
-    else
-    {
-        yield trusted std.memory.read<bray.runtime.bootstrap.storage.Lease>(backing);
-    };
+    ensures(trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor))
+    uses(raw_memory, unchecked_init)
+{
+    let layout = trusted std.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
+    let claim = trusted take_claim(&layout);
 
-    trusted release_payload(lease);
-    trusted bray.runtime.bootstrap.recycle_reservation(unused);
+    trusted std.memory.write<bray.runtime.bootstrap.storage.Claim>(destination, claim);
+}
+
+trusted internal func take_claim(
+    pos descriptor: &bray.runtime.bootstrap.storage.Descriptor
+) -> bray.runtime.bootstrap.storage.Claim
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
+    let pool = guard.get();
+
+    return
+    {
+        address = bray.runtime.bootstrap.storage.take_block(pool, descriptor),
+        record = bray.runtime.bootstrap.activate_records(pool, 1).head
+    };
 }
 
 // A panic report keeps the reserved record. Returns the reservation that no report keeps, or zero.
@@ -149,21 +102,4 @@ trusted internal func keep_reservation(
     {
         yield handle;
     };
-}
-
-trusted internal func release_payload(pos lease: bray.runtime.bootstrap.storage.Lease)
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(intrinsic)
-{
-    if lease.slot == 0
-    {
-        return;
-    }
-
-    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-
-    if !bray.runtime.bootstrap.storage.release_value(guard.get(), &lease)
-    {
-        trusted core.target.abort();
-    }
 }

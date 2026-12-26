@@ -1,6 +1,5 @@
-use bray_codegen::{CodegenFailure, CodegenTarget};
-use inkwell::values::{BasicValueEnum, PointerValue};
-use inkwell::{AddressSpace, builder::Builder, context::Context, types::StructType};
+use bray_codegen::CodegenTarget;
+use inkwell::{AddressSpace, context::Context, types::StructType};
 
 pub(crate) fn descriptor_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
     let word = super::pointer_integer_type(context, target);
@@ -12,9 +11,7 @@ pub(crate) fn descriptor_type<'context>(context: &'context Context, target: &Cod
             word.into(),
             word.into(),
             word.into(),
-            word.into(),
             context.i32_type().into(),
-            pointer.into(),
             pointer.into(),
             pointer.into(),
             pointer.into(),
@@ -27,7 +24,7 @@ pub(crate) fn descriptor_type<'context>(context: &'context Context, target: &Cod
 }
 
 /// Index of the outgoing report records in [`header_type`].
-pub(crate) const HEADER_OUTGOING_FIELD: u32 = 15;
+pub(crate) const HEADER_OUTGOING_FIELD: u32 = 13;
 
 /// Mirrors the runtime's `bray.runtime.bootstrap.activation.Header` field for field.
 pub(crate) fn header_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
@@ -36,9 +33,7 @@ pub(crate) fn header_type<'context>(context: &'context Context, target: &Codegen
 
     context.struct_type(
         &[
-            crate::mapping::cleanup::lease_type(context, target).into(),
             context.ptr_type(AddressSpace::default()).into(),
-            word.into(),
             word.into(),
             word.into(),
             word.into(),
@@ -58,57 +53,6 @@ pub(crate) fn header_type<'context>(context: &'context Context, target: &Codegen
         ],
         false,
     )
-}
-
-/// Transfers the published frame lease through the native inactive-frame ABI.
-pub(crate) fn inactive_token<'context>(
-    context: &'context Context,
-    target: &CodegenTarget,
-    builder: &Builder<'context>,
-    frame: PointerValue<'context>,
-    descriptor: PointerValue<'context>,
-) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-    let word = super::pointer_integer_type(context, target);
-
-    let header_offset = builder
-        .build_struct_gep(descriptor_type(context, target), descriptor, 1, "frame.header.offset.slot")
-        .map_err(CodegenFailure::backend_library)?;
-
-    let offset = builder
-        .build_load(word, header_offset, "frame.header.offset")
-        .map_err(CodegenFailure::backend_library)?
-        .into_int_value();
-
-    let address = builder
-        .build_ptr_to_int(frame, word, "frame.address")
-        .map_err(CodegenFailure::backend_library)?;
-
-    let address = builder
-        .build_int_add(address, offset, "frame.header.address")
-        .map_err(CodegenFailure::backend_library)?;
-
-    let header = builder
-        .build_int_to_ptr(address, frame.get_type(), "frame.header")
-        .map_err(CodegenFailure::backend_library)?;
-
-    let lease = builder
-        .build_load(crate::mapping::cleanup::lease_type(context, target), header, "frame.lease")
-        .map_err(CodegenFailure::backend_library)?;
-
-    let token = builder
-        .build_insert_value(
-            super::inactive_frame_type(context, target).const_zero(),
-            lease,
-            0,
-            "frame.token.lease",
-        )
-        .map_err(CodegenFailure::backend_library)?;
-
-    let token = builder
-        .build_insert_value(token, descriptor, 1, "frame.token.descriptor")
-        .map_err(CodegenFailure::backend_library)?;
-
-    Ok(token.into_struct_value().into())
 }
 
 /// Returns the thread affinity and the lane bits that tell the runtime where a frame with these requirements may run.

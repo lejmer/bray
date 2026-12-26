@@ -1,18 +1,16 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.storage;
 
-using std.memory;
-
+// The memory that one frame needs. The compiler emits it with the frame.
 @copy
 @layout(c)
 internal struct Descriptor
 {
-    identity: [u8; 32];
     bytes: usize;
     align: usize;
 }
 
-// The native caller retains the immutable descriptor range for the entire transition.
+// The frames and report records that an owner secures before it exists. The caller keeps the descriptors alive.
 @copy
 @layout(c)
 internal struct Bundle
@@ -21,84 +19,33 @@ internal struct Bundle
     descriptors: &[Descriptor];
 }
 
-// A native boundary value. Runtime checks establish ownership before any access.
+// The storage of a new frame, and the record that keeps a report of its failure.
 @copy
 @layout(c)
-internal struct Lease
+internal struct Claim
 {
-    domain: usize;
-    shape: usize;
-    slot: usize;
-    epoch: u64;
     address: usize;
+    record: usize;
 }
 
+// The blocks of one size. Each free block starts with the address of the next one.
 @copy
-internal union State
+internal struct Class
 {
-    Free(pos next: usize);
-    Reserved;
-    Active;
-    Inactive(pos descriptor: usize);
-    Dispatched;
-}
-
-internal struct Slot
-{
-    mut epoch: u64;
-    mut state: State;
-    address: usize;
-}
-
-internal struct Slab
-{
-    first: usize;
-    mut slots: std.memory.RawBuffer<Slot>;
-    mut bytes: std.memory.RawBuffer<u8>;
-}
-
-internal struct Shape
-{
-    descriptor: Descriptor;
-    mut slabs: std.memory.RawBuffer<Slab>?;
     mut free: usize;
     mut available: usize;
     mut total: usize;
     mut credits: usize;
 }
 
-internal func empty_lease() -> Lease
+internal const func empty_class() -> Class
     executes(pure, total)
 {
     return
     {
-        domain = 0,
-        shape = 0,
-        slot = 0,
-        epoch = 0,
-        address = 0
+        free = 0,
+        available = 0,
+        total = 0,
+        credits = 0
     };
-}
-
-internal func same_shape(pos left: &Descriptor, pos right: &Descriptor) -> bool
-{
-    if left.bytes != right.bytes || left.align != right.align
-    {
-        return false;
-    }
-
-    for index in 0..left.identity.length()
-    {
-        if left.identity[index] != right.identity[index]
-        {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-internal func valid_layout(pos descriptor: &Descriptor) -> bool
-{
-    return descriptor.align != 0 && descriptor.align & descriptor.align - 1 == 0;
 }

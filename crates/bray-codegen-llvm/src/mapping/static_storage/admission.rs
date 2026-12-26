@@ -36,14 +36,14 @@ pub(super) fn declare<'context>(
         return Ok(callback);
     }
 
-    let descriptors = super::super::cleanup::descriptors(module, &builder, requirements, types)?;
+    let (descriptors, count) = super::super::cleanup::descriptors(module, &builder, requirements, types)?;
 
-    let count = crate::native::pointer_integer_type(context, types.target()).const_int(
-        u64::try_from(requirements.len()).expect("static descriptor count fits native ABI"),
+    let records = crate::native::pointer_integer_type(context, types.target()).const_int(
+        u64::try_from(requirements.len()).expect("static record count fits native ABI"),
         false,
     );
 
-    let bundle = super::super::cleanup::bundle(&builder, descriptors, count, count, types)?;
+    let bundle = super::super::cleanup::bundle(&builder, descriptors, count, records, types)?;
 
     let admit = context.append_basic_block(callback, "static.admit");
     let rollback = context.append_basic_block(callback, "static.rollback");

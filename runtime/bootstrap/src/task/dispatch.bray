@@ -161,19 +161,20 @@ trusted internal func advance_dispatch(
 {
     if owner.finished
     {
+        if owner.retires
+        {
+            trusted retire_dispatch(owner);
+        }
+
         return
         {
-            end = if !owner.retires
-            {
-                yield End.Idle;
-            }
-            else if trusted retire_dispatch(owner)
+            end = if owner.retires
             {
                 yield End.Retired;
             }
             else
             {
-                yield End.Yielded;
+                yield End.Idle;
             },
             execution = trusted next_execution(trusted dispatch_reference(owner))
         };

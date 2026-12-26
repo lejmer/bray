@@ -95,11 +95,14 @@ trusted internal func register_task(
 trusted internal func withdraw_registration(
     pos owner: &bray.runtime.bootstrap.execution.Reference,
     pos registration: u64
-)
+) -> bool
     requires(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
     ensures(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
 {
-    trusted bray.runtime.bootstrap.scheduler.withdraw_registration(trusted scheduler_reference(owner), registration);
+    return trusted bray.runtime.bootstrap.scheduler.withdraw_registration(
+        trusted scheduler_reference(owner),
+        registration
+    );
 }
 
 trusted internal func wake_reference(pos reference: &bray.runtime.bootstrap.task.Reference, pos cause: u32) -> u32

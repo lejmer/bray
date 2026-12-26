@@ -218,8 +218,6 @@ pub enum DiagnosticFrameOperation {
     LifecycleResolution,
     /// Move an initialized completion value out of the frame.
     CompletionMove,
-    /// Destroy terminal frame storage.
-    Destruction,
 }
 
 impl DiagnosticFrameOperation {
@@ -230,7 +228,6 @@ impl DiagnosticFrameOperation {
             Self::TaskBroadcast => "task_broadcast",
             Self::LifecycleResolution => "lifecycle_resolution",
             Self::CompletionMove => "completion_move",
-            Self::Destruction => "destruction",
         }
     }
 }
@@ -244,7 +241,6 @@ impl From<bray_runtime_model::ProtectedFrameAbiOperation> for DiagnosticFrameOpe
             Operation::TaskBroadcast => Self::TaskBroadcast,
             Operation::LifecycleResolution => Self::LifecycleResolution,
             Operation::CompletionMove => Self::CompletionMove,
-            Operation::Destruction => Self::Destruction,
         }
     }
 }

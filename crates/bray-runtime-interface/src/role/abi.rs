@@ -213,12 +213,8 @@ pub enum RuntimeRoleContractEffect {
     EstablishRootRun,
     /// Transfer ownership of a protected frame.
     TransferFrame,
-    /// Acquire concrete storage before accepting a cleanup obligation.
-    AdmitCleanupStorage,
-    /// Activate one previously admitted region for its selected cleanup.
+    /// Take the previously admitted storage of one frame.
     ActivateCleanupStorage,
-    /// Release storage after its final initialized user.
-    ReleaseCleanupStorage,
     /// Allocate runtime-owned task storage.
     AllocateTask,
     /// Publish work for execution by a compatible lane.
@@ -476,8 +472,8 @@ mod tests {
             assert!(role.native_signature().is_some(), "{role:?}");
         }
 
-        assert_eq!(report, 17);
-        assert_eq!(host, 19);
+        assert_eq!(report, 18);
+        assert_eq!(host, 17);
         assert_eq!(execution, 23);
     }
 

@@ -69,7 +69,6 @@ impl Compilation {
             provider.hash(&mut hasher);
 
             hash_specialization(realization, &mut hasher);
-            realization.key().target().hash(&mut hasher);
 
             return binary_symbol_name(target, linkage, "default", hasher.finalize());
         }
@@ -92,49 +91,8 @@ impl Compilation {
         }
 
         hash_specialization(realization, &mut hasher);
-        realization.key().target().hash(&mut hasher);
 
         binary_symbol_name(target, linkage, "instance", hasher.finalize())
-    }
-
-    pub(in crate::compilation::product::realization) fn cleanup_storage_identity(
-        &self,
-        realization: &ConcreteCodegenInstance,
-        cancellation: &CancellationToken,
-    ) -> Result<[u8; 32], CodegenPreparationError> {
-        let Some(callable) = realization.callable_instance() else {
-            let MirUnitKey::GeneratedLifecycle(key) = realization.key().template() else {
-                panic!("cleanup backing belongs to a selected callable or generated lifecycle frame");
-            };
-
-            assert_eq!(
-                key.execution(),
-                bray_symbols::CallableExecution::Asynchronous,
-                "generated cleanup backing identifies an admitted frame"
-            );
-
-            let mut hasher = StableDigestHasher::new();
-
-            hasher.write(b"bray.codegen-lifecycle-cleanup-storage");
-            key.hash(&mut hasher);
-
-            return Ok(hasher.finalize());
-        };
-
-        let binding_context = self.binding_context(cancellation)?;
-
-        let definition = self.portable_codegen_symbol_key(&binding_context, callable.definition().symbol())?;
-
-        let mut hasher = StableDigestHasher::new();
-
-        // Owners cross package boundaries while their source and imported MIR keys differ. The packages can be built for
-        // different CPUs.
-        hasher.write(b"bray.codegen-cleanup-storage");
-        definition.hash(&mut hasher);
-        hash_specialization(realization, &mut hasher);
-        hasher.write(&realization.key().target().compatibility_digest());
-
-        Ok(hasher.finalize())
     }
 
     pub(in crate::compilation::product::realization) fn codegen_runtime_default_provider(
@@ -209,4 +167,5 @@ fn hash_specialization(realization: &ConcreteCodegenInstance, hasher: &mut Stabl
     realization.key().contextual_self_witness().hash(hasher);
     realization.key().runs_entry_checks().hash(hasher);
     realization.key().completes_directly().hash(hasher);
+    realization.key().target().hash(hasher);
 }

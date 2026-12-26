@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task;
 
+using core.atomic;
 using core.target;
 using std.memory;
 using std.sync;
@@ -13,6 +14,8 @@ trusted internal func take_registration(pos slot: &mut Slot) -> WaitRegistration
     ensures(trusted optional_registration(owner = &result))
     borrows(slot.registration)
 {
+    core.atomic.store<u32, 0>(&slot.waiting, 0);
+
     return std.memory.replace<(WaitRegistration?)>(&mut slot.registration, none);
 }
 

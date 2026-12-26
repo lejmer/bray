@@ -1,7 +1,7 @@
 use std::num::NonZeroU16;
 
 use bray_bound_tree::BoundOperator;
-use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
+use bray_compiler_known::{ImplementationHook, IntegerRepresentation, RepresentationRole};
 use bray_symbols::{ConstantValueKind, IntegerConstant};
 use num_bigint::BigInt;
 
@@ -114,6 +114,59 @@ pub fn fold_machine_integer_truncate(
     normalize_integer(ConstantValueKind::Integer(operand.clone()), target, target_width)
 }
 
+/// Counts, rotates or reverses the two's complement bits of typed machine integers.
+pub(super) fn fold_machine_integer_bits(
+    hook: ImplementationHook,
+    operands: &[IntegerConstant],
+    representation: IntegerRepresentation,
+    target_width: NonZeroU16,
+) -> ConstantValueKind {
+    use ImplementationHook as Hook;
+
+    let width = u32::from(width(representation, target_width));
+
+    let modulus = BigInt::from(1_u8) << width;
+
+    let bits = |operand: &IntegerConstant| {
+        assert!(fits_integer_representation(operand, representation, || { target_width }));
+
+        u128::try_from(((to_big_integer(operand) % &modulus) + &modulus) % &modulus)
+            .expect("an integer type has at most 128 bits")
+    };
+
+    // The bits above the width leave the result when it takes its type.
+    let rotated_left = |value: u128, count: u32| match count {
+        0 => value,
+        count => value << count | value >> (width - count),
+    };
+
+    let result = match (hook, operands) {
+        (Hook::IntegerCountOnes, [value]) => u128::from(bits(value).count_ones()),
+        (Hook::IntegerCountLeadingZeros, [value]) => u128::from(bits(value).leading_zeros() - (u128::BITS - width)),
+        (Hook::IntegerCountTrailingZeros, [value]) => u128::from(bits(value).trailing_zeros().min(width)),
+        (Hook::IntegerReverseBytes, [value]) => bits(value).swap_bytes() >> (u128::BITS - width),
+        (Hook::IntegerRotateLeft | Hook::IntegerRotateRight, [value, count]) => {
+            let count = u32::try_from(bits(count) % u128::from(width)).expect("a count below the width fits 32 bits");
+
+            if hook == Hook::IntegerRotateLeft {
+                rotated_left(bits(value), count)
+            } else {
+                rotated_left(bits(value), (width - count) % width)
+            }
+        }
+        _ => panic!(
+            "{hook:?} doesn't count, rotate or reverse the bits of {} integers",
+            operands.len()
+        ),
+    };
+
+    normalize_integer(
+        ConstantValueKind::Integer(from_big_integer(BigInt::from(result))),
+        representation,
+        target_width,
+    )
+}
+
 fn normalize_integer(
     value: ConstantValueKind,
     representation: IntegerRepresentation,
@@ -154,10 +207,13 @@ mod tests {
     use std::num::NonZeroU16;
 
     use bray_bound_tree::BoundOperator;
-    use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
+    use bray_compiler_known::{ImplementationHook, IntegerRepresentation, RepresentationRole};
     use bray_symbols::{ConstantValueKind, IntegerConstant, IntegerSign};
 
-    use super::{fold_machine_integer_binary, fold_machine_integer_truncate, fold_machine_integer_unary};
+    use super::{
+        fold_machine_integer_binary, fold_machine_integer_bits, fold_machine_integer_truncate,
+        fold_machine_integer_unary,
+    };
 
     fn integer(sign: IntegerSign, bytes: impl IntoIterator<Item = u8>) -> IntegerConstant {
         IntegerConstant::new(sign, bytes)
@@ -233,6 +289,42 @@ mod tests {
             assert_eq!(
                 fold_machine_integer_binary(operator, left, right, representation, width),
                 expected
+            );
+        }
+    }
+
+    #[test]
+    fn bit_operations_use_the_selected_width_and_signedness() {
+        use ImplementationHook as Hook;
+
+        let positive = |value| IntegerConstant::from_u64(value);
+        let negative = |value| IntegerConstant::from_u64(value).negated();
+        let target_width = NonZeroU16::new(64).expect("target width is nonzero");
+        let signed = IntegerRepresentation::Signed(8);
+        let unsigned = IntegerRepresentation::Unsigned(16);
+        let machine = IntegerRepresentation::TargetUnsigned;
+
+        for (hook, operands, representation, expected) in [
+            (Hook::IntegerCountOnes, vec![negative(1)], signed, positive(8)),
+            (Hook::IntegerCountLeadingZeros, vec![positive(1)], signed, positive(7)),
+            (Hook::IntegerCountLeadingZeros, vec![positive(0)], unsigned, positive(16)),
+            (Hook::IntegerCountTrailingZeros, vec![negative(128)], signed, positive(7)),
+            (Hook::IntegerCountTrailingZeros, vec![positive(0)], machine, positive(64)),
+            (Hook::IntegerRotateLeft, vec![positive(1), positive(7)], signed, negative(128)),
+            (Hook::IntegerRotateLeft, vec![positive(1), negative(1)], signed, negative(128)),
+            (Hook::IntegerRotateLeft, vec![positive(5), positive(16)], unsigned, positive(5)),
+            (
+                Hook::IntegerRotateRight,
+                vec![positive(1), positive(1)],
+                unsigned,
+                positive(0x8000),
+            ),
+            (Hook::IntegerReverseBytes, vec![positive(0x1234)], unsigned, positive(0x3412)),
+        ] {
+            assert_eq!(
+                fold_machine_integer_bits(hook, &operands, representation, target_width),
+                ConstantValueKind::Integer(expected),
+                "{hook:?} of {operands:?}"
             );
         }
     }

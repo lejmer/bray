@@ -34,7 +34,7 @@ trusted internal func release_preparation(pos owner: PreparedStart)
 {
     if let ?registration = owner.registration
     {
-        trusted withdraw_registration(&owner.execution.execution, registration);
+        _ = trusted withdraw_registration(&owner.execution.execution, registration);
     }
 
     trusted release_pin(trusted close_owner(owner.execution));
@@ -66,7 +66,7 @@ trusted internal func commit_preparation(
     {
         yield trusted bray.runtime.bootstrap.scheduler.register_secured(
             trusted scheduler_reference(&owner.execution.execution),
-            owner.reference.handle,
+            trusted bray.runtime.bootstrap.task.source_claim(owner.reference),
             lane,
             driver
         );
@@ -75,7 +75,7 @@ trusted internal func commit_preparation(
     {
         yield trusted register_task(
             &owner.execution.execution,
-            owner.reference.handle,
+            trusted bray.runtime.bootstrap.task.source_claim(owner.reference),
             core.atomic.load<u64, 0>(&(trusted context(owner.selected)).registration),
             lane,
             driver
@@ -141,17 +141,14 @@ trusted internal func commit_preparation(
 
     trusted authorize(&token, initial.origin);
 
-    let committed = trusted commit_start(owner.reference, token, registration, initial);
+    trusted commit_start(owner.reference, token, registration, initial);
 
-    if committed == 0
-    {
-        // The task now owns the reservation, including if its wake fails.
-        owner.registration = none;
+    // The task now owns the reservation, including if its wake fails.
+    owner.registration = none;
 
-        _ = trusted wake_reference(owner.reference, bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
-    }
+    _ = trusted wake_reference(owner.reference, bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
 
-    return committed;
+    return 0;
 }
 
 internal predicate prepared_start(owner: &PreparedStart) = view_owned(owner = &owner.selected.acquisition) &&
@@ -269,7 +266,7 @@ trusted internal func commit_start(
     pos token: bray.runtime.bootstrap.activation.Producer,
     pos registration: u64,
     pos initial: bray.runtime.bootstrap.activation.requirements.Execution
-) -> u32
+)
     requires(
         trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference),
         trusted bray.runtime.bootstrap.task.retained(owner = reference),
@@ -287,19 +284,10 @@ trusted internal func commit_start(
 {
     let root = trusted bray.runtime.bootstrap.activation.begin(token, initial.origin);
 
-    if root == 0
-    {
-        return 3;
-    }
+    let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
+    let control = guard.get();
 
-    {
-        let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
-        let control = guard.get();
+    bray.runtime.bootstrap.task.publish(control, root, initial);
 
-        control.registration = registration;
-
-        bray.runtime.bootstrap.task.publish(control, root, initial);
-    }
-
-    return 0;
+    core.atomic.store<u64, 2>(&(trusted bray.runtime.bootstrap.task.cell(reference)).scheduled, registration);
 }

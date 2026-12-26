@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task;
 
+using core.atomic;
 using core.memory;
 using core.target;
 using std.memory;
@@ -49,7 +50,7 @@ trusted internal func attach_execution(
     let mut guard = trusted lock_cell(reference);
     let control = guard.get();
 
-    if !(control.phase matches Phase.Admitted) || control.registration != 0
+    if !(control.phase matches Phase.Admitted) || core.atomic.load<u64, 1>(&slot.scheduled) != 0
     {
         trusted core.target.abort();
     }

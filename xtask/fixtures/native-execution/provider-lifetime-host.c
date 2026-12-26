@@ -107,7 +107,7 @@ typedef struct
     size_t shape_count;
 } provider_bundle;
 extern void bray_runtime_outgoing_admission(const provider_bundle*, struct provider_outcome*);
-extern uintptr_t bray_runtime_outgoing_activation(const void*, void*);
+extern uintptr_t bray_runtime_outgoing_activation(void);
 extern void bray_runtime_outgoing_discharge(const provider_bundle*);
 
 static provider_report take_primary(provider_report* report)
@@ -301,7 +301,7 @@ static void check_mixed_reports(const char* first, const char* second)
 
             bray_runtime_outgoing_admission(&bundle, &admission);
             assert(admission.state == 0);
-            reserved = bray_runtime_outgoing_activation(NULL, NULL);
+            reserved = bray_runtime_outgoing_activation();
             bray_runtime_outgoing_discharge(&bundle);
         }
 

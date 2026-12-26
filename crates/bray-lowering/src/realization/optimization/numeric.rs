@@ -46,6 +46,10 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
                     MirUnaryOperator::Negate => BoundOperator::Subtract,
                     MirUnaryOperator::BitwiseNot => BoundOperator::BitwiseNot,
                     MirUnaryOperator::Not => unreachable!("boolean negation handled above"),
+                    MirUnaryOperator::CountOnes
+                    | MirUnaryOperator::CountLeadingZeros
+                    | MirUnaryOperator::CountTrailingZeros
+                    | MirUnaryOperator::ReverseBytes => return Ok(Scalar::Overdefined),
                 };
 
                 let folded = self.context.fold_integer_unary(operator, integer, role);
@@ -181,7 +185,7 @@ fn unresolved_pair(left: Scalar, right: Scalar) -> Scalar {
     }
 }
 
-/// Returns the source operator behind a MIR operator. An overflow test has none.
+/// Returns the source operator behind a MIR operator. An overflow test and a rotation have none.
 fn bound_binary_operator(operator: MirBinaryOperator) -> Option<BoundOperator> {
     Some(match operator {
         MirBinaryOperator::Add => BoundOperator::Add,
@@ -203,7 +207,9 @@ fn bound_binary_operator(operator: MirBinaryOperator) -> Option<BoundOperator> {
         MirBinaryOperator::Exponentiate
         | MirBinaryOperator::RealExponentiate
         | MirBinaryOperator::ComplexExponentiate => BoundOperator::Exponentiate,
-        MirBinaryOperator::AddOverflows
+        MirBinaryOperator::RotateLeft
+        | MirBinaryOperator::RotateRight
+        | MirBinaryOperator::AddOverflows
         | MirBinaryOperator::SubtractOverflows
         | MirBinaryOperator::MultiplyOverflows => return None,
     })

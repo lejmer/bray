@@ -34,7 +34,6 @@ internal union Operation
     Broadcast;
     Resolve(pos cleanup_exit: Exit);
     Move(pos destination: usize);
-    Destroy;
 }
 
 @layout(c)
@@ -69,7 +68,6 @@ trusted internal predicate returned(owner: &CallAcquisition);
 trusted internal func prepare_invocation(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
     pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
-    pos description: &(bray.runtime.bootstrap.activation.Descriptor?),
     pos operation: u32,
     pos argument: usize,
     pos progress: &mut bray.runtime.bootstrap.activation.Progress,
@@ -78,46 +76,31 @@ trusted internal func prepare_invocation(
 ) -> Invocation
     requires(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
-        operation < 6,
-        operation != 3 || argument < bray.runtime.bootstrap.activation.callback.EXIT_COUNT,
-        operation != 5 || description matches ?_
+        operation < 5,
+        operation != 3 || argument < bray.runtime.bootstrap.activation.callback.EXIT_COUNT
     )
     ensures(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted authorized(owner = &result.acquisition),
         trusted outputs_owned(owner = &result.acquisition)
     )
-    borrows(execution, description, progress, records)
+    borrows(execution, progress, records)
     writes()
     uses(intrinsic)
 {
-    let (context, address) =
-    {
-        let header = trusted bray.runtime.bootstrap.activation.execution.access(cursor);
-
-        yield (
-            header.context,
-            trusted core.target.expose_address<bray.runtime.bootstrap.activation.Descriptor>(header.descriptor)
-        );
-    };
-
-    let descriptor = match description
-    {
-        case ?value { yield std.memory.address_of<bray.runtime.bootstrap.activation.Descriptor>(&value); }
-        case none
-        {
-            yield trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Descriptor>(
-                address = address
-            );
-        }
-    };
+    // The provider keeps the descriptor alive, not the cursor that leads to it.
+    let descriptor = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Descriptor>(
+        (trusted bray.runtime.bootstrap.activation.execution.access(cursor)).descriptor
+    );
 
     return
     {
         acquisition = CallAcquisition {},
         execution = std.memory.address_of<bray.runtime.bootstrap.activation.requirements.Execution>(execution),
-        descriptor = descriptor,
-        context = context,
+        descriptor = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Descriptor>(
+            address = descriptor
+        ),
+        context = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer),
         operation = selected_operation(operation, argument),
         progress = std.memory.address_of_mut<bray.runtime.bootstrap.activation.Progress>(progress),
         records = std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(records),
@@ -226,7 +209,7 @@ trusted internal func take_returned(
 }
 
 trusted internal func selected_operation(pos operation: u32, pos argument: usize) -> Operation
-    requires(operation < 6, operation != 3 || argument < bray.runtime.bootstrap.activation.callback.EXIT_COUNT)
+    requires(operation < 5, operation != 3 || argument < bray.runtime.bootstrap.activation.callback.EXIT_COUNT)
     executes(pure, total)
     uses(intrinsic)
 {
@@ -248,7 +231,6 @@ trusted internal func selected_operation(pos operation: u32, pos argument: usize
             };
         }
         case 4 { yield Operation.Move(argument); }
-        case 5 { yield Operation.Destroy; }
         case _ { yield trusted core.target.abort(); }
     };
 }
@@ -273,7 +255,7 @@ internal func resumable(pos operation: Operation) -> bool
     {
         case Resume | Cancel { yield true; }
         case Resolve(cleanup_exit) { yield !(cleanup_exit matches Exit.SynchronousDisposal); }
-        case Broadcast | Move(_) | Destroy { yield false; }
+        case Broadcast | Move(_) { yield false; }
     };
 }
 

@@ -1,18 +1,22 @@
 use bray_codegen::CodegenFailure;
 
+/// Where the body continues, after the header that the runtime uses.
+pub(crate) const FRAME_STATE_FIELD: u32 = 1;
 /// Whether the owner of the future takes the `T` out of a completed `T?`. Its offset is the same in every frame.
-const FRAME_PRESENT_COMPLETION_FIELD: u32 = 1;
+const FRAME_PRESENT_COMPLETION_FIELD: u32 = 2;
 /// Whether cancellation is requested.
-pub(crate) const FRAME_CANCELLATION_FIELD: u32 = 2;
+pub(crate) const FRAME_CANCELLATION_FIELD: u32 = 3;
 /// The completed result.
-pub(crate) const FRAME_COMPLETION_FIELD: u32 = 3;
+pub(crate) const FRAME_COMPLETION_FIELD: u32 = 4;
 
 /// Returns the fields before the storages of a frame that completes with `completion`.
 pub(super) fn frame_prefix<'context>(
     context: &'context inkwell::context::Context,
+    target: &bray_codegen::CodegenTarget,
     completion: inkwell::types::BasicTypeEnum<'context>,
-) -> [inkwell::types::BasicTypeEnum<'context>; 4] {
+) -> [inkwell::types::BasicTypeEnum<'context>; 5] {
     [
+        crate::native::activation::header_type(context, target).into(),
         context.i32_type().into(),
         context.i8_type().into(),
         context.i8_type().into(),
@@ -23,10 +27,13 @@ pub(super) fn frame_prefix<'context>(
 /// Returns the address that says whether the owner of the future takes the `T` out of a completed `T?`.
 pub(crate) fn present_completion_flag<'context>(
     context: &'context inkwell::context::Context,
+    target: &bray_codegen::CodegenTarget,
     builder: &inkwell::builder::Builder<'context>,
     frame: inkwell::values::PointerValue<'context>,
 ) -> Result<inkwell::values::PointerValue<'context>, CodegenFailure> {
-    let prefix = context.struct_type(&[context.i32_type().into(), context.i8_type().into()], false);
+    let [header, state, flag, ..] = frame_prefix(context, target, context.i8_type().into());
+
+    let prefix = context.struct_type(&[header, state, flag], false);
 
     builder
         .build_struct_gep(prefix, frame, FRAME_PRESENT_COMPLETION_FIELD, "frame.present.flag")

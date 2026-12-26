@@ -80,6 +80,33 @@ fn unproved_asserted_requirements_execute_before_declared_calls() {
 }
 
 #[test]
+fn a_member_that_ends_values_keeps_the_mark_of_its_entry_check() {
+    for body in ["return value;", "let held = box(value); return value;"] {
+        let source = format!(
+            "module application;
+            trait Source {{ func read(pos value: i32) -> i32; }}
+            impl NumberSource = i32(Source)
+            {{
+                func read(pos value: i32) -> i32
+                    requires(assert(value < 3))
+                {{ {body} }}
+            }}"
+        );
+
+        let compilation = compilation(&source);
+        let key = source_trait_callable_fulfillment_body_key(&compilation, "read");
+        let lowered = compilation.lowered_unit(key).expect("the member must lower");
+        let mir = lowered_mir(&lowered);
+
+        assert_eq!(mir.entry_checks().len(), 1, "{body}: {mir:#?}");
+
+        let direct = bray_lowering::enter_directly(mir.clone()).expect("the direct entry must fit");
+
+        assert!(direct.blocks().len() < mir.blocks().len(), "{body}: {direct:#?}");
+    }
+}
+
+#[test]
 fn unproven_ordinary_requirements_are_rejected() {
     let source = r#"
         module app;

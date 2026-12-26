@@ -1,9 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.pool;
 
-using std.numeric;
 using core.atomic;
-using core.target;
 using core.memory;
 using std.memory;
 using internal std.memory;
@@ -34,9 +32,8 @@ internal static STORAGE: Uninit<ReportDomain> = internal std.memory.store_withou
                 available = 0,
                 total = 0,
                 credits = 0,
-                storage = none,
-                next_epoch = 1,
-                remaining_epochs = std.numeric.U64_MAX - 1,
+                regions = none,
+                classes = [bray.runtime.bootstrap.storage.empty_class(); bray.runtime.bootstrap.storage.CLASS_COUNT],
             }
         ),
         constructed = core.atomic.initialize<u64>(0),
@@ -96,7 +93,9 @@ trusted internal func release() -> bool
             let mut guard = trusted lock();
             let pool = guard.get();
 
-            if pool.credits != 0 || pool.available != pool.total || !bray.runtime.bootstrap.storage.can_release(pool)
+            if pool.credits != 0 || pool.available != pool.total || !bray.runtime.bootstrap.storage.blocks_released(
+                &pool.*
+            )
             {
                 return false;
             }
@@ -106,8 +105,8 @@ trusted internal func release() -> bool
                 none
             );
 
-            let storage = std.memory.replace<(std.memory.RawBuffer<bray.runtime.bootstrap.storage.Shape>?)>(
-                &mut pool.storage,
+            let regions = std.memory.replace<(std.memory.RawBuffer<std.memory.RawBuffer<u8>>?)>(
+                &mut pool.regions,
                 none
             );
 
@@ -115,7 +114,9 @@ trusted internal func release() -> bool
             pool.available = 0;
             pool.total = 0;
 
-            yield (slabs, storage);
+            pool.classes = [bray.runtime.bootstrap.storage.empty_class(); bray.runtime.bootstrap.storage.CLASS_COUNT];
+
+            yield (slabs, regions);
         };
     }
 
@@ -124,15 +125,7 @@ trusted internal func release() -> bool
 
     let pool = guard.get();
 
-    return pool.slabs matches none && pool.storage matches none && pool.credits == 0;
-}
-
-trusted internal func identity() -> usize
-    uses(intrinsic)
-{
-    return trusted core.target.expose_address<Uninit<ReportDomain>>(
-        std.memory.address_of<Uninit<ReportDomain>>(bray.runtime.bootstrap.domain.pool_storage())
-    );
+    return pool.slabs matches none && pool.regions matches none && pool.credits == 0;
 }
 
 trusted internal func report_constructed()

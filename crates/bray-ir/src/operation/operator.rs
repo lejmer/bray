@@ -7,6 +7,14 @@ pub enum MirUnaryOperator {
     Not,
     /// Bitwise complement.
     BitwiseNot,
+    /// The number of one bits in an integer.
+    CountOnes,
+    /// The number of zero bits above the highest one bit of an integer, or its bit width when it is zero.
+    CountLeadingZeros,
+    /// The number of zero bits below the lowest one bit of an integer, or its bit width when it is zero.
+    CountTrailingZeros,
+    /// The integer whose bytes are in the opposite order.
+    ReverseBytes,
 }
 
 /// Typed binary operation selected during lowering.
@@ -54,6 +62,10 @@ pub enum MirBinaryOperator {
     ShiftLeft,
     /// Right shift.
     ShiftRight,
+    /// Left rotation of an integer by a count reduced modulo the bit width.
+    RotateLeft,
+    /// Right rotation of an integer by a count reduced modulo the bit width.
+    RotateRight,
     /// Whether the exact sum of two integers of one type is outside that type.
     AddOverflows,
     /// Whether the exact difference of two integers of one type is outside that type.
