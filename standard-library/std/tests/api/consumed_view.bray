@@ -109,7 +109,7 @@ impl PrintJob = Print(Job)
     {
         self.pages += extra;
 
-        return[self.pages; 5];
+        return [self.pages; 5];
     }
 
     consume func check() -> Result<usize, usize>
@@ -152,7 +152,7 @@ impl ScanJob = Scan(Job)
     {
         self.pages += extra * 2;
 
-        return[self.pages; 5];
+        return [self.pages; 5];
     }
 
     consume func check() -> Result<usize, usize>
@@ -191,7 +191,7 @@ impl PauseJob = Pause(Job)
 
     consume mut func rewrite(pos extra: usize) -> [usize; 5]
     {
-        return[extra; 5];
+        return [extra; 5];
     }
 
     consume func check() -> Result<usize, usize>

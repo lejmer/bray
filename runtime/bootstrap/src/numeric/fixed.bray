@@ -157,7 +157,7 @@ internal func multiply(
     let real = sum(&ac, &bd);
     let imaginary = sum(&ad, &bc);
 
-    return[
+    return [
         bray.runtime.bootstrap.numeric.format.encode_finite(format, real.negative, &real.words[..], real.scale),
         bray.runtime.bootstrap.numeric.format.encode_finite(
             format,
@@ -279,5 +279,5 @@ internal func divide(
         return none;
     }
 
-    return[divide_component(format, &real, &divisor), divide_component(format, &imaginary, &divisor)];
+    return [divide_component(format, &real, &divisor), divide_component(format, &imaginary, &divisor)];
 }

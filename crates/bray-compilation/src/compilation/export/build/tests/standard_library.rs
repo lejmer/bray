@@ -2203,9 +2203,7 @@ fn names_the_overflowing_index(condition: &bray_diagnostics::DiagnosticCondition
 
 #[test]
 fn standard_unstable_sort_specializes_for_fixed_arrays() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
+    let compilation = memory_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/order/ordering.bray"),
         include_str!("../../../../../../../standard-library/std/src/order/sequence.bray"),
         r#"

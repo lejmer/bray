@@ -1,5 +1,6 @@
 trusted internal module std.collection.ring;
 
+using internal std.collection;
 using std.memory;
 using std.numeric;
 using std.order;
@@ -182,6 +183,34 @@ trusted internal func take_back<T>(pos storage: &mut std.memory.SlotBuffer<T, Ri
     storage.occupancy.count -= 1;
 
     return value;
+}
+
+/// Returns the values in their order, after moving them if they continue at the first slot.
+trusted internal func align_values<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>) -> &mut [T]
+{
+    let head: usize = storage.occupancy.head;
+    let count: usize = storage.occupancy.count;
+    let contiguous: usize = storage.slots.capacity - head;
+
+    if count <= contiguous
+    {
+        return internal std.memory.borrow_slots_mut<T>(&mut storage.slots, from = head, count = count);
+    }
+
+    let continued: usize = count - contiguous;
+
+    internal std.memory.shift_slots<T>(&mut storage.slots, from = head, to = continued, count = contiguous);
+    storage.occupancy.head = 0;
+
+    let values: &mut [T] = internal std.memory.borrow_slots_mut<T>(&mut storage.slots, from = 0, count = count);
+
+    // The last values are in front of the first ones. Reversing both groups and then all values exchanges the groups.
+    internal std.collection.reverse_values<T>(&mut values[..continued]);
+
+    internal std.collection.reverse_values<T>(&mut values[continued..]);
+    internal std.collection.reverse_values<T>(&mut values.*);
+
+    return values;
 }
 
 /// Moves the values to new memory, where they start at the first slot. The capacity must be enough for all of them.

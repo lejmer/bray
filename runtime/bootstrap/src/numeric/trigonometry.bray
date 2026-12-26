@@ -187,7 +187,7 @@ trusted internal func sine_cosine(
 {
     if angle.kind != 0
     {
-        return[
+        return [
             bray.runtime.bootstrap.numeric.number.special(2, false),
             bray.runtime.bootstrap.numeric.number.special(2, false)
         ];
@@ -195,7 +195,7 @@ trusted internal func sine_cosine(
 
     if bray.runtime.bootstrap.numeric.number.is_zero(angle)
     {
-        return[
+        return [
             bray.runtime.bootstrap.numeric.number.integer(1),
             bray.runtime.bootstrap.numeric.number.zero(angle.negative)
         ];
@@ -343,18 +343,18 @@ trusted internal func sine_cosine(
 
     if quadrant == 1
     {
-        return[bray.runtime.bootstrap.numeric.number.negate(&s), c];
+        return [bray.runtime.bootstrap.numeric.number.negate(&s), c];
     }
 
     if quadrant == 2
     {
-        return[bray.runtime.bootstrap.numeric.number.negate(&c), bray.runtime.bootstrap.numeric.number.negate(&s)];
+        return [bray.runtime.bootstrap.numeric.number.negate(&c), bray.runtime.bootstrap.numeric.number.negate(&s)];
     }
 
     if quadrant == 3
     {
-        return[s, bray.runtime.bootstrap.numeric.number.negate(&c)];
+        return [s, bray.runtime.bootstrap.numeric.number.negate(&c)];
     }
 
-    return[c, s];
+    return [c, s];
 }

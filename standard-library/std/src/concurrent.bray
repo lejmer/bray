@@ -46,7 +46,7 @@ async func all<T, const N: usize>(pos computations: [Future<T>; N]) -> [RunResul
         }
     ];
 
-    return[
+    return [
         each task in move tasks
         {
             yield await task.join();

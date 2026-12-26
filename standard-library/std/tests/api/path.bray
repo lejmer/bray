@@ -144,11 +144,11 @@ trusted func native_paths_preserve_non_utf8_units() -> Result<unit, std.path.Pat
 
     let bytes: bytes<2> = if width == 2
     {
-        yield[0, 216];
+        yield [0, 216];
     }
     else
     {
-        yield[255, 0];
+        yield [255, 0];
     };
 
     let native: std.path.NativeText = try internal std.path.native_text_from_bytes(&bytes[0..width]);

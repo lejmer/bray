@@ -2,7 +2,7 @@
 
 use bray_diagnostics::DiagnosticKind;
 
-use super::fixtures::{compilation, execution_consumer};
+use super::fixtures::{compilation, execution_consumer, memory_library_compilation};
 
 const PROVIDER: &str = r#"
     module tools;
@@ -72,5 +72,34 @@ fn a_call_that_the_body_in_another_package_can_run_is_accepted() {
         "example.package.tools.borrowed(bytes);",
     ] {
         assert_eq!(errors(body), [], "{body}");
+    }
+}
+
+#[test]
+fn a_generic_body_that_measures_a_type_cannot_get_a_slice() {
+    let library = memory_library_compilation([]);
+
+    for query in [
+        "size_of<T>()",
+        "align_of<T>()",
+        "stride_of<T>()",
+        "layout_of<T>(count = 1)",
+    ] {
+        let consumer = execution_consumer(
+            &library,
+            &format!(
+                "module app; using std.memory;
+                func measure<T>() {{ _ = std.memory.{query}; }}
+                func run() {{ measure<[u8]>(); measure<u8>(); }}"
+            ),
+        );
+
+        let errors = consumer
+            .check_diagnostics()
+            .errors()
+            .map(|error| error.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(errors, [DiagnosticKind::CheckingInvalidStoredType], "{query}");
     }
 }

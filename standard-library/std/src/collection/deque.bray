@@ -273,6 +273,16 @@ impl DequeOrderedSequence = Deque<T>(std.order.OrderedSequence)
     {
         swap_deque_elements<T>(&mut self, left = left, right = right);
     }
+
+    mut func sort_stable()
+    {
+        internal std.collection.ring.align_values<T>(&mut self.storage).sort_stable();
+    }
+
+    mut func sort_unstable()
+    {
+        internal std.collection.ring.align_values<T>(&mut self.storage).sort_unstable();
+    }
 }
 
 struct DequeReadCursor<T>
