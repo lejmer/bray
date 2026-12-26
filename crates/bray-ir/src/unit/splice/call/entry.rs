@@ -38,6 +38,52 @@ pub fn inline_call(
     caller_types: &BTreeMap<TypeId, TypeId>,
     passing: MirInlineParameters<'_>,
 ) -> Result<Option<MirUnit>, MirCapacityError> {
+    let unchanged = BTreeMap::new();
+
+    let Some(Spliced { mut builder, caller_ids, .. }) =
+        splice_call(caller, site, callee, concrete_types, caller_types, &unchanged, passing)?
+    else {
+        return Ok(None);
+    };
+
+    if let Some(descriptor) = caller.frame_descriptor() {
+        let mut descriptor = descriptor.clone();
+
+        descriptor.remap_local_ids(&caller_ids);
+        builder.set_frame_descriptor(descriptor);
+    }
+
+    let inlined = builder.finish(caller_ids.block(caller.entry()));
+
+    if let Err(error) = inlined.validate() {
+        panic!(
+            "call splice must preserve valid MIR for caller {:?}, callee {:?}, site {:?}: {error}",
+            caller.key(),
+            callee.key(),
+            site
+        );
+    }
+
+    Ok(Some(inlined))
+}
+
+/// A caller with the body of its callee, before its descriptor and entry are set.
+pub(super) struct Spliced<'types> {
+    pub(super) builder: MirUnitBuilder,
+    pub(super) caller_ids: LocalIds<'types>,
+    pub(super) callee_ids: LocalIds<'types>,
+}
+
+/// Copies both bodies into one and connects them at the call. Returns `None` when the callee can't replace the call.
+pub(super) fn splice_call<'types>(
+    caller: &MirUnit,
+    site: MirOperationId,
+    callee: &MirUnit,
+    concrete_types: &'types BTreeMap<TypeId, TypeId>,
+    caller_types: &BTreeMap<TypeId, TypeId>,
+    unchanged_types: &'types BTreeMap<TypeId, TypeId>,
+    passing: MirInlineParameters<'types>,
+) -> Result<Option<Spliced<'types>>, MirCapacityError> {
     let scalar_parameters = matches!(passing, MirInlineParameters::Scalar);
 
     let Some((call_block_id, call_block)) =
@@ -81,8 +127,7 @@ pub fn inline_call(
     }
 
     let mut builder = MirUnitBuilder::for_reconstruction(caller);
-    let unchanged_types = BTreeMap::new();
-    let mut caller_ids = LocalIds::new(caller, &unchanged_types);
+    let mut caller_ids = LocalIds::new(caller, unchanged_types);
     let mut callee_ids = LocalIds::new(callee, concrete_types);
     let source = operation.source().clone();
 
@@ -179,18 +224,7 @@ pub fn inline_call(
     remap_terminator(&mut continuation, &caller_ids);
     builder.set_terminator(join, call_block.terminator().source().clone(), continuation);
 
-    let inlined = builder.finish(caller_ids.block(caller.entry()));
-
-    if let Err(error) = inlined.validate() {
-        panic!(
-            "call splice must preserve valid MIR for caller {:?}, callee {:?}, site {:?}: {error}",
-            caller.key(),
-            callee.key(),
-            site
-        );
-    }
-
-    Ok(Some(inlined))
+    Ok(Some(Spliced { builder, caller_ids, callee_ids }))
 }
 
 #[expect(
@@ -366,10 +400,12 @@ fn body_is_compatible(
     types: &BTreeMap<TypeId, TypeId>,
     exits: InlineExits<'_>,
 ) -> bool {
-    matches!(caller.kind(), MirUnitKind::Synchronous)
-        && matches!(callee.kind(), MirUnitKind::Synchronous)
-        && caller.frame_descriptor().is_none()
-        && callee.frame_descriptor().is_none()
+    let merges_frames = matches!(
+        (caller.kind(), callee.kind()),
+        (MirUnitKind::ProtectedAsyncFrame(_), MirUnitKind::ProtectedAsyncFrame(_))
+    );
+
+    (merges_frames || matches!(callee.kind(), MirUnitKind::Synchronous))
         && callee.cleanup_continuation().is_none()
         && kind == MirBlockKind::Ordinary
         && callee.block(callee.entry()).expect("callee entry").parameters().is_empty()
@@ -389,9 +425,8 @@ fn body_is_compatible(
             MirTerminatorKind::PropagatePanic { .. } | MirTerminatorKind::PropagateCancellation { .. } => {
                 exits.failure.is_some()
             }
-            MirTerminatorKind::Suspend { .. }
-            | MirTerminatorKind::ForwardRunResult { .. }
-            | MirTerminatorKind::InlineAssembly(_) => false,
+            MirTerminatorKind::Suspend { .. } => merges_frames,
+            MirTerminatorKind::ForwardRunResult { .. } | MirTerminatorKind::InlineAssembly(_) => false,
             _ => true,
         })
         && body_supports_type_substitution(callee, types)

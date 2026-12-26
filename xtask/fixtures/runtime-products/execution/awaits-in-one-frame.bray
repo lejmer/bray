@@ -1,0 +1,294 @@
+module awaits_in_one_frame;
+
+using core.atomic;
+using std.task;
+using std.testing;
+
+// Async functions that wait inside the frame of their caller. Their values, effects, panics, cancellation and cleanup
+// must stay as they are in a frame of their own.
+static STEPS: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static STARTED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+// Appends one digit to the order of what happened.
+func record(pos step: usize)
+{
+    core.atomic.store<usize, 2>(&STEPS, core.atomic.load<usize, 1>(&STEPS) * 10 + step);
+}
+
+func recorded(pos expected: usize)
+{
+    assert(core.atomic.load<usize, 1>(&STEPS) == expected, "the steps ran in another order");
+    core.atomic.store<usize, 2>(&STEPS, 0);
+}
+
+struct Mark
+{
+    step: usize;
+
+    destruct()
+    {
+        record(self.step);
+    }
+}
+
+struct Large
+{
+    mut items: [usize; 32];
+}
+
+async func add_later(pos left: usize, pos right: usize) -> usize
+{
+    await std.task.yield_now();
+
+    return left + right;
+}
+
+async func add_twice(pos value: usize) -> usize
+{
+    let local = Mark
+    {
+        step = 1
+    };
+
+    let first = await add_later(value, 1);
+
+    record(2);
+
+    return await add_later(first, 1);
+}
+
+async func sometimes(pos round: usize) -> usize
+{
+    if round % 2 == 0
+    {
+        let mark = Mark
+        {
+            step = 3
+        };
+
+        await std.task.yield_now();
+        record(4);
+
+        return round;
+    }
+
+    return await add_later(round, 0);
+}
+
+async func change(pos value: &mut Large)
+{
+    value.items[7] += 1;
+    await std.task.yield_now();
+    value.items[7] += value.items[8];
+}
+
+async func fill(pos amount: usize) -> Large
+{
+    let result = Large
+    {
+        items = [amount; 32]
+    };
+
+    await std.task.yield_now();
+
+    return result;
+}
+
+async func pass(pos mark: Mark) -> Mark
+{
+    await std.task.yield_now();
+    record(5);
+
+    return mark;
+}
+
+async func fail(pos mark: Mark, pos early: bool) -> usize
+{
+    let local = Mark
+    {
+        step = 5
+    };
+
+    if early
+    {
+        panic("a function fails before it waits");
+    }
+
+    await std.task.yield_now();
+    panic("a function fails after it waited");
+}
+
+async func fail_in_caller(pos early: bool) -> usize
+{
+    let local = Mark
+    {
+        step = 7
+    };
+
+    return (await fail(
+        Mark
+        {
+            step = 6
+        },
+        early
+    )) + 1;
+}
+
+async func failure_reaches_caller(pos early: bool) -> bool
+{
+    let failed: Result<usize, PanicReport> = catch
+    {
+        yield await fail_in_caller(early);
+    };
+
+    return match consume failed
+    {
+        case Ok(_) { yield false; }
+        case Error(_) { yield true; }
+    };
+}
+
+async func wait_forever(pos step: usize)
+{
+    let mark = Mark
+    {
+        step = step
+    };
+
+    core.atomic.store<u32, 2>(&STARTED, core.atomic.load<u32, 1>(&STARTED) + 1);
+
+    loop
+    {
+        await std.task.yield_now();
+    }
+}
+
+async func wait_in_callee()
+{
+    let mark = Mark
+    {
+        step = 8
+    };
+
+    await wait_forever(9);
+}
+
+async func own_task_while_waiting()
+{
+    let mark = Mark
+    {
+        step = 2
+    };
+
+    let task: Task<unit> = wait_forever(1).start();
+
+    loop
+    {
+        await std.task.yield_now();
+    }
+}
+
+async func call_owner_of_task()
+{
+    let mark = Mark
+    {
+        step = 3
+    };
+
+    await own_task_while_waiting();
+}
+
+// Both functions own a task while the inner one waits.
+async func own_task_and_call_owner()
+{
+    let task: Task<unit> = wait_forever(4).start();
+
+    await own_task_while_waiting();
+}
+
+async func started(pos count: u32)
+{
+    while core.atomic.load<u32, 1>(&STARTED) < count
+    {
+        await std.task.yield_now();
+    }
+
+    core.atomic.store<u32, 2>(&STARTED, 0);
+}
+
+async func sum_to(pos count: usize) -> usize
+{
+    if count == 0
+    {
+        await std.task.yield_now();
+
+        return 0;
+    }
+
+    return count + await sum_to(count - 1);
+}
+
+async func main()
+{
+    assert((await add_twice(1)) == 3);
+    recorded(21);
+
+    // Each round enters the same callee again, on another way through it.
+    let mut sum: usize = 0;
+
+    let rounds: usize = 5;
+
+    for round in 0..rounds
+    {
+        sum += await sometimes(round);
+    }
+
+    assert(sum == 10);
+    recorded(434343);
+
+    let mut large = await fill(3);
+
+    await change(&mut large);
+    assert(large.items[7] == 7 && large.items[31] == 3);
+
+    {
+        let mark = await pass(
+            Mark
+            {
+                step = 6
+            }
+        );
+
+        record(7);
+    }
+
+    recorded(576);
+
+    assert(await failure_reaches_caller(true), "the panic did not reach the catch boundary");
+    recorded(567);
+
+    assert(await failure_reaches_caller(false), "the panic did not reach the catch boundary");
+    recorded(567);
+
+    let nested: Task<unit> = wait_in_callee().start();
+
+    await started(1);
+    std.testing.assert_cancelled<unit>(await nested.cancel());
+    recorded(98);
+
+    let owner: Task<unit> = call_owner_of_task().start();
+
+    await started(1);
+    std.testing.assert_cancelled<unit>(await owner.cancel());
+    recorded(123);
+
+    let owners: Task<unit> = own_task_and_call_owner().start();
+
+    await started(2);
+    std.testing.assert_cancelled<unit>(await owners.cancel());
+    assert(core.atomic.load<usize, 1>(&STEPS) > 99, "a task that a waiting function owns did not end");
+    core.atomic.store<usize, 2>(&STEPS, 0);
+
+    assert((await sum_to(500)) == 125250);
+}

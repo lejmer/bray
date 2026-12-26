@@ -108,6 +108,15 @@ impl MirFrameRetention {
         self
     }
 
+    /// Adds the requirements of the frame that waits together with this one.
+    pub(crate) fn with_requirements_of(mut self, other: &Self) -> Self {
+        for (requirements, added) in self.lane_requirements.iter_mut().zip(other.lane_requirements) {
+            *requirements = ExecutionLaneRequirement::set(requirements.iter().chain(added).copied());
+        }
+
+        self
+    }
+
     pub(crate) fn remap_local_ids(&mut self, mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping) {
         self.broadcast = mappings.block(self.broadcast);
     }
@@ -176,48 +185,47 @@ impl MirFrameDescriptor {
         }
     }
 
+    /// Returns a descriptor with other states. It has no entry for a cleanup whose state is missing.
+    pub(crate) fn with_states(&self, states: impl IntoIterator<Item = MirFrameState>) -> Self {
+        let states = shared_slice(states);
+        let kept = |id: &MirFrameStateId| states.iter().any(|state: &MirFrameState| state.state == *id);
+
+        Self {
+            completion_state: self.completion_state.filter(kept),
+            synchronous_disposal: self.synchronous_disposal.filter(kept),
+            states,
+            ..self.clone()
+        }
+    }
+
     /// Returns a descriptor without some states that nothing enters anymore, and the new identities of the others.
     pub(crate) fn without_states(
         &self,
         removed: &BTreeSet<MirFrameStateId>,
     ) -> (Self, BTreeMap<MirFrameStateId, MirFrameStateId>) {
-        let mut renumbered = BTreeMap::new();
+        let kept = self.states.iter().filter(|state| !removed.contains(&state.state));
 
-        let states = self
-            .states
-            .iter()
-            .filter(|state| !removed.contains(&state.state))
+        let renumbered = kept
+            .clone()
             .enumerate()
             .map(|(ordinal, state)| {
                 let ordinal = crate::id::compact_slot(ordinal).expect("fewer states than before fit their identities");
-                let id = MirFrameStateId::new(ordinal);
 
-                renumbered.insert(state.state, id);
-
-                MirFrameState { state: id, ..state.clone() }
+                (state.state, MirFrameStateId::new(ordinal))
             })
-            .collect();
+            .collect::<BTreeMap<_, _>>();
 
-        let kept = |state: MirFrameStateId| *renumbered.get(&state).expect("a frame keeps its cleanup entries");
+        let states = kept.map(|state| MirFrameState { state: renumbered[&state.state], ..state.clone() });
+        let entry = |state: MirFrameStateId| *renumbered.get(&state).expect("a frame keeps its cleanup entries");
 
         let descriptor = Self {
-            completion_state: self.completion_state.map(kept),
-            synchronous_disposal: self.synchronous_disposal.map(kept),
-            states,
+            completion_state: self.completion_state.map(entry),
+            synchronous_disposal: self.synchronous_disposal.map(entry),
+            states: shared_slice(states),
             ..self.clone()
         };
 
         (descriptor, renumbered)
-    }
-
-    /// Returns a descriptor of a frame that only starts.
-    pub(crate) fn with_only_first_state(&self) -> Self {
-        Self {
-            completion_state: None,
-            synchronous_disposal: None,
-            states: Arc::from([self.states[0].clone()]),
-            ..self.clone()
-        }
     }
 
     /// Creates a descriptor from a nonempty state table with unique entries and

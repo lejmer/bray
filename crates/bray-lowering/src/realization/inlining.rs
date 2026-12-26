@@ -4,10 +4,11 @@ use bray_bound_tree::BoundCallResult;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirInlineParameters, MirOperand, MirOperationId,
-    MirOperationKind, MirStorageKind, MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitKey, MirUnitKind,
-    inline_call, prune_cleanup, reconstruct_reachable,
+    MirOperationKind, MirRuntimeReference, MirStorageKind, MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitKey,
+    MirUnitKind, awaited_calls, inline_call, merge_awaited_call, prune_cleanup, reconstruct_reachable,
 };
 use bray_mir_construction::MirConstructionCapability;
+use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::{CallableAbi, TypeData, TypeId};
 
 use super::{InlineSitePolicy, InliningContext, simplify_concrete_mir};
@@ -33,14 +34,18 @@ pub fn inline_concrete_mir<C: InliningContext>(
     base: &MirUnit,
     policy: InlineSitePolicy,
 ) -> Result<Option<MirUnit>, C::Error> {
-    if !matches!(base.key(), MirUnitKey::Bound(_) | MirUnitKey::ImportedExecutable(_))
-        || !matches!(base.kind(), MirUnitKind::Synchronous)
-        || base.frame_descriptor().is_some()
-    {
+    if !matches!(base.key(), MirUnitKey::Bound(_) | MirUnitKey::ImportedExecutable(_)) {
         return Ok(None);
     }
 
-    if !context.signature(owner)?.panic_report_context {
+    let expands = match base.kind() {
+        MirUnitKind::Synchronous => context.signature(owner)?.panic_report_context,
+        // A frame publishes its reports.
+        MirUnitKind::ProtectedAsyncFrame(_) => true,
+        MirUnitKind::ExecutableHost(_) => false,
+    };
+
+    if !expands {
         return Ok(None);
     }
 
@@ -52,6 +57,21 @@ pub fn inline_concrete_mir<C: InliningContext>(
     let (body, changed) = inliner.expand_calls(owner, base.clone(), &mut stack, 0, &mut remaining)?;
 
     Ok(changed.then_some(body))
+}
+
+/// Returns the calls whose callees can become part of a body. The awaited ones of a frame come first, because they save
+/// the most.
+fn call_sites(body: &MirUnit) -> Vec<(MirOperationId, &MirCall)> {
+    let operations = body.blocks().iter().flat_map(|block| block.operations());
+
+    let calls = operations.filter_map(|id| match body.operation(*id).expect("valid call site").kind() {
+        MirOperationKind::Call(call) if matches!(call.result(), BoundCallResult::Immediate(_)) => {
+            Some((*id, call.as_ref()))
+        }
+        _ => None,
+    });
+
+    awaited_calls(body).chain(calls).collect()
 }
 
 struct Inliner<'context, C> {
@@ -82,117 +102,84 @@ impl<C: InliningContext> Inliner<'_, C> {
 
             let mut replacement = None;
 
-            'sites: for (_, block) in body.blocks_with_ids() {
-                for operation_id in block.operations() {
-                    self.context.check_cancelled()?;
+            for (operation_id, call) in call_sites(&body) {
+                self.context.check_cancelled()?;
 
-                    let operation = body.operation(*operation_id).expect("valid call site");
-
-                    let MirOperationKind::Call(call) = operation.kind() else {
-                        continue;
-                    };
-
-                    if call.arguments().len().max(1) > *remaining {
-                        continue;
-                    }
-
-                    if self.policy == InlineSitePolicy::ConstantArguments
-                        && (call.arguments().is_empty()
-                            || call.arguments().iter().any(|argument| {
-                                !matches!(argument.value(), MirOperand::Constant { .. } | MirOperand::Immediate { .. })
-                            }))
-                    {
-                        continue;
-                    }
-
-                    let Some(callee) = self.inline_callee(owner, *operation_id, call)? else {
-                        continue;
-                    };
-
-                    let callee_key = self.context.instance_key(&callee);
-
-                    if stack.contains(&callee_key) {
-                        continue;
-                    }
-
-                    let base = self.context.prepared_body(&callee)?;
-
-                    let cost = (base.operations().len().max(base.blocks().len()) + call.arguments().len()).max(1);
-
-                    if cost > *remaining {
-                        continue;
-                    }
-
-                    let mut tentative = *remaining - cost;
-
-                    stack.push(callee_key);
-
-                    let expanded = self.expand_calls(&callee, base, stack, depth + 1, &mut tentative);
-
-                    stack.pop();
-
-                    let (expanded, nested_changed) = expanded?;
-
-                    let expanded = if nested_changed {
-                        let simplified = simplify_concrete_mir(self.context, &callee, &expanded)?;
-
-                        reconstruct_reachable(MirConstructionCapability::obtain(), &simplified)?.0
-                    } else {
-                        expanded
-                    };
-
-                    let Some(inline_body) = self.inline_body_types(&callee, &expanded)? else {
-                        continue;
-                    };
-
-                    let (concrete_types, callables) = match inline_body {
-                        InlineBody::Scalar(types) => (types, None),
-                        InlineBody::Stored(types) => {
-                            (types, Some(self.context.concrete_callables(&callee, &expanded)?))
-                        }
-                    };
-
-                    let passing = match &callables {
-                        None => MirInlineParameters::Scalar,
-                        Some(callables) => MirInlineParameters::Stored { callables },
-                    };
-
-                    for argument in call.arguments() {
-                        let ty = body.operand_type(argument.value()).expect("checked call argument");
-
-                        if let std::collections::btree_map::Entry::Vacant(entry) = caller_types.entry(ty) {
-                            entry.insert(self.context.concrete_type(owner, ty)?);
-                        }
-                    }
-
-                    let Some(spliced) = inline_call(
-                        MirConstructionCapability::obtain(),
-                        &body,
-                        *operation_id,
-                        &expanded,
-                        &concrete_types,
-                        &caller_types,
-                        passing,
-                    )?
-                    else {
-                        continue;
-                    };
-
-                    let inserted = spliced
-                        .operations()
-                        .len()
-                        .saturating_sub(body.operations().len())
-                        .max(spliced.blocks().len().saturating_sub(body.blocks().len()));
-
-                    let extra = inserted.saturating_sub(*remaining - tentative);
-
-                    if extra > tentative {
-                        continue;
-                    }
-
-                    replacement = Some((spliced, tentative - extra));
-                    break 'sites;
+                if call.arguments().len().max(1) > *remaining {
+                    continue;
                 }
+
+                if self.policy == InlineSitePolicy::ConstantArguments
+                    && (call.arguments().is_empty()
+                        || call.arguments().iter().any(|argument| {
+                            !matches!(argument.value(), MirOperand::Constant { .. } | MirOperand::Immediate { .. })
+                        }))
+                {
+                    continue;
+                }
+
+                let Some(callee) = self.inline_callee(owner, operation_id, call)? else {
+                    continue;
+                };
+
+                let callee_key = self.context.instance_key(&callee);
+
+                if stack.contains(&callee_key) {
+                    continue;
+                }
+
+                let base = self.context.prepared_body(&callee)?;
+
+                let cost = (base.operations().len().max(base.blocks().len()) + call.arguments().len()).max(1);
+
+                if cost > *remaining {
+                    continue;
+                }
+
+                let mut tentative = *remaining - cost;
+
+                stack.push(callee_key);
+
+                let expanded = self.expand_calls(&callee, base, stack, depth + 1, &mut tentative);
+
+                stack.pop();
+
+                let (expanded, nested_changed) = expanded?;
+
+                let expanded = if nested_changed {
+                    let simplified = simplify_concrete_mir(self.context, &callee, &expanded)?;
+
+                    reconstruct_reachable(MirConstructionCapability::obtain(), &simplified)?.0
+                } else {
+                    expanded
+                };
+
+                for argument in call.arguments() {
+                    let ty = body.operand_type(argument.value()).expect("checked call argument");
+
+                    if let std::collections::btree_map::Entry::Vacant(entry) = caller_types.entry(ty) {
+                        entry.insert(self.context.concrete_type(owner, ty)?);
+                    }
+                }
+
+                let Some(spliced) = self.splice(&body, operation_id, &callee, &expanded, &caller_types)? else {
+                    continue;
+                };
+
+                let inserted = spliced
+                    .operations()
+                    .len()
+                    .saturating_sub(body.operations().len())
+                    .max(spliced.blocks().len().saturating_sub(body.blocks().len()));
+
+                let extra = inserted.saturating_sub(*remaining - tentative);
+
+                if extra > tentative {
+                    continue;
+                }
+
+                replacement = Some((spliced, tentative - extra));
+                break;
             }
 
             let Some((spliced, next_remaining)) = replacement else {
@@ -212,6 +199,62 @@ impl<C: InliningContext> Inliner<'_, C> {
         Ok((body, changed))
     }
 
+    /// Puts the body of a callee where one operation calls it. Returns `None` when the body does not fit there.
+    fn splice(
+        &self,
+        body: &MirUnit,
+        site: MirOperationId,
+        callee: &C::Instance,
+        expanded: &MirUnit,
+        caller_types: &BTreeMap<TypeId, TypeId>,
+    ) -> Result<Option<MirUnit>, C::Error> {
+        let capability = MirConstructionCapability::obtain();
+
+        if matches!(expanded.kind(), MirUnitKind::ProtectedAsyncFrame(_)) {
+            let Some(types) = self.frame_body_types(callee, expanded)? else {
+                return Ok(None);
+            };
+
+            let callables = self.context.concrete_callables(callee, expanded)?;
+            let propagation = MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, body.target().runtime_abi());
+
+            return Ok(merge_awaited_call(
+                capability,
+                body,
+                site,
+                expanded,
+                &types,
+                caller_types,
+                &callables,
+                propagation,
+            )?);
+        }
+
+        let Some(inline_body) = self.inline_body_types(callee, expanded)? else {
+            return Ok(None);
+        };
+
+        let (concrete_types, callables) = match inline_body {
+            InlineBody::Scalar(types) => (types, None),
+            InlineBody::Stored(types) => (types, Some(self.context.concrete_callables(callee, expanded)?)),
+        };
+
+        let passing = match &callables {
+            None => MirInlineParameters::Scalar,
+            Some(callables) => MirInlineParameters::Stored { callables },
+        };
+
+        Ok(inline_call(
+            capability,
+            body,
+            site,
+            expanded,
+            &concrete_types,
+            caller_types,
+            passing,
+        )?)
+    }
+
     fn inline_callee(
         &self,
         owner: &C::Instance,
@@ -219,7 +262,6 @@ impl<C: InliningContext> Inliner<'_, C> {
         call: &MirCall,
     ) -> Result<Option<C::Instance>, C::Error> {
         if !matches!(call.target(), MirCallTarget::Direct(reference) if reference.abi() == CallableAbi::Bray)
-            || !matches!(call.result(), BoundCallResult::Immediate(_))
             || call.is_cleanup()
             || call.conversion().is_some()
         {
@@ -244,6 +286,37 @@ impl<C: InliningContext> Inliner<'_, C> {
         }
 
         Ok(Some(callee))
+    }
+
+    /// Returns the types of a frame body that means the same in every frame.
+    fn frame_body_types(
+        &self,
+        instance: &C::Instance,
+        body: &MirUnit,
+    ) -> Result<Option<BTreeMap<TypeId, TypeId>>, C::Error> {
+        if self.context.has_substitution_bindings(instance) {
+            return Ok(None);
+        }
+
+        let mut types = BTreeMap::new();
+
+        for ty in body.referenced_types() {
+            if self.context.concrete_type(instance, ty)? != ty {
+                return Ok(None);
+            }
+
+            types.insert(ty, ty);
+        }
+
+        let belongs_to_instance = body.operations().iter().any(|operation| match operation.kind() {
+            MirOperationKind::Call(call) => call.trait_dispatch().is_some(),
+            MirOperationKind::Host(_)
+            | MirOperationKind::AnonymousCallable(_)
+            | MirOperationKind::DeclaredCallable(_) => true,
+            _ => false,
+        });
+
+        Ok((!belongs_to_instance).then_some(types))
     }
 
     fn inline_body_types(&self, instance: &C::Instance, body: &MirUnit) -> Result<Option<InlineBody>, C::Error> {

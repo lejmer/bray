@@ -224,6 +224,47 @@ mod tests {
     }
 
     #[test]
+    fn a_function_that_waits_runs_in_the_frame_of_its_caller() {
+        let release = crate::BuildConfiguration::Release.codegen_options();
+
+        let frames = |body: &str| {
+            let source = format!(
+                r#"
+                    module app;
+
+                    async func work() {{}}
+
+                    async func waits(pos value: bool) -> bool
+                    {{
+                        try await work().start().join();
+
+                        return value;
+                    }}
+
+                    async func main() {{ {body} }}
+                "#
+            );
+
+            let compilation =
+                crate::test_support::compilation_with_product(&source, bray_symbols::ProductKind::Executable);
+
+            let reachability = reachability_for_compilation(&compilation, release);
+            let instances = reachability.graph().instances().iter();
+
+            instances
+                .filter(|instance| {
+                    matches!(instance.key().template(), bray_ir::MirUnitKey::Bound(_))
+                        && instance.mir().frame_descriptor().is_some()
+                })
+                .count()
+        };
+
+        // The started function keeps its own frame, and the entry has one.
+        assert_eq!(frames("if await waits(true) {}"), 2);
+        assert_eq!(frames("let task = work().start(); if await waits(true) {}"), 2);
+    }
+
+    #[test]
     fn development_builds_keep_every_frame() {
         let development = crate::BuildConfiguration::Development.codegen_options();
         let reachability = reachability("await indirectly(true)", development);
