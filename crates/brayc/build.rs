@@ -2,7 +2,7 @@ use std::env;
 
 /// Links the compiler for a fixed address on Linux.
 ///
-/// LLVM's tables hold about 80,000 pointers. In a position-independent executable, the loader rewrites all of them on
+/// The compiler's tables hold about 80,000 pointers. In a position-independent executable, the loader rewrites all of them on
 /// every start, before the compiler does any work. Windows rewrites pages on demand, and macOS requires
 /// position-independent executables.
 fn main() {
