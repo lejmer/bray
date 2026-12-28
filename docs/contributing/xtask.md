@@ -103,6 +103,10 @@ On Linux x86-64, checking takes 8 to 24% less CPU time than with the `tooling` c
 builds take 11 to 15% less. Every edit makes Cargo optimize the whole compiler again, which takes several minutes, so
 use this profile to measure the compiler, not to develop it.
 
+On Linux, every profile links `brayc` for a fixed address. The loader then has no pointers to rewrite when the compiler
+starts, which saves about 2 ms on every run. The address of the compiler's own code and data is therefore not random,
+unlike the addresses of its shared libraries, stacks and mappings.
+
 The language server contains a panic to one request, so it can't be built in `dist`. The `dist-server` profile has the
 same settings, but unwinds a panic. To measure the language server as users get it, run
 `cargo run --profile dist-server --bin xtask -- language-server benchmark`.
