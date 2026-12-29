@@ -85,6 +85,7 @@ impl Compilation {
 
         let mut entries = Vec::new();
         let mut diagnostics = DiagnosticBag::new();
+        let mut selector = self.reference_selector(unit, binding_context, cancellation)?;
 
         for entry in types.entries() {
             let expression = entry.expression();
@@ -104,8 +105,6 @@ impl Compilation {
                 is_callee: bound.view().is_callee(expression),
                 ty: types.expression(expression).filter(|ty| !ty.is_recovered()).map(|ty| ty.ty()),
             };
-
-            let mut selector = self.reference_selector(unit, binding_context, cancellation)?;
 
             let target = match node {
                 BoundExpression::Name(name) => match name.target() {
@@ -145,7 +144,7 @@ impl Compilation {
             };
 
             entries.extend(selection.map(|selection| SemanticSelectionEntry::new(expression, selection)));
-            diagnostics = diagnostics.merged(&selector.diagnostics);
+            diagnostics = diagnostics.merged(&std::mem::take(&mut selector.diagnostics));
         }
 
         Ok((entries, diagnostics))
