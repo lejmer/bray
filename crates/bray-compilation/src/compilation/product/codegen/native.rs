@@ -381,9 +381,9 @@ impl Compilation {
     /// Reads the native units of the dependencies and indexes them, both alone and together with those of a runtime.
     ///
     /// Planning needs them for every product and they don't depend on its code, so a caller can prepare them early. It
-    /// first plans without the runtime when only the selected units can tell that the product needs one. A failure is
-    /// not reported here, because planning meets it again.
+    /// first plans without the runtime when only the selected units can tell that the product needs one.
     pub fn prepare_native_libraries(&self, runtime: Option<&bray_runtime_interface::RuntimeArtifact>) {
+        // rust-style: allow(discarded-failure-cause, reason = "planning meets the same failure again and reports it")
         let Ok(libraries) = self.native_libraries() else {
             return;
         };
