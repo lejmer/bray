@@ -19,8 +19,26 @@ pub struct MirReconstructionMappings {
     operations: Vec<Option<MirOperationId>>,
     storages: Vec<Option<MirStorageId>>,
     values: Vec<Option<MirValueId>>,
-    /// What stands in for each value that does not survive, in the identities of the old unit.
-    aliases: BTreeMap<MirValueId, MirOperand>,
+    aliases: Aliases,
+}
+
+/// What stands in for each value and each whole storage that does not survive, in the identities of the old unit.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(super) struct Aliases {
+    pub(super) values: BTreeMap<MirValueId, MirOperand>,
+    pub(super) storages: BTreeMap<MirStorageId, MirOperand>,
+}
+
+impl Aliases {
+    fn get(&self, operand: &MirOperand) -> Option<&MirOperand> {
+        match operand {
+            MirOperand::Value(value) => self.values.get(value),
+            MirOperand::Copy(place) | MirOperand::Move(place) if place.projections().is_empty() => {
+                self.storages.get(&place.storage())
+            }
+            _ => None,
+        }
+    }
 }
 
 impl MirReconstructionMappings {
@@ -72,10 +90,8 @@ impl MirLocalIdMapping for MirReconstructionMappings {
     }
 
     fn remap_operand(&self, operand: &mut MirOperand) {
-        while let MirOperand::Value(value) = operand
-            && let Some(alias) = self.aliases.get(value)
-        {
-            // Each use of the value owns its operand.
+        while let Some(alias) = self.aliases.get(operand) {
+            // Each use owns its operand.
             *operand = alias.clone();
         }
 
@@ -176,10 +192,13 @@ pub fn reconstruct_with_edits(
 ) -> Result<(MirUnit, MirReconstructionMappings), MirCapacityError> {
     let edits = Edits::new(unit, terminators, omitted_operations);
 
-    let aliases = value_aliases
-        .iter()
-        .map(|(value, source)| (*value, MirOperand::Value(*source)))
-        .collect();
+    let aliases = Aliases {
+        values: value_aliases
+            .iter()
+            .map(|(value, source)| (*value, MirOperand::Value(*source)))
+            .collect(),
+        ..Aliases::default()
+    };
 
     reconstruct(edits, &single_blocks(edits), aliases, &BTreeMap::new())
 }
@@ -194,7 +213,7 @@ pub(super) fn reconstruct_without_entries(
 ) -> Result<MirUnit, MirCapacityError> {
     let edits = Edits::new(unit, terminators, omitted_operations);
 
-    let (unit, _) = reconstruct(edits, &single_blocks(edits), BTreeMap::new(), &BTreeMap::new())?;
+    let (unit, _) = reconstruct(edits, &single_blocks(edits), Aliases::default(), &BTreeMap::new())?;
 
     Ok(unit)
 }
@@ -210,7 +229,7 @@ pub(super) fn reconstruct_with_slots(
 ) -> Result<MirUnit, MirCapacityError> {
     let edits = Edits { omitted: omitted_operations, ..Edits::none(unit) };
 
-    let (unit, _) = reconstruct(edits, &single_blocks(edits), BTreeMap::new(), joined)?;
+    let (unit, _) = reconstruct(edits, &single_blocks(edits), Aliases::default(), joined)?;
 
     Ok(unit)
 }
@@ -225,7 +244,7 @@ pub(super) fn reconstruct_with_shared_blocks(
 ) -> Result<MirUnit, MirCapacityError> {
     let edits = Edits { shared, ..Edits::none(unit) };
 
-    let (unit, _) = reconstruct(edits, &single_blocks(edits), BTreeMap::new(), &BTreeMap::new())?;
+    let (unit, _) = reconstruct(edits, &single_blocks(edits), Aliases::default(), &BTreeMap::new())?;
 
     Ok(unit)
 }
@@ -238,11 +257,11 @@ fn single_blocks(edits: Edits<'_>) -> Vec<Vec<MirBlockId>> {
 /// Rebuilds a unit with one block for each run of `runs`.
 ///
 /// Each block of a run except the last one only continues at the next one, which nothing else enters. `aliases` holds
-/// what each parameter inside a run receives.
+/// what each parameter inside a run receives, and what each storage that the edits no longer fill passes on.
 pub(super) fn reconstruct(
     edits: Edits<'_>,
     runs: &[Vec<MirBlockId>],
-    aliases: BTreeMap<MirValueId, MirOperand>,
+    aliases: Aliases,
     joined: &BTreeMap<MirStorageId, MirStorageId>,
 ) -> Result<(MirUnit, MirReconstructionMappings), MirCapacityError> {
     let unit = edits.unit;
@@ -492,7 +511,7 @@ fn build_mappings(
     edits: Edits<'_>,
     runs: &[Vec<MirBlockId>],
     storages: &[bool],
-    aliases: BTreeMap<MirValueId, MirOperand>,
+    aliases: Aliases,
 ) -> MirReconstructionMappings {
     let unit = edits.unit;
     let mut blocks = vec![None; unit.blocks().len()];

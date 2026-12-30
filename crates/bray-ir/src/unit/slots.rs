@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::TypeId;
 
-use super::reconstruction::reconstruct_with_slots;
+use super::reconstruction::{Edits, reconstruct_with_slots};
+use crate::walk::{for_each_operation_storage, for_each_terminator_storage};
 use crate::{
     MirBlockId, MirCapacityError, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirStorageId,
     MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirValueOrigin,
@@ -197,6 +198,142 @@ fn joined_slots(pairs: &[(MirStorageId, MirStorageId)], overlaps: &Overlaps) -> 
     }
 
     joined
+}
+
+/// The slots that only pass a value on to later operations of the same block.
+///
+/// Lowering puts each argument of a call into a temporary, so that the argument ends when a later one fails. Where none
+/// can fail, the call can take the value directly.
+#[derive(Default)]
+pub(super) struct PassedValues {
+    /// The operations that fill the slots.
+    pub(super) stores: BTreeSet<MirOperationId>,
+    /// What each slot passes on.
+    pub(super) values: BTreeMap<MirStorageId, MirOperand>,
+}
+
+impl PassedValues {
+    /// Finds the slots of a unit that gets one block for each run of `runs`.
+    pub(super) fn find(edits: Edits<'_>, runs: &[Vec<MirBlockId>]) -> Self {
+        let unit = edits.unit;
+        let mut slots = BTreeMap::<MirStorageId, Option<PassingSlot<'_>>>::new();
+        let mut order = Vec::new();
+
+        // Code outside the operations reaches these storages.
+        let named = unit
+            .storages()
+            .iter()
+            .filter_map(|storage| storage.addresses())
+            .map(MirPlace::storage)
+            .chain(unit.required_proofs().iter().filter_map(|(_, proof)| proof.storage()));
+
+        slots.extend(named.map(|storage| (storage, None)));
+
+        for (run, blocks) in runs.iter().enumerate() {
+            for block in blocks {
+                for (id, operation) in edits.operations(*block) {
+                    let kind = operation.kind();
+
+                    let filled = filled_slot(unit, kind)
+                        .filter(|(storage, _)| !slots.contains_key(storage))
+                        .map(|(storage, value)| (storage, PassingSlot { run, store: id, value, references: 1 }));
+
+                    kind.for_each_operand(|operand| take(&mut slots, run, operand));
+
+                    for_each_operation_storage(kind, |storage| refer(&mut slots, storage));
+
+                    if let Some((storage, slot)) = filled {
+                        slots.insert(storage, Some(slot));
+                        order.push(storage);
+                    }
+                }
+
+                let terminator = edits.terminator(*block);
+
+                terminator.for_each_input(|operand| take(&mut slots, run, operand));
+
+                terminator.for_each_edge(|edge| {
+                    for argument in edge.arguments() {
+                        argument.for_each_operand(|operand| take(&mut slots, run, operand));
+                    }
+                });
+
+                for_each_terminator_storage(terminator, |storage| refer(&mut slots, storage));
+            }
+        }
+
+        let mut passed = Self::default();
+
+        for storage in order {
+            let Some(Some(slot)) = slots.get(&storage) else {
+                continue;
+            };
+
+            // A value from another slot is only known when that slot passes it on as well.
+            let is_known = match slot.value {
+                MirOperand::Copy(source) | MirOperand::Move(source) => {
+                    source.projections().is_empty() && passed.values.contains_key(&source.storage())
+                }
+                _ => true,
+            };
+
+            if slot.references == 1 && is_known {
+                passed.stores.insert(slot.store);
+                passed.values.insert(storage, slot.value.clone());
+            }
+        }
+
+        passed
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.stores.is_empty()
+    }
+}
+
+struct PassingSlot<'unit> {
+    run: usize,
+    store: MirOperationId,
+    value: &'unit MirOperand,
+    /// How many references to the slot are left that a value can't take the place of, with the one of the store.
+    references: usize,
+}
+
+/// Returns the slot that an operation fills with a value.
+fn filled_slot<'unit>(unit: &MirUnit, kind: &'unit MirOperationKind) -> Option<(MirStorageId, &'unit MirOperand)> {
+    let MirOperationKind::Store {
+        kind: MirStoreKind::Initialize,
+        destination,
+        value,
+    } = kind
+    else {
+        return None;
+    };
+
+    let storage = unit.storage(destination.storage())?;
+
+    (destination.projections().is_empty()
+        && matches!(storage.kind(), MirStorageKind::Temporary | MirStorageKind::Local)
+        && unit.operand_type(value) == Some(storage.ty()))
+    .then_some((destination.storage(), value))
+}
+
+/// Notes that an operand takes the whole value of a slot. `refer` counts the operand as a reference as well.
+fn take(slots: &mut BTreeMap<MirStorageId, Option<PassingSlot<'_>>>, run: usize, operand: &MirOperand) {
+    if let MirOperand::Copy(place) | MirOperand::Move(place) = operand
+        && place.projections().is_empty()
+        && let Some(Some(slot)) = slots.get_mut(&place.storage())
+        && slot.run == run
+    {
+        slot.references -= 1;
+    }
+}
+
+/// Notes a reference to a storage. One that comes before the store or without it makes the storage more than a slot.
+fn refer(slots: &mut BTreeMap<MirStorageId, Option<PassingSlot<'_>>>, storage: MirStorageId) {
+    if let Some(slot) = slots.entry(storage).or_insert(None) {
+        slot.references += 1;
+    }
 }
 
 /// The pairs of slots that may hold values at the same time.

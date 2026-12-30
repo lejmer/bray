@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::unit::reconstruction::{Edits, reconstruct, retained_blocks};
+use crate::unit::reconstruction::{Aliases, Edits, reconstruct, retained_blocks};
+use crate::unit::slots::PassedValues;
 use crate::{MirBlockId, MirCapacityError, MirOperand, MirRequiredProof, MirTerminatorKind, MirUnit};
 
 /// Applies edits to a body and joins each block that only continues at another one with that block, when nothing else
@@ -31,10 +32,6 @@ pub(super) fn join_blocks(edits: Edits<'_>) -> Result<Option<MirUnit>, MirCapaci
         .filter_map(|block| Some((*block, continuation(edits, &entered, *block)?)))
         .collect::<BTreeMap<_, _>>();
 
-    if edits.is_empty() && continuations.is_empty() && blocks.len() == edits.unit.blocks().len() {
-        return Ok(None);
-    }
-
     let inner = continuations.values().map(|(next, _)| *next).collect::<BTreeSet<_>>();
 
     // A run starts at each block that no other block continues into alone.
@@ -46,13 +43,28 @@ pub(super) fn join_blocks(edits: Edits<'_>) -> Result<Option<MirUnit>, MirCapaci
         })
         .collect::<Vec<Vec<_>>>();
 
+    let passed = PassedValues::find(edits, &runs);
+
+    if edits.is_empty() && passed.is_empty() && continuations.is_empty() && blocks.len() == edits.unit.blocks().len() {
+        return Ok(None);
+    }
+
+    let PassedValues { mut stores, values: storages } = passed;
+
+    stores.extend(edits.omitted);
+
     // Every use of a parameter inside a run takes a copy of the argument that the parameter always receives.
-    let arguments = continuations
+    let values = continuations
         .values()
         .flat_map(|(next, arguments)| edits.block(*next).parameters().iter().copied().zip(arguments.iter().cloned()))
         .collect();
 
-    let (joined, _) = reconstruct(edits, &runs, arguments, &BTreeMap::new())?;
+    let (joined, _) = reconstruct(
+        Edits { omitted: &stores, ..edits },
+        &runs,
+        Aliases { values, storages },
+        &BTreeMap::new(),
+    )?;
 
     Ok(Some(joined))
 }
