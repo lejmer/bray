@@ -378,13 +378,20 @@ impl Compilation {
         })
     }
 
-    /// Reads the native units of the dependencies and indexes them together with those of a runtime.
+    /// Reads the native units of the dependencies and indexes them, both alone and together with those of a runtime.
     ///
-    /// Planning needs them for every product and they don't depend on its code, so a caller can prepare them early. A
-    /// failure is not reported here, because planning meets it again.
+    /// Planning needs them for every product and they don't depend on its code, so a caller can prepare them early. It
+    /// first plans without the runtime when only the selected units can tell that the product needs one. A failure is
+    /// not reported here, because planning meets it again.
     pub fn prepare_native_libraries(&self, runtime: Option<&bray_runtime_interface::RuntimeArtifact>) {
-        if let Ok(libraries) = self.native_libraries() {
-            libraries.resolver(runtime.map(|runtime| runtime.native_index().index()));
+        let Ok(libraries) = self.native_libraries() else {
+            return;
+        };
+
+        libraries.resolver(None);
+
+        if let Some(runtime) = runtime {
+            libraries.resolver(Some(runtime.native_index().index()));
         }
     }
 
