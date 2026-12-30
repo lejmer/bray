@@ -6,7 +6,7 @@ use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::TypeId;
 
 use super::reconstruction::{Edits, reconstruct_with_slots};
-use crate::walk::{for_each_operation_storage, for_each_terminator_storage};
+use crate::walk::{for_each_operation_storage, for_each_terminator_storage, visit_place_operands};
 use crate::{
     MirBlockId, MirCapacityError, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirStorageId,
     MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirValueOrigin,
@@ -219,15 +219,18 @@ impl PassedValues {
         let mut slots = BTreeMap::<MirStorageId, Option<PassingSlot<'_>>>::new();
         let mut order = Vec::new();
 
-        // Code outside the operations reaches these storages.
-        let named = unit
-            .storages()
-            .iter()
-            .filter_map(|storage| storage.addresses())
-            .map(MirPlace::storage)
-            .chain(unit.required_proofs().iter().filter_map(|(_, proof)| proof.storage()));
+        // What a pointer addresses and what a proof is about names these storages outside the operations.
+        for place in unit.storages().iter().filter_map(|storage| storage.addresses()) {
+            slots.insert(place.storage(), None);
 
-        slots.extend(named.map(|storage| (storage, None)));
+            visit_place_operands(place, &mut |operand| {
+                if let MirOperand::Copy(place) | MirOperand::Move(place) = operand {
+                    slots.insert(place.storage(), None);
+                }
+            });
+        }
+
+        slots.extend(unit.required_proofs().iter().filter_map(|(_, proof)| Some((proof.storage()?, None))));
 
         for (run, blocks) in runs.iter().enumerate() {
             for block in blocks {
