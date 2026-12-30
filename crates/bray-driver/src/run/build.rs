@@ -98,16 +98,31 @@ pub fn run_build_request(
     };
 
     // The check uses all threads. Planning follows calls, so without the check it would compute one body at a time.
-    // It comes before the join so that the runtime load overlaps it.
+    // The runtime load and the native libraries overlap it.
     on_phase(BuildPhase::Checking);
 
-    let diagnostics = compilation.check_diagnostics();
+    let (diagnostics, runtime) = std::thread::scope(|scope| {
+        let native = scope.spawn(|| {
+            let runtime = join_runtime_resolution(runtime);
+
+            if requires_generation && let Ok(runtime) = &runtime {
+                compilation.prepare_native_libraries(runtime.as_ref());
+            }
+
+            runtime
+        });
+
+        let diagnostics = compilation.check_diagnostics();
+
+        (
+            diagnostics,
+            native.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+        )
+    });
 
     let front_end_failed = compilation.source_diagnostics().has_errors()
         || compilation.syntax_tree_result().diagnostics().has_errors()
         || compilation.imported_diagnostics().has_errors();
-
-    let runtime = join_runtime_resolution(runtime);
 
     if front_end_failed {
         // A runtime problem comes first, so a broken toolchain shows every missing part at once.

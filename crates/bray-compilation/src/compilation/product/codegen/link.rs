@@ -241,10 +241,9 @@ impl Compilation {
         let static_demands = product_host
             .into_iter()
             .flat_map(|host| host.statics())
-            .map(|entry| entry.identity().bytes())
-            .filter(|identity| libraries.resolver.static_entry(identity).is_some());
+            .map(|entry| entry.identity().bytes());
 
-        let runtime_ordinal = libraries.resolver.artifacts().len();
+        let runtime_ordinal = libraries.len();
 
         let selection = libraries.select(
             demands,
