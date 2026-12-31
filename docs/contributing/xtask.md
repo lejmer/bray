@@ -14,6 +14,7 @@ user-facing commands.
 | Check Bray formatting without changing files       | `cargo xtask format check`                    |
 | Run structural readiness audits                    | `cargo xtask readiness`                       |
 | Exercise native products                           | `cargo xtask composition`                     |
+| Install Bray from the checkout                     | `cargo xtask install`                         |
 | Set up VS Code with the language server            | `cargo xtask editor vscode install`           |
 | Build the VS Code extension                        | `cargo xtask editor vscode build`             |
 | Package the VS Code extension                      | `cargo xtask editor vscode package`           |
@@ -29,7 +30,7 @@ fails formatting. See [coding conventions](coding-conventions.md) for the enforc
 
 ## Tasks with and without the compiler
 
-Repository tasks live in two packages. The `xtask` package runs `style`, `format`, `test`, `editor`, and
+Repository tasks live in two packages. The `xtask` package runs `style`, `format`, `test`, `editor`, `install`, and
 `language-server`. Of the compiler crates, it uses only the target model, the parser, declaration discovery and the
 formatter. It does not depend on the checker, code generation, or LLVM bindings, so these tasks start in seconds after
 an edit to those crates. `language-server` builds and starts `bray-lsp` as a separate program.
@@ -89,6 +90,35 @@ The compiler from each profile then built the same bundles. A host standard-libr
 either compiler. A host runtime build took about 121 seconds with the `release` compiler and 129 seconds with the
 `tooling` compiler. The `tooling` compiler is about 7% slower on that workload, which is much less than the rebuild time
 it saves after a compiler edit.
+
+## Install Bray from the checkout
+
+```text
+cargo xtask install [--root <directory>]
+```
+
+The command prepares LLVM, builds the tools, the runtime and the standard library, and installs them together. Run it
+again after you pull changes, so that these parts always match.
+
+| Installed files                                          | Place below the root        |
+|----------------------------------------------------------|-----------------------------|
+| `bray`, `brayc`, `brayfmt`, and `bray-lsp`               | `bin`                       |
+| `LLVM-C.dll`, only on Windows                            | `bin`                       |
+| The [runtime](runtime-artifacts.md) for the host         | `lib/bray/runtime`          |
+| The [standard library](standard-library.md) for the host | `lib/bray/standard-library` |
+
+The default root is the one that `cargo install` uses. That is `CARGO_INSTALL_ROOT`, `CARGO_HOME`, or `.cargo` in the
+home directory. `rustup` puts the `bin` folder of that root on `PATH`. Add the folder yourself when you name another
+root.
+
+The installed compiler still runs the linker and other LLVM programs from the installation that it was built with, so
+keep the checkout or the selected LLVM installation.
+
+On Windows, close editors that use the installed Bray before you install it again. Windows can't replace a program that
+is running.
+
+The tools are built in the [profile of the task](#compiler-tools-follow-the-task-profile). Use
+`cargo run --profile dist --bin xtask -- install` for a faster compiler that takes longer to build.
 
 ## Build the compiler for distribution
 

@@ -65,7 +65,8 @@ cargo build
 The [LLVM guide](docs/contributing/llvm.md) covers host support, provisioning prerequisites, and external installations. The default build selects
 the developer tools. Use `cargo build --workspace` to build every workspace package. See [repository tasks](docs/contributing/xtask.md) for tool
 commands, incremental builds, and required runtime and standard-library artifacts, and [artifact storage](docs/contributing/build-artifacts.md) for
-build-cache guidance.
+build-cache guidance. To use Bray outside the checkout, run
+[`cargo xtask install`](docs/contributing/xtask.md#install-bray-from-the-checkout).
 
 ## Understand the area you are changing
 
