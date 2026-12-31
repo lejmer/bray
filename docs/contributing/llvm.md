@@ -96,6 +96,13 @@ $env:PATH = "$PWD\target\toolchains\llvm\active\bin;$env:PATH"
 
 If you use a separately managed LLVM installation, add its `bin` folder instead.
 
+`cargo install` copies only the executables. Put the DLL beside an installed `brayc`, and copy it again when the LLVM
+package moves to another version:
+
+```powershell
+Copy-Item target\toolchains\llvm\active\bin\LLVM-C.dll "$env:USERPROFILE\.cargo\bin"
+```
+
 ## Rust toolchain
 
 `rust-toolchain.toml` pins the Rust release, so that local builds and CI use the same compiler. The platform providers

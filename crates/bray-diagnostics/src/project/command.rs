@@ -582,6 +582,13 @@ pub enum DiagnosticProjectCommandFailure {
         /// Process exit code when the host supplied one.
         code: Option<i32>,
     },
+    /// Windows ended a compiler child before it started, because it found no copy of a DLL that the compiler loads.
+    CompilerLibraryMissing {
+        /// Exact package/product identity that the child should have compiled.
+        product: crate::DiagnosticName,
+        /// Exact compiler executable path or program name.
+        program: PathBuf,
+    },
     /// A compiler child produced a malformed structured report.
     CompilerOutputInvalid {
         /// Exact package/product identity compiled by the child.
@@ -662,8 +669,16 @@ pub enum DiagnosticProjectCommandFailure {
 impl DiagnosticProjectCommandFailure {
     /// Converts an input or operational command failure into its structured diagnostic.
     pub fn diagnostic(self) -> Diagnostic {
-        Diagnostic::new(DiagnosticKind::ProjectCommandFailed, SeverityKind::Error)
-            .with_arg(DiagnosticArg::project_command_failure(self))
+        let library_missing = matches!(self, Self::CompilerLibraryMissing { .. });
+
+        let diagnostic = Diagnostic::new(DiagnosticKind::ProjectCommandFailed, SeverityKind::Error)
+            .with_arg(DiagnosticArg::project_command_failure(self));
+
+        if library_missing {
+            return diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::CopyLlvmLibraryToCompiler));
+        }
+
+        diagnostic
     }
 }
 
@@ -731,5 +746,5 @@ use std::path::PathBuf;
 
 use crate::{
     Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticExternalToolOperation,
-    DiagnosticInspectionFailure, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
+    DiagnosticInspectionFailure, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };

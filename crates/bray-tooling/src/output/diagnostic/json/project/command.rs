@@ -266,6 +266,10 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
         program: String,
         code: Option<i32>,
     },
+    CompilerLibraryMissing {
+        product: String,
+        program: String,
+    },
     CompilerOutputInvalid {
         product: String,
         program: String,
@@ -416,6 +420,10 @@ impl DiagnosticProjectCommandFailureJson {
                 product: product.as_str().to_owned(),
                 program: path_to_output_string(program),
                 code: *code,
+            },
+            Failure::CompilerLibraryMissing { product, program } => Self::CompilerLibraryMissing {
+                product: product.as_str().to_owned(),
+                program: path_to_output_string(program),
             },
             Failure::CompilerOutputInvalid { product, program, code, problem, detail } => Self::CompilerOutputInvalid {
                 product: product.as_str().to_owned(),

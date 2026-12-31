@@ -195,6 +195,9 @@ fn compiler_output_missing(success: bool, output_format: OutputFormat, stdout: &
     output_format == OutputFormat::Json || stderr.trim().is_empty()
 }
 
+/// The exit code of a Windows program that couldn't start because a DLL is missing. Unix exit codes are smaller.
+const STATUS_DLL_NOT_FOUND: u32 = 0xC000_0135;
+
 fn missing_compiler_output(
     subject: Option<ProductIdentity>,
     code: Option<i32>,
@@ -202,15 +205,20 @@ fn missing_compiler_output(
     stdout: String,
     stderr: String,
 ) -> TackRunResult {
+    let product =
+        bray_diagnostics::DiagnosticName::of(&subject.expect("compiler outputs name the product they compiled"));
+
+    let program = std::path::PathBuf::from("brayc");
+
+    let failure = if code.is_some_and(|code| code.cast_unsigned() == STATUS_DLL_NOT_FOUND) {
+        DiagnosticProjectCommandFailure::CompilerLibraryMissing { product, program }
+    } else {
+        DiagnosticProjectCommandFailure::CompilerOutputMissing { product, program, code }
+    };
+
     TackRunResult::with_output(
         ExitCode::FAILURE,
-        operation_diagnostics(DiagnosticProjectCommandFailure::CompilerOutputMissing {
-            product: bray_diagnostics::DiagnosticName::of(
-                &subject.expect("compiler outputs name the product they compiled"),
-            ),
-            program: std::path::PathBuf::from("brayc"),
-            code,
-        }),
+        operation_diagnostics(failure),
         output_format,
         stdout,
         stderr,
@@ -264,7 +272,8 @@ const fn exit_code(success: bool) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticArgValue, DiagnosticDocumentParseKind, DiagnosticKind, DiagnosticProjectCommandFailure,
+        DiagnosticArgValue, DiagnosticDocumentParseKind, DiagnosticKind, DiagnosticNoteKind,
+        DiagnosticProjectCommandFailure,
     };
     use bray_tooling::OutputFormat;
 
@@ -373,12 +382,38 @@ mod tests {
 
     #[test]
     fn failed_text_compiler_without_output_reports_the_process_failure() {
-        let output = ToolOutput::from_process(false, Some(-1_073_741_515), String::new(), String::new())
+        let output = ToolOutput::from_process(false, Some(-1_073_741_819), String::new(), String::new())
             .with_subject(product("hello_world", "application"));
 
         let result = result_from_outputs(vec![output], OutputFormat::Text);
 
-        assert_missing_output_failure(&result, "hello_world/application", Some(-1_073_741_515));
+        assert_missing_output_failure(&result, "hello_world/application", Some(-1_073_741_819));
+    }
+
+    #[test]
+    fn a_compiler_that_lacks_a_library_on_windows_says_what_to_copy() {
+        for format in [OutputFormat::Text, OutputFormat::Json] {
+            let output = ToolOutput::from_process(false, Some(-1_073_741_515), String::new(), String::new())
+                .with_subject(product("hello_world", "application"));
+
+            let result = result_from_outputs(vec![output], format);
+
+            bray_testing::assert_goal_state_diagnostic_kind(
+                result.diagnostics(),
+                DiagnosticKind::ProjectCommandFailed,
+            );
+
+            let diagnostic = result.diagnostics().iter().next().expect("the failed start has a diagnostic");
+
+            assert_eq!(diagnostic.notes()[0].kind(), DiagnosticNoteKind::CopyLlvmLibraryToCompiler);
+
+            assert!(diagnostic.args().iter().any(|argument| matches!(
+                argument.value(),
+                DiagnosticArgValue::ProjectCommandFailure(
+                    DiagnosticProjectCommandFailure::CompilerLibraryMissing { product, .. }
+                ) if product == "hello_world/application"
+            )));
+        }
     }
 
     #[test]

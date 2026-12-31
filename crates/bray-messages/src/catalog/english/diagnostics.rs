@@ -3951,7 +3951,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ExecutableEntrypointRequired
         | DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct
         | DiagnosticNoteKind::DocumentFailureLocation
-        | DiagnosticNoteKind::RebuildRetainedProduct => product_note_template(kind),
+        | DiagnosticNoteKind::RebuildRetainedProduct
+        | DiagnosticNoteKind::CopyLlvmLibraryToCompiler => product_note_template(kind),
         DiagnosticNoteKind::CallbackStateRequirements => MessageTemplate::new(NOTE_CALLBACK_STATE_REQUIREMENTS),
         DiagnosticNoteKind::InterfaceDependencyContext => MessageTemplate::new(NOTE_INTERFACE_DEPENDENCY_CONTEXT),
         DiagnosticNoteKind::AsynchronousCallableRequired => MessageTemplate::new(NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED),
@@ -4107,6 +4108,9 @@ const fn product_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         ]),
         DiagnosticNoteKind::RebuildRetainedProduct => MessageTemplate::new(&[MessageTemplatePart::Text(
             "build the selected product again before requesting a no-build run",
+        )]),
+        DiagnosticNoteKind::CopyLlvmLibraryToCompiler => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The compiler loads LLVM from `LLVM-C.dll`. Copy that file from the `bin` folder of the LLVM installation that `brayc` was built with to the folder that contains `brayc.exe`.",
         )]),
         _ => panic!("only a note about a product has a template here"),
     }

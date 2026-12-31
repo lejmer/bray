@@ -7,6 +7,8 @@ define_diagnostic_categories! {
     DocumentFailureLocation,
     /// Recover an expired or cleaned retained product.
     RebuildRetainedProduct,
+    /// The LLVM library belongs in the folder of the compiler.
+    CopyLlvmLibraryToCompiler,
     /// Source file readability requirement.
     SourceFileMustBeReadable,
     /// Source UTF-8 requirement.
@@ -504,6 +506,7 @@ impl DiagnosticNoteKind {
         match self {
             Self::DocumentFailureLocation => "document_failure_location",
             Self::RebuildRetainedProduct => "rebuild_retained_product",
+            Self::CopyLlvmLibraryToCompiler => "copy_llvm_library_to_compiler",
             Self::SourceFileMustBeReadable => "source_file_must_be_readable",
             Self::SourceMustBeUtf8 => "source_must_be_utf8",
             Self::SourceMustMatchFormatterOutput => "source_must_match_formatter_output",

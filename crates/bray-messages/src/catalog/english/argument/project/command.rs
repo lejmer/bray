@@ -175,6 +175,12 @@ pub(crate) fn format_english_project_command_failure(
                 )
             },
         ),
+        Failure::CompilerLibraryMissing { product, program } => {
+            format!(
+                "the compiler for {product} couldn't start because Windows can't find a DLL that it needs ({})",
+                format_english_path(program),
+            )
+        }
         Failure::CompilerOutputInvalid {
             product,
             program,
