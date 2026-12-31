@@ -1,9 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use bray_target::NativeTarget;
-
-use crate::{command, progress, workspace};
+use crate::{command, install, progress, workspace};
 
 const EXTENSION_DIRECTORY: &str = "editors/vscode";
 
@@ -47,7 +45,7 @@ fn vscode(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
         Some("install") => {
             command::reject_trailing_argument(arguments)?;
 
-            install(&workspace::root()?)
+            install_extension(&workspace::root()?)
         }
         Some(action) => Err(format!("unexpected VS Code command: {action}\n{USAGE}")),
         None => Err(USAGE.to_owned()),
@@ -85,7 +83,7 @@ fn package(root: &Path, output: &Path, bray: Option<&Path>) -> Result<(), String
     let recorded = directory.join(BRAY_EXECUTABLE_FILE);
 
     match bray {
-        Some(bray) => std::fs::write(&recorded, utf8_argument(bray)?)
+        Some(bray) => std::fs::write(&recorded, command::utf8_argument(bray)?)
             .map_err(|error| workspace::io_error("write", &recorded, error))?,
         None => match std::fs::remove_file(&recorded) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
@@ -99,7 +97,7 @@ fn package(root: &Path, output: &Path, bray: Option<&Path>) -> Result<(), String
         std::fs::create_dir_all(parent).map_err(|error| workspace::io_error("create", parent, error))?;
     }
 
-    let output_argument = utf8_argument(output)?;
+    let output_argument = command::utf8_argument(output)?;
 
     progress::run("Packaging the VS Code extension", || {
         command::require_success(npm(&directory, &["run", "package", "--", output_argument]), "npm run package")
@@ -111,62 +109,22 @@ fn package(root: &Path, output: &Path, bray: Option<&Path>) -> Result<(), String
     Ok(())
 }
 
-/// Builds `bray`, `brayc`, `bray-lsp` and the host standard library beside the task executable, then installs the
-/// extension with that `bray` recorded in it. The user's VS Code settings stay unchanged.
-fn install(root: &Path) -> Result<(), String> {
+/// Builds the executables and the host standard library beside the task executable, then installs the extension with that
+/// `bray` recorded in it. The user's VS Code settings stay unchanged.
+fn install_extension(root: &Path) -> Result<(), String> {
     let tools = workspace::task_directory();
-    let profile = workspace::task_profile();
 
-    let target = NativeTarget::current().ok_or("the host is not a supported native target")?;
-
-    // Selecting binaries keeps the default members' feature set, which the task executables share. `bray-lsp` is not
-    // a default member, and `bray lsp` finds it beside `bray`.
-    progress::run("Building bray and brayc", || {
-        command::require_status(
-            cargo(
-                root,
-                &[
-                    "build",
-                    "--profile",
-                    &profile,
-                    "--bin",
-                    "bray",
-                    "--bin",
-                    "brayc",
-                ],
-            ),
-            "cargo build",
-        )
-    })?;
-
-    progress::run("Building bray-lsp", || {
-        command::require_status(
-            cargo(root, &["build", "--profile", &profile, "--package", "bray-lsp"]),
-            "cargo build",
-        )
-    })?;
+    install::build_executables(root)?;
 
     // A `bray` outside a `bin` directory uses its own directory as the toolchain root.
-    let standard_library = tools.join("lib").join("bray").join("standard-library");
-
-    command::run_compiler_task(
-        "standard-library",
-        [
-            "build".to_owned(),
-            "--output".to_owned(),
-            utf8_argument(&standard_library)?.to_owned(),
-            "--target".to_owned(),
-            target.as_str().to_owned(),
-        ]
-        .into_iter(),
-    )?;
+    install::build_standard_library(&tools.join("lib").join("bray").join("standard-library"))?;
 
     let bray = tools.join(format!("bray{}", std::env::consts::EXE_SUFFIX));
     let output = default_package(root);
 
     package(root, &output, Some(&bray))?;
 
-    let output_argument = utf8_argument(&output)?;
+    let output_argument = command::utf8_argument(&output)?;
 
     progress::run("Installing the VS Code extension", || {
         command::require_success(
@@ -203,19 +161,6 @@ fn package_output(mut arguments: impl Iterator<Item = String>) -> Result<Option<
         }
         Some(argument) => Err(format!("unexpected argument: {argument}\n{USAGE}")),
     }
-}
-
-fn utf8_argument(path: &Path) -> Result<&str, String> {
-    path.to_str()
-        .ok_or_else(|| format!("the path is not valid UTF-8: {}", path.display()))
-}
-
-fn cargo(root: &Path, arguments: &[&str]) -> Command {
-    let mut command = Command::new("cargo");
-
-    command.current_dir(root).args(arguments);
-
-    command
 }
 
 fn npm(directory: &Path, arguments: &[&str]) -> Command {

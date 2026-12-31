@@ -41,6 +41,18 @@ pub fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     }
 }
 
+/// Prepares the pinned LLVM like `cargo llvm fetch`, unless the environment selects a separately managed installation.
+pub fn provision() -> Result<(), String> {
+    let root = workspace::root()?;
+    let provisioned = root.join("target").join(TOOLCHAIN_DIRECTORY).join(ACTIVE_DIRECTORY);
+
+    if !tool_path(&root, "llvm-config").starts_with(&provisioned) {
+        return Ok(());
+    }
+
+    fetch().map_err(|error| error.to_string())
+}
+
 fn fetch() -> Result<(), ToolchainError> {
     let manifest = manifest()?;
     let host = rustc_host()?;

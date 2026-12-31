@@ -15,5 +15,5 @@ mod retry;
 mod test_support;
 mod workspace;
 
-pub use command::{pinned_version, run, tool_path};
+pub use command::{pinned_version, provision, run, tool_path};
 pub use workspace::root as workspace_root;
