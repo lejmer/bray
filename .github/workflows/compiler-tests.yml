@@ -7,7 +7,7 @@ jobs:
   measure:
     strategy:
       matrix:
-        os: [macos-15, macos-15-intel]
+        os: [macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:

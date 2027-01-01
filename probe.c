@@ -18,7 +18,7 @@ static int sock(struct sockaddr_in *a) {
     return s;
 }
 
-static void run(const char *name, const char **texts, int count, size_t room, size_t extra, int flags) {
+__attribute__((unused)) static void run(const char *name, const char **texts, int count, size_t room, size_t extra, int flags) {
     struct sockaddr_in near_address, far_address;
     int near_socket = sock(&near_address), far_socket = sock(&far_address);
     printf("-- %s room=%zu extra=%zu flags=%d\n", name, room, extra, flags);
@@ -42,15 +42,46 @@ static void run(const char *name, const char **texts, int count, size_t room, si
     close(far_socket);
 }
 
-int main(void) {
-    const char *all[] = {"lost", "", "end"};
-    const char *empty[] = {"", "end"};
-    const char *full[] = {"one", "two", "end"};
-    const size_t rooms[][2] = {{0, 1}, {4, 1}, {1, 0}, {0, 0}, {0, 8}, {8, 0}};
-    for (int i = 0; i < 6; i++) {
-        run("lost,empty,end", all, 3, rooms[i][0], rooms[i][1], 0);
-        run("empty,end", empty, 2, rooms[i][0], rooms[i][1], 0);
-        run("one,two,end", full, 3, rooms[i][0], rooms[i][1], 0);
+
+#include <fcntl.h>
+#include <poll.h>
+
+static void exact(int null_base, int wait_first, int warm) {
+    struct sockaddr_in a, b;
+    int from_socket = sock(&a), to_socket = sock(&b);
+    fcntl(to_socket, F_SETFL, O_NONBLOCK);
+    fcntl(from_socket, F_SETFL, O_NONBLOCK);
+    const char *texts[] = {"abcdef", "wxyz", "lost", "", "end"};
+    const size_t rooms[] = {4, 4, 0, 0, 4};
+    for (int i = warm ? 0 : 2; i < 5; i++) sendto(from_socket, texts[i], strlen(texts[i]), 0, (struct sockaddr *)&b, sizeof b);
+    if (wait_first) usleep(20000);
+    printf("null=%d wait=%d warm=%d:", null_base, wait_first, warm);
+    for (int i = warm ? 0 : 2; i < 5; i++) {
+        char place[4] = {0}, extra = 0;
+        struct sockaddr_in from;
+        int tries = 0;
+        for (;;) {
+            memset(&from, 0, sizeof from);
+            struct iovec parts[2] = {{rooms[i] || !null_base ? place : NULL, rooms[i]}, {&extra, 1}};
+            struct msghdr message = {&from, 28, parts, 2, 0, 0, 0};
+            ssize_t got = recvmsg(to_socket, &message, 0);
+            if (got >= 0) {
+                printf(" [%zd n=%u f=%d x=%d flags=%#x '%.4s' t=%d]", got, message.msg_namelen, from.sin_family, extra, message.msg_flags, place, tries);
+                break;
+            }
+            if (errno != EAGAIN) { printf(" [errno %d]", errno); break; }
+            if (++tries > 3) { printf(" [nothing]"); break; }
+            struct pollfd p = {to_socket, POLLIN, 0};
+            poll(&p, 1, 500);
+        }
     }
+    printf("\n");
+    close(from_socket);
+    close(to_socket);
+}
+
+int main(void) {
+    for (int round = 0; round < 4; round++)
+        for (int i = 0; i < 8; i++) exact(i & 1, i >> 1 & 1, i >> 2 & 1);
     return 0;
 }
