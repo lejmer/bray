@@ -1,0 +1,166 @@
+@target(target.platform.native_threads)
+module bray.standard_library_tests.net_probe;
+
+using std.collection;
+using std.fs;
+using std.io;
+using std.net;
+using internal std.net.system;
+using std.path;
+using std.testing;
+using internal std.time;
+
+// The workflow replaces this.
+const PLACE: string = "/tmp/bray-probe.txt";
+
+const ROUNDS: usize = 50;
+
+@test
+async func measure_what_takes_time()
+{
+    let listener = require<std.net.TcpListener>(std.net.TcpListener.bind(std.net.Address.any(port = 0)));
+    let address = std.testing.assert_ok<std.net.Address, std.net.ParseError>(
+        std.net.Address.parse(&f"127.0.0.1:{listener.address().port()}".to_string())
+    );
+
+    let mut text = std.collection.List<u8>();
+    let mut start = now();
+
+    for _ in 0..ROUNDS
+    {
+        std.testing.assert_ok<unit, std.time.ClockError>(std.time.sleep(std.time.Duration.milliseconds(1)));
+    }
+
+    report(&mut text, "blocking pause of 1 ms", start);
+    start = now();
+
+    for _ in 0..ROUNDS
+    {
+        std.testing.assert_ok<unit, std.time.ClockError>(await std.time.sleep_async(std.time.Duration.milliseconds(1)));
+    }
+
+    report(&mut text, "async pause of 1 ms", start);
+    start = now();
+
+    for _ in 0..ROUNDS
+    {
+        let stream = require<std.net.TcpStream>(std.net.TcpStream.connect(address));
+        let (other, _) = require<(std.net.TcpStream, std.net.Address)>(listener.accept());
+    }
+
+    report(&mut text, "blocking connect and accept", start);
+    start = now();
+
+    for _ in 0..ROUNDS
+    {
+        let stream = require<std.net.TcpStream>(
+            std.net.TcpStream.connect(address, limit = std.time.Duration(10))
+        );
+        let (other, _) = require<(std.net.TcpStream, std.net.Address)>(listener.accept());
+    }
+
+    report(&mut text, "blocking connect with a limit and accept", start);
+    start = now();
+
+    for _ in 0..ROUNDS
+    {
+        let stream = require<std.net.TcpStream>(await std.net.TcpStream.connect_async(address));
+        let (other, _) = require<(std.net.TcpStream, std.net.Address)>(listener.accept());
+    }
+
+    report(&mut text, "async connect and accept", start);
+    start = now();
+
+    let mut looks: usize = 0;
+
+    for _ in 0..ROUNDS
+    {
+        let socket = require<std.net.system.Socket>(internal std.net.system.Socket.connect(&address));
+
+        loop
+        {
+            looks += 1;
+
+            if internal socket.try_finish_connecting() matches ?_
+            {
+                break;
+            }
+        }
+
+        let (other, _) = require<(std.net.TcpStream, std.net.Address)>(listener.accept());
+    }
+
+    report(&mut text, "connect that only looks, and accept", start);
+    let mut pauses: u64 = 0;
+    let mut connects: u64 = 0;
+    let mut joins: u64 = 0;
+    let mut ends: u64 = 0;
+
+    for _ in 0..ROUNDS
+    {
+        let first = now();
+        let mut accepting = std.collection.List<Task<unit>>();
+
+        for _ in 0..4
+        {
+            accepting.push(accept_one(&listener).start());
+        }
+
+        _ = await std.time.sleep_async(std.time.Duration.milliseconds(1));
+
+        let second = now();
+        let mut clients = std.collection.List<std.net.TcpStream>();
+
+        for _ in 0..4
+        {
+            clients.push(require<std.net.TcpStream>(std.net.TcpStream.connect(address)));
+        }
+
+        let third = now();
+
+        while let ?task = accepting.pop()
+        {
+            try await task.join();
+        }
+
+        let fourth = now();
+
+        clients.clear();
+        pauses += second - first;
+        connects += third - second;
+        joins += fourth - third;
+        ends += now() - fourth;
+    }
+
+    text.append(
+        f"four tasks: pause {pauses / 50_000}, four connects {connects / 50_000}, joins {joins / 50_000}, closing {ends / 50_000}\n".to_string().as_bytes()
+    );
+
+    text.append(f"looks: {looks}\n".to_string().as_bytes());
+
+    let path = std.testing.assert_present<std.path.Path>(std.path.Path.from_string(&PLACE));
+    let mut file = require<std.fs.File>(std.fs.File.open(&path, options = std.fs.OpenOptions(access = std.fs.FileAccess.ReadWrite, creation = std.fs.FileCreation.CreateOrTruncate)));
+
+    require<unit>(file.write_all(text.as_slice()));
+    require<unit>(file.close());
+}
+
+func report(pos text: &mut std.collection.List<u8>, pos what: string, pos start: u64)
+{
+    text.append(f"{what}: {(now() - start) / 50_000} microseconds each\n".to_string().as_bytes());
+}
+
+func require<T>(pos result: Result<T, std.io.IoError>) -> T
+{
+    return std.testing.assert_ok<T, std.io.IoError>(result);
+}
+
+func now() -> u64
+{
+    return require<u64>(internal std.net.system.clock());
+}
+
+async func accept_one(pos listener: &std.net.TcpListener)
+{
+    _ = require<(std.net.TcpStream, std.net.Address)>(await listener.accept_async());
+}
