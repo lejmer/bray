@@ -5,9 +5,9 @@ permissions:
   contents: read
 jobs:
   measure:
-    runs-on: windows-2025
+    runs-on: macos-15
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - run: python probe.py
-      - run: python probe.py
+      - run: python3 probe.py
+      - run: python3 probe.py
