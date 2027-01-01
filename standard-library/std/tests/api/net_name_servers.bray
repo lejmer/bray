@@ -3,7 +3,7 @@ module bray.standard_library_tests.net_name_servers;
 
 using std.collection;
 using std.io;
-using std.net;
+using internal std.net;
 using internal std.net.names;
 using std.random;
 using std.task;

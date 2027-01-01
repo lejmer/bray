@@ -3,7 +3,7 @@ module bray.standard_library_tests.net_names;
 
 using std.collection;
 using std.io;
-using std.net;
+using internal std.net;
 using internal std.net.names;
 using std.task;
 using std.testing;
@@ -93,6 +93,33 @@ async func a_cancelled_lookup_leaves_nothing_behind()
         // It may have ended before this.
         _ = await waiting.cancel();
     }
+}
+
+@test
+func the_time_left_is_shared_among_the_attempts()
+{
+    let limit = std.testing.assert_ok<std.net.SharedLimit, std.io.IoError>(
+        internal std.net.SharedLimit(std.time.Duration(80))
+    );
+
+    for attempts in [4, 2, 1] as [u32; 3]
+    {
+        let share = std.testing.assert_present<std.time.Duration>(
+            std.testing.assert_ok<std.time.Duration?, std.io.IoError>(limit.next(attempts = attempts as usize))
+        );
+
+        assert(share <= std.time.Duration(80 / attempts as i64));
+        assert(share > std.time.Duration(40 / attempts as i64));
+    }
+
+    let used_up = std.testing.assert_ok<std.net.SharedLimit, std.io.IoError>(
+        internal std.net.SharedLimit(std.time.Duration(0))
+    );
+
+    std.testing.assert_equal(
+        &std.testing.assert_error<std.time.Duration?, std.io.IoError>(used_up.next(attempts = 1)).kind,
+        &TimedOut
+    );
 }
 
 async func look_up_localhost()

@@ -13,7 +13,7 @@ turn library APIs into compiler intrinsics or take over portable lifecycle polic
 | `std.fs`      | Filesystem resources and operations                            |
 | `std.process` | Process context, child owners, and typed Bray protocols        |
 | `std.time`    | Clocks, temporal values, and timer adapters                    |
-| `std.net`     | Network addresses, TCP connections and UDP datagrams           |
+| `std.net`     | Network addresses, name lookup, TCP connections and UDP        |
 | `std.random`  | Entropy and explicitly seeded generators                       |
 
 These modules reuse core data, formatting, and memory contracts. Pure values can remain available when a target lacks a

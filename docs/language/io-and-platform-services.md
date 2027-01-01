@@ -19,7 +19,7 @@ The portable public service modules specified by this chapter are:
 | `std.fs`      | Files, directories, metadata, traversal, and filesystem mutation               |
 | `std.process` | Process context, child-process control, and typed Bray child-process protocols |
 | `std.time`    | Durations, monotonic instants, wall-clock values, deadlines, and timers        |
-| `std.net`     | Network addresses, TCP connections and UDP datagrams                           |
+| `std.net`     | Network addresses, name lookup, TCP connections and UDP datagrams              |
 | `std.random`  | System entropy and deterministic pseudorandom generation                       |
 
 Other public `std` modules remain outside this chapter. `std.atomic`, `std.run`, and `std.task` belong to
@@ -515,6 +515,38 @@ IPv4 address prints as `::ffff:192.0.2.1`, and `to_ipv4` returns the IPv4 addres
 Addresses are ordered by version, then by number, port and scope. `from_bytes` and `to_bytes` use the order in which a
 network sends the bytes.
 
+## Name lookup
+
+`std.net.lookup` returns the IP addresses of a machine with a name. The address that is probably the best to reach comes
+first.
+
+```bray
+using std.collection;
+using std.io;
+using std.net;
+
+func find_server() -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+{
+    return std.net.lookup(&"example.com");
+}
+
+func connect_to_server() -> Result<std.net.TcpStream, std.io.IoError>
+{
+    return std.net.TcpStream.connect(&"example.com", port = 80);
+}
+```
+
+`connect` with a name and a port looks up the name and tries its addresses one after the other. Its error is that of the
+last address. A time limit covers the lookup and all attempts together. Each attempt gets an equal share of the time that
+is left, so an address that never answers leaves time for the others.
+
+A lookup uses the settings of the operating system. These cover its file of known names, its name servers and the
+endings that it adds to short names. The results aren't kept, so each call can return other addresses.
+
+A name without an address is the error `NotFound`, and so is a text that can't be a name. A name has parts of 1 to 63
+letters, digits, hyphens and underscores with dots between them, and at most 253 characters. A name with other letters
+has to be in its ASCII form, which starts with `xn--`. The text can also be an IP address, which needs no lookup.
+
 ## TCP connections
 
 A `TcpListener` accepts the connections of clients at an address. A `TcpStream` is one connection, and it implements the
@@ -618,6 +650,7 @@ also be cancelled, for example by `std.concurrent.within`:
 | Cancelled call              | Effect                                                                       |
 |-----------------------------|------------------------------------------------------------------------------|
 | `accept_async`              | The next call accepts the client.                                            |
+| `lookup_async`              | The lookup is given up.                                                      |
 | `connect_async`             | The attempt is given up.                                                     |
 | `read_async`                | No byte is lost. The next read returns it.                                   |
 | `read_exact_async`          | The bytes that it has already read are lost to later reads.                  |
