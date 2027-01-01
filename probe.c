@@ -56,6 +56,14 @@ int main(void){
   bind(v4,(void*)&a,sizeof a);bind(v6,(void*)&b,sizeof b);listen(v4,SOMAXCONN);listen(v6,SOMAXCONN);
   int n=sizeof a,m=sizeof b;getsockname(v4,(void*)&a,&n);getsockname(v6,(void*)&b,&m);
   GUID g=WSAID_CONNECTEX;DWORD c;WSAIoctl(v4,SIO_GET_EXTENSION_FUNCTION_POINTER,&g,sizeof g,&connect_ex,sizeof connect_ex,&c,0,0);
-  const char*orders[]={"cpesnow","cpsow","cpsw","cpsr","cpsm","cpso","cps","Cuesnow","Duesnow","Cusow"};
-  for(int r=0;r<3;r++)for(int i=0;i<10;i++)run("v4",v4,ntohs(a.sin_port),orders[i],200);
+  const char*orders[]={"csow","cpsow","cPsow","csesow"};
+  for(int r=0;r<4;r++)for(int i=0;i<4;i++)run("v4",v4,ntohs(a.sin_port),orders[i],300);
+  /* refused: a closed port. First without, then with the poll right after connect. */
+  for(int with=0;with<2;with++)for(int i=0;i<3;i++){
+    struct sockaddr_in to=a;to.sin_addr.s_addr=htonl(INADDR_LOOPBACK);to.sin_port=htons(1);
+    SOCKET s=make(AF_INET);double b=now();int u=0,looks=0,v=0,sec=0,l=4;double first=0;
+    connect(s,(void*)&to,sizeof to);if(with)step('p',s,&u);
+    for(;;){double q=now();l=4;getsockopt(s,SOL_SOCKET,SO_CONNECT_TIME,(char*)&sec,&l);l=4;getsockopt(s,SOL_SOCKET,SO_ERROR,(char*)&v,&l);if(!looks++)first=now()-q;if(sec!=-1||v)break;WSAPOLLFD p={s,POLLWRNORM,0};WSAPoll(&p,1,1000);}
+    printf("RESULT refused poll %d: seconds %d error %d looks %d first look %.0f us whole %.0f us\n",with,sec,v,looks,first,now()-b);closesocket(s);
+  }
 }
