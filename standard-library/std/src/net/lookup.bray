@@ -1,0 +1,99 @@
+module std.net;
+
+using std.collection;
+using std.io;
+using internal std.net.names;
+using internal std.net.system;
+using std.time;
+
+/// Returns the IP addresses of a machine with this name, such as `example.com`. The one that is probably the best to
+/// reach comes first. A name without an address is the error `NotFound`.
+///
+/// The name can also be an IP address, which needs no lookup. A name with letters outside of ASCII has to be in the form
+/// that starts with `xn--`.
+func lookup(pos host: &string) -> Result<std.collection.List<IpAddress>, std.io.IoError>
+{
+    return lookup_within(host, limit = none);
+}
+
+/// Does the same as `lookup` in async code.
+async func lookup_async(pos host: &string) -> Result<std.collection.List<IpAddress>, std.io.IoError>
+{
+    return await lookup_within_async(host, limit = none);
+}
+
+internal func lookup_within(
+    pos host: &string,
+    limit: std.time.Duration?
+) -> Result<std.collection.List<IpAddress>, std.io.IoError>
+{
+    if let ?known = without_lookup(host)
+    {
+        return known;
+    }
+
+    return std.net.names.resolve(host.as_bytes(), limit = limit);
+}
+
+internal async func lookup_within_async(
+    pos host: &string,
+    limit: std.time.Duration?
+) -> Result<std.collection.List<IpAddress>, std.io.IoError>
+{
+    if let ?known = without_lookup(host)
+    {
+        return known;
+    }
+
+    return await std.net.names.resolve_async(host.as_bytes(), limit = limit);
+}
+
+/// Returns the result for an IP address or for a text that can't be a name.
+func without_lookup(pos host: &string) -> Result<std.collection.List<IpAddress>, std.io.IoError>?
+{
+    if let Ok(ip) = IpAddress.parse(host)
+    {
+        return Ok(std.collection.List<IpAddress>.from([ip]));
+    }
+
+    if !std.net.names.is_name(host.as_bytes())
+    {
+        return Error(std.io.IoError(NotFound));
+    }
+
+    return none;
+}
+
+/// Shares a time limit among attempts that follow each other, so that one without an answer leaves time for the others.
+internal struct SharedLimit
+{
+    end: u64?;
+
+    construct(pos limit: std.time.Duration?) -> Result<Self, std.io.IoError>
+    {
+        return Ok(
+            {
+                end = try std.net.system.end_of(limit),
+            }
+        );
+    }
+
+    /// Returns the limit of the next attempt, of which `attempts` are left.
+    func next(attempts: usize) -> Result<std.time.Duration?, std.io.IoError>
+    {
+        let end: u64 = match self.end
+        {
+            case ?end { yield end; }
+            case none { return Ok(none); }
+        };
+
+        let rest: u64 = end.saturating_subtract(try std.net.system.clock());
+
+        if rest == 0
+        {
+            return Error(std.io.IoError(TimedOut));
+        }
+
+        return Ok(internal std.time.duration_of_nanoseconds(rest / attempts as u64));
+    }
+}

@@ -1,76 +1,27 @@
 @target(target.identity.SYSTEM == "windows")
 trusted module std.process;
 
-using core.memory;
-using core.target;
-using std.memory;
-using std.os.windows;
 using internal std.platform;
 using internal std.task;
 
 /// Signals an event when a child has ended.
 internal struct ChildEnd
 {
-    // The address, because the owner can move to another thread.
-    wait: usize;
-    ended: std.task.TaskEvent;
-
-    trusted destruct()
-        uses(foreign_call, intrinsic)
-    {
-        // The event ends afterwards, so this also waits for a call that is about to signal it. An invalid handle asks
-        // for that.
-        let ended: i32 = trusted std.os.windows.unregister_wait_ex(
-            trusted core.target.from_exposed_address<u8>(address = self.wait),
-            completion = trusted core.target.from_exposed_address<u8>(address = usize.MAX),
-        );
-
-        assert(ended != 0, "the wait for a child process could not be withdrawn");
-    }
+    watch: std.task.HandleWatch;
 }
 
-/// Never returns `none`, because the system also signals a child that has ended already. One thread of the system waits
-/// for up to 63 handles.
+/// Never returns `none`, because the system also signals a child that has ended already.
 trusted internal func watch_child_end(pos child: u64) -> Result<ChildEnd?, std.platform.PlatformStatus>
     requires(trusted child_handle_live(handle = child))
-    uses(foreign_call, intrinsic)
 {
-    let event: std.task.TaskEvent = internal std.task.event();
-    let mut wait: DataPointer<u8> = core.memory.null<u8>();
-
-    let registered: i32 = trusted std.os.windows.register_wait_for_single_object(
-        std.memory.address_of_mut<DataPointer<u8>>(&mut wait),
-        handle = internal std.platform.handle_pointer(child),
-        routine = signal_child_end,
-        context = trusted core.target.from_exposed_address<u8>(address = event.value),
-        milliseconds = std.os.windows.INFINITE,
-        flags = std.os.windows.WT_EXECUTEINWAITTHREAD | std.os.windows.WT_EXECUTEONLYONCE,
-    );
-
-    if registered == 0
-    {
-        return Error(internal std.platform.windows_error_status());
-    }
-
     return Ok(
         {
-            wait = trusted core.target.expose_address<u8>(wait),
-            ended = event,
+            watch = try internal std.task.watch_handle(internal std.platform.handle_pointer(child)),
         }
     );
 }
 
-@abi(system)
-trusted internal func signal_child_end(pos context: DataPointer<u8>, pos timed_out: u8) -> unit
-    uses(intrinsic)
-{
-    // The wait has no time limit.
-    _ = timed_out;
-
-    internal std.task.signal(trusted core.target.expose_address<u8>(context));
-}
-
 internal func child_end_event(pos end: &ChildEnd) -> usize
 {
-    return end.ended.value;
+    return end.watch.event.value;
 }

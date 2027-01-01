@@ -97,10 +97,7 @@ struct Instant
     // The clock starts at an unknown time, so only the difference of two of these durations has a meaning.
     internal func time_since_start() -> Duration
     {
-        return Duration(
-            (self.ticks / NANOSECONDS_PER_SECOND as u64).truncate_to<i64>(),
-            nanoseconds = (self.ticks % NANOSECONDS_PER_SECOND as u64).truncate_to<u32>(),
-        );
+        return duration_of_nanoseconds(self.ticks);
     }
 
     internal func moved(by: i128) -> Instant?

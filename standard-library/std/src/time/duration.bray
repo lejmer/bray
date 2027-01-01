@@ -201,6 +201,14 @@ internal func fitting_time(pos seconds: i128, nanoseconds: u32) -> (i64, u32)?
 }
 
 /// Returns a duration of `count` parts of which a second has `PER_SECOND`.
+internal func duration_of_nanoseconds(pos count: u64) -> Duration
+{
+    return Duration(
+        (count / NANOSECONDS_PER_SECOND as u64).truncate_to<i64>(),
+        nanoseconds = (count % NANOSECONDS_PER_SECOND as u64).truncate_to<u32>(),
+    );
+}
+
 internal const func duration_of_parts<const PER_SECOND: i64>(pos count: i64) -> Duration
     with(PER_SECOND > 0)
 {

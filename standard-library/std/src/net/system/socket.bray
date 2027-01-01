@@ -484,6 +484,19 @@ internal func clock() -> Result<u64, std.io.IoError>
     }
 }
 
+/// Returns the monotonic time at which a limit that starts now ends.
+internal func end_of(pos limit: std.time.Duration?) -> Result<u64?, std.io.IoError>
+{
+    return match limit
+    {
+        case ?duration
+        {
+            yield Ok((try clock()).saturating_add(internal std.time.waiting_nanoseconds(duration)));
+        }
+        case none { yield Ok(none); }
+    };
+}
+
 /// Creates a socket for the version of an address.
 internal func open(pos address: &std.net.Address, datagrams: bool) -> Result<Socket, std.io.IoError>
 {

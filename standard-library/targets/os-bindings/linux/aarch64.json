@@ -20,6 +20,7 @@
           "fcntl.h",
           "linux/futex.h",
           "linux/version.h",
+          "netdb.h",
           "netinet/in.h",
           "netinet/tcp.h",
           "poll.h",

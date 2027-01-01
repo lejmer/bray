@@ -1,0 +1,319 @@
+@target(target.identity.SYSTEM == "linux")
+trusted internal module std.net.names;
+
+using std.collection;
+using std.io;
+using std.net;
+using internal std.net;
+using internal std.net.system;
+using std.order;
+using std.random;
+using std.time;
+using internal std.time;
+
+/// Where the question for one kind of address stands.
+@parts(Copyable, Equatable)
+union State
+{
+    /// No server has answered it yet.
+    Open;
+
+    /// The server of this turn has been asked.
+    Asked;
+
+    /// A server has answered it.
+    Answered;
+}
+
+struct Question
+{
+    kind: u16;
+    mut bytes: [u8; LONGEST_QUERY];
+    mut length: usize;
+    mut state: State;
+
+    construct(kind: u16) -> Self
+    {
+        return
+        {
+            kind = kind,
+            bytes = [0; LONGEST_QUERY],
+            length = 0,
+            state = Answered,
+        };
+    }
+}
+
+/// A search for the addresses of a name at the name servers. It decides what happens next and never waits itself, so
+/// blocking and async code share it.
+internal struct Search
+{
+    settings: Settings;
+
+    /// The full names that the name can stand for, in the order in which they are tried.
+    names: std.collection.List<std.collection.List<u8>>;
+
+    /// The next one of these names.
+    mut next_name: usize;
+
+    /// How many servers were asked for the current name, counting repeated ones.
+    mut turns: usize;
+
+    mut ipv4: Question;
+    mut ipv6: Question;
+
+    /// The monotonic times at which the whole search and the current turn end.
+    end: u64?;
+    mut turn_end: u64;
+
+    mut addresses: std.collection.List<std.net.IpAddress>;
+    mut failure: std.io.IoError?;
+
+    construct(pos settings: Settings, name: &[u8], end: u64?) -> Self
+    {
+        let names: std.collection.List<std.collection.List<u8>> = full_names(name, settings = &settings);
+
+        return
+        {
+            settings = settings,
+            names = names,
+            next_name = 0,
+            turns = 0,
+            ipv4 = Question(kind = IPV4_RECORD),
+            ipv6 = Question(kind = IPV6_RECORD),
+            end = end,
+            turn_end = 0,
+            addresses = std.collection.List<std.net.IpAddress>(),
+            failure = none,
+        };
+    }
+
+    /// Returns the server to ask next, or none at the end of the search.
+    mut func next_server() -> Result<std.net.Address?, std.io.IoError>
+    {
+        let servers: usize = self.settings.servers.length();
+
+        while self.is_answered() || self.turns >= servers * self.settings.attempts
+        {
+            if !self.addresses.is_empty() || self.next_name == self.names.length()
+            {
+                return Ok(none);
+            }
+
+            try self.start_name();
+        }
+
+        let now: u64 = try std.net.system.clock();
+
+        self.turn_end = now.saturating_add(internal std.time.waiting_nanoseconds(self.settings.limit));
+
+        if let ?end = self.end
+        {
+            if now >= end
+            {
+                return Error(std.io.IoError(TimedOut));
+            }
+
+            self.turn_end = std.order.minimum(self.turn_end, end);
+        }
+
+        ask_again(&mut self.ipv4);
+        ask_again(&mut self.ipv6);
+
+        let server: std.net.Address = self.settings.servers[self.turns % servers];
+
+        self.turns += 1;
+
+        return Ok(server);
+    }
+
+    /// Takes the next name and writes its queries.
+    mut func start_name() -> Result<unit, std.io.IoError>
+    {
+        let name: &[u8] = self.names[self.next_name].as_slice();
+        let mut numbers: [u8; 4] = [0; 4];
+
+        if std.random.fill_entropy(&mut numbers[..]) matches Error(_)
+        {
+            return Error(std.io.IoError(Other));
+        }
+
+        start_question(&mut self.ipv4, name = name, number = (numbers[0] as u16) << 8 | numbers[1] as u16);
+        start_question(&mut self.ipv6, name = name, number = (numbers[2] as u16) << 8 | numbers[3] as u16);
+
+        self.next_name += 1;
+        self.turns = 0;
+
+        return Ok(unit);
+    }
+
+    func is_answered() -> bool
+    {
+        return self.ipv4.state == State.Answered && self.ipv6.state == State.Answered;
+    }
+
+    /// Returns whether the current server still owes an answer.
+    func is_waiting() -> bool
+    {
+        return self.ipv4.state == State.Asked || self.ipv6.state == State.Asked;
+    }
+
+    /// Returns the query for a kind of address when the current server has to answer it.
+    func query(kind: u16) -> (&[u8])?
+    {
+        let question: &Question = if kind == IPV4_RECORD
+        {
+            yield &self.ipv4;
+        }
+        else
+        {
+            yield &self.ipv6;
+        };
+
+        if question.state != State.Asked
+        {
+            return none;
+        }
+
+        return &question.bytes[0..question.length];
+    }
+
+    /// Returns how long the current server may still take, or an error when its time is over.
+    func rest() -> Result<std.time.Duration, std.io.IoError>
+    {
+        let now: u64 = try std.net.system.clock();
+
+        if now >= self.turn_end
+        {
+            return Error(std.io.IoError(TimedOut));
+        }
+
+        return Ok(internal std.time.duration_of_nanoseconds(self.turn_end - now));
+    }
+
+    /// Takes a message that arrived. Returns the kind of a query whose answer needs a connection.
+    mut func take(pos message: &[u8]) -> u16?
+    {
+        for question in [&mut self.ipv4, &mut self.ipv6]
+        {
+            if question.state != State.Asked
+            {
+                continue;
+            }
+
+            let query: &[u8] = &question.bytes[0..question.length];
+
+            match read_answer(message, query = query, addresses = &mut self.addresses)
+            {
+                case ?Found { question.state = Answered; }
+                case ?Missing
+                {
+                    // No kind of address exists for this name.
+                    self.ipv4.state = Answered;
+                    self.ipv6.state = Answered;
+                }
+                case ?Failed
+                {
+                    self.failure = std.io.IoError(Other);
+                    question.state = Open;
+                }
+                case ?Truncated { return question.kind; }
+                case none { continue; }
+            }
+
+            return none;
+        }
+
+        return none;
+    }
+
+    /// Takes the reason why the current server gave no answer.
+    mut func note(pos failure: std.io.IoError)
+    {
+        self.failure = failure;
+    }
+
+    /// Returns what the search found.
+    consume func finish() -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+    {
+        if self.addresses.is_empty()
+        {
+            return Error(
+                match self.failure
+                {
+                    case ?failure { yield failure; }
+                    case none { yield std.io.IoError(NotFound); }
+                }
+            );
+        }
+
+        let mut addresses: std.collection.List<std.net.IpAddress> = self.addresses;
+
+        sort_addresses(&mut addresses);
+
+        return Ok(addresses);
+    }
+}
+
+func ask_again(pos question: &mut Question)
+{
+    if question.state != State.Answered
+    {
+        question.state = Asked;
+    }
+}
+
+func start_question(pos question: &mut Question, name: &[u8], number: u16)
+{
+    question.length = write_query(&mut question.bytes, name = name, number = number, kind = question.kind);
+    question.state = Open;
+}
+
+/// Returns the names that a name can stand for. A short one is tried with the endings of the machine first, and a name
+/// with a dot at its end is complete.
+func full_names(pos name: &[u8], settings: &Settings) -> std.collection.List<std.collection.List<u8>>
+{
+    let mut names: std.collection.List<std.collection.List<u8>> = std.collection.List<std.collection.List<u8>>();
+
+    let mut dots: usize = 0;
+
+    for byte in name.*
+    {
+        if byte == b"."[0]
+        {
+            dots += 1;
+        }
+    }
+
+    let is_complete: bool = name.ends_with(b"."[0]);
+
+    if is_complete || dots >= settings.dots
+    {
+        names.push(std.collection.List<u8>.from(name));
+    }
+
+    if is_complete
+    {
+        return names;
+    }
+
+    for ending in &settings.endings
+    {
+        let mut full: std.collection.List<u8> = std.collection.List<u8>.from(name);
+
+        full.push(b"."[0]);
+        full.append(ending.as_slice());
+
+        if is_name(full.as_slice())
+        {
+            names.push(full);
+        }
+    }
+
+    if dots < settings.dots
+    {
+        names.push(std.collection.List<u8>.from(name));
+    }
+
+    return names;
+}

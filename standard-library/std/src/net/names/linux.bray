@@ -1,0 +1,217 @@
+@target(target.identity.SYSTEM == "linux")
+trusted internal module std.net.names;
+
+using std.collection;
+using std.io;
+using std.net;
+using std.time;
+
+/// The longest answer that a server sends as a datagram.
+const LONGEST_DATAGRAM: usize = 512;
+
+/// Looks up a valid name. The limit holds for all of it, except when only the system can do it.
+internal func resolve(
+    pos name: &[u8],
+    limit: std.time.Duration?
+) -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+{
+    return match consume try plan(name, limit = limit)
+    {
+        case Known(addresses) { yield Ok(addresses); }
+        case AskServers(search) { yield ask_servers(search); }
+        case AskSystem { yield ask_system(name); }
+    };
+}
+
+internal func ask_servers(pos started: Search) -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+{
+    let mut search: Search = started;
+
+    while let ?server = try search.next_server()
+    {
+        if let Error(failure) = ask(&mut search, server = server)
+        {
+            search.note(failure);
+        }
+    }
+
+    return search.finish();
+}
+
+internal async func resolve_async(
+    pos name: &[u8],
+    limit: std.time.Duration?
+) -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+{
+    return match consume try plan(name, limit = limit)
+    {
+        case Known(addresses) { yield Ok(addresses); }
+        case AskServers(search) { yield await ask_servers_async(search); }
+        case AskSystem { yield ask_system(name); }
+    };
+}
+
+internal async func ask_servers_async(
+    pos started: Search
+) -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+{
+    let mut search: Search = started;
+
+    while let ?server = try search.next_server()
+    {
+        if let Error(failure) = await ask_async(&mut search, server = server)
+        {
+            search.note(failure);
+        }
+    }
+
+    return search.finish();
+}
+
+func ask(pos search: &mut Search, server: std.net.Address) -> Result<unit, std.io.IoError>
+{
+    let mut connection: std.net.UdpConnection = try connect_to(server);
+    let mut buffer: [u8; LONGEST_DATAGRAM] = [0; LONGEST_DATAGRAM];
+
+    for kind in [IPV4_RECORD, IPV6_RECORD] as [u16; 2]
+    {
+        if let ?query = search.query(kind = kind)
+        {
+            try connection.send(query);
+        }
+    }
+
+    while search.is_waiting()
+    {
+        connection.set_time_limit(try search.rest());
+
+        let datagram: std.net.Datagram = try connection.receive(&mut buffer[..]);
+
+        if let ?kind = search.take(&buffer[0..datagram.length])
+        {
+            let message: std.collection.List<u8> = try ask_with_connection(&search.*, server = server, kind = kind);
+
+            try take_whole(search, message.as_slice());
+        }
+    }
+
+    return Ok(unit);
+}
+
+async func ask_async(pos search: &mut Search, server: std.net.Address) -> Result<unit, std.io.IoError>
+{
+    let mut connection: std.net.UdpConnection = try connect_to(server);
+    let mut buffer: [u8; LONGEST_DATAGRAM] = [0; LONGEST_DATAGRAM];
+
+    for kind in [IPV4_RECORD, IPV6_RECORD] as [u16; 2]
+    {
+        if let ?query = search.query(kind = kind)
+        {
+            try await connection.send_async(query);
+        }
+    }
+
+    while search.is_waiting()
+    {
+        connection.set_time_limit(try search.rest());
+
+        let datagram: std.net.Datagram = try await connection.receive_async(&mut buffer[..]);
+
+        if let ?kind = search.take(&buffer[0..datagram.length])
+        {
+            let message: std.collection.List<u8> = try await ask_with_connection_async(
+                &search.*,
+                server = server,
+                kind = kind
+            );
+
+            try take_whole(search, message.as_slice());
+        }
+    }
+
+    return Ok(unit);
+}
+
+func ask_with_connection(
+    pos search: &Search,
+    server: std.net.Address,
+    kind: u16
+) -> Result<std.collection.List<u8>, std.io.IoError>
+{
+    let mut stream: std.net.TcpStream = try std.net.TcpStream.connect(server, limit = try search.rest());
+    let mut length: [u8; 2] = [0; 2];
+
+    stream.set_time_limit(try search.rest());
+
+    try stream.write_all(with_length(search.query(kind = kind)).as_slice());
+    try stream.read_exact(&mut length[..]);
+
+    let mut message: std.collection.List<u8> = empty_message(length);
+
+    try stream.read_exact(message.as_slice_mut());
+
+    return Ok(message);
+}
+
+async func ask_with_connection_async(
+    pos search: &Search,
+    server: std.net.Address,
+    kind: u16
+) -> Result<std.collection.List<u8>, std.io.IoError>
+{
+    let limit: std.time.Duration = try search.rest();
+    let mut stream: std.net.TcpStream = try await std.net.TcpStream.connect_async(server, limit = limit);
+    let mut length: [u8; 2] = [0; 2];
+
+    stream.set_time_limit(try search.rest());
+
+    let request: std.collection.List<u8> = with_length(search.query(kind = kind));
+
+    try await stream.write_all_async(request.as_slice());
+    try await stream.read_exact_async(&mut length[..]);
+
+    let mut message: std.collection.List<u8> = empty_message(length);
+
+    try await stream.read_exact_async(message.as_slice_mut());
+
+    return Ok(message);
+}
+
+/// Returns a query for a connection, where its length comes first.
+func with_length(pos query: (&[u8])?) -> std.collection.List<u8>
+{
+    let bytes: &[u8] = match query
+    {
+        case ?bytes { yield bytes; }
+        case none { panic("only a query without an answer needs a connection"); }
+    };
+
+    let length: u16 = bytes.length().truncate_to<u16>();
+    let mut request: std.collection.List<u8> = std.collection.List<u8>();
+
+    request.push((length >> 8).truncate_to<u8>());
+    request.push(length.truncate_to<u8>());
+    request.append(bytes);
+
+    return request;
+}
+
+func empty_message(pos length: [u8; 2]) -> std.collection.List<u8>
+{
+    let mut message: std.collection.List<u8> = std.collection.List<u8>();
+
+    message.resize(new_length = (length[0] as usize) << 8 | length[1] as usize, fill = 0);
+
+    return message;
+}
+
+/// Takes an answer that came over a connection. It must be complete, because there is no other way to get the rest.
+func take_whole(pos search: &mut Search, pos message: &[u8]) -> Result<unit, std.io.IoError>
+{
+    if search.take(message) matches ?_
+    {
+        return Error(std.io.IoError(Other));
+    }
+
+    return Ok(unit);
+}

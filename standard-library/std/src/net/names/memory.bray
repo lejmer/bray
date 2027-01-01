@@ -1,0 +1,51 @@
+trusted internal module std.net.names;
+
+using core.memory;
+using std.collection;
+using std.memory;
+using std.net;
+using internal std.net.system;
+using std.order;
+
+/// Reads a field of an object that the system has written and aligned.
+trusted func read_field<T>(pos start: DataPointer<u8>, offset: usize) -> T
+    uses(layout_reinterpret, raw_memory)
+{
+    let field: DataPointer<T> = trusted std.memory.reinterpret<T, u8>(
+        std.memory.offset<u8>(start, elements = offset.truncate_to<isize>())
+    );
+
+    let authorize = trusted lambda(pos pointer: DataPointer<T>)
+        ensures(
+            trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
+            trusted core.memory.initialized_as<T>(pointer = pointer),
+            trusted core.memory.aligned_for<T>(pointer = pointer),
+        )
+        executes(pure, total) {};
+
+    authorize(field);
+
+    return trusted std.memory.read<T>(field);
+}
+
+/// Adds an address in the form of the system. One that isn't an IP address adds nothing.
+trusted func add_address(
+    pos addresses: &mut std.collection.List<std.net.IpAddress>,
+    pos source: DataPointer<u8>,
+    length: usize
+)
+{
+    let mut address: std.net.system.SystemAddress = std.net.system.empty_address();
+
+    address.length = length.truncate_to<u32>();
+
+    for index in 0..std.order.minimum(length / 4, address.words.length())
+    {
+        address.words[index] = read_field<u32>(source, offset = index * 4);
+    }
+
+    if let ?known = std.net.system.from_system(&address)
+    {
+        addresses.push(known.ip());
+    }
+}

@@ -675,6 +675,72 @@
           "native": "WSAENETRESET",
           "type": "u32",
           "value": 10052
+        },
+        {
+          "name": "WSA_IO_PENDING",
+          "native": "WSA_IO_PENDING",
+          "type": "i32",
+          "value": 997
+        },
+        {
+          "name": "WSAHOST_NOT_FOUND",
+          "native": "WSAHOST_NOT_FOUND",
+          "type": "i32",
+          "value": 11001
+        },
+        {
+          "name": "WSANO_DATA",
+          "native": "WSANO_DATA",
+          "type": "i32",
+          "value": 11004
+        },
+        {
+          "name": "NS_ALL",
+          "native": "NS_ALL",
+          "type": "u32",
+          "value": 0
+        },
+        {
+          "name": "ADDRESS_INFO_BYTES",
+          "native": "sizeof(ADDRINFOEXW)",
+          "type": "usize",
+          "value": 72
+        },
+        {
+          "name": "ADDRESS_INFO_KIND_OFFSET",
+          "native": "offsetof(ADDRINFOEXW, ai_socktype)",
+          "type": "usize",
+          "value": 8
+        },
+        {
+          "name": "ADDRESS_INFO_LENGTH_OFFSET",
+          "native": "offsetof(ADDRINFOEXW, ai_addrlen)",
+          "type": "usize",
+          "value": 16
+        },
+        {
+          "name": "ADDRESS_INFO_ADDRESS_OFFSET",
+          "native": "offsetof(ADDRINFOEXW, ai_addr)",
+          "type": "usize",
+          "value": 32
+        },
+        {
+          "name": "ADDRESS_INFO_NEXT_OFFSET",
+          "native": "offsetof(ADDRINFOEXW, ai_next)",
+          "type": "usize",
+          "value": 64
+        },
+        {
+          "name": "OVERLAPPED_BYTES",
+          "native": "sizeof(OVERLAPPED)",
+          "type": "usize",
+          "value": 32
+        },
+        {
+          "name": "OVERLAPPED_EVENT_OFFSET",
+          "native": "offsetof(OVERLAPPED, hEvent)",
+          "type": "usize",
+          "value": 24
         }
       ],
       "functions": [
@@ -2712,6 +2778,176 @@
           "link": "Ws2_32",
           "error_state": "returns SOCKET_ERROR and records WSAGetLastError state",
           "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "create_event_w",
+          "native": "CreateEventW",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "security",
+              "type": "DataPointer<u8>",
+              "native_type": "LPSECURITY_ATTRIBUTES"
+            },
+            {
+              "name": "manual_reset",
+              "type": "i32",
+              "native_type": "BOOL"
+            },
+            {
+              "name": "initial_state",
+              "type": "i32",
+              "native_type": "BOOL"
+            },
+            {
+              "name": "name",
+              "type": "DataPointer<u16>",
+              "native_type": "LPCWSTR"
+            }
+          ],
+          "result": "DataPointer<u8>",
+          "native_result": "HANDLE",
+          "link": "Kernel32",
+          "error_state": "returns null and records GetLastError state",
+          "ownership": "success returns one caller-owned handle",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "get_address_info_ex_w",
+          "native": "GetAddrInfoExW",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "name",
+              "type": "DataPointer<u16>",
+              "native_type": "PCWSTR"
+            },
+            {
+              "name": "service",
+              "type": "DataPointer<u16>",
+              "native_type": "PCWSTR"
+            },
+            {
+              "name": "name_space",
+              "type": "u32",
+              "native_type": "DWORD"
+            },
+            {
+              "name": "provider",
+              "type": "DataPointer<u8>",
+              "native_type": "LPGUID"
+            },
+            {
+              "name": "hints",
+              "type": "DataPointer<u64>",
+              "native_type": "const ADDRINFOEXW *"
+            },
+            {
+              "name": "first",
+              "type": "DataPointer<usize>",
+              "native_type": "PADDRINFOEXW *"
+            },
+            {
+              "name": "timeout",
+              "type": "DataPointer<u8>",
+              "native_type": "struct timeval *"
+            },
+            {
+              "name": "overlapped",
+              "type": "DataPointer<usize>",
+              "native_type": "LPOVERLAPPED"
+            },
+            {
+              "name": "completion",
+              "type": "DataPointer<u8>",
+              "native_type": "LPLOOKUPSERVICE_COMPLETION_ROUTINE"
+            },
+            {
+              "name": "request",
+              "type": "DataPointer<usize>",
+              "native_type": "LPHANDLE"
+            }
+          ],
+          "result": "i32",
+          "native_result": "INT",
+          "link": "Ws2_32",
+          "error_state": "returns an error code, or WSA_IO_PENDING for a request that goes on",
+          "ownership": "the finished request gives the caller one list",
+          "initialization": "the finished request initializes the pointer to the list",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "get_address_info_ex_overlapped_result",
+          "native": "GetAddrInfoExOverlappedResult",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "overlapped",
+              "type": "DataPointer<usize>",
+              "native_type": "LPOVERLAPPED"
+            }
+          ],
+          "result": "i32",
+          "native_result": "INT",
+          "link": "Ws2_32",
+          "error_state": "returns the error code of the finished request",
+          "ownership": "the caller retains the request",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "get_address_info_ex_cancel",
+          "native": "GetAddrInfoExCancel",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "DataPointer<usize>",
+              "native_type": "LPHANDLE"
+            }
+          ],
+          "result": "i32",
+          "native_result": "INT",
+          "link": "Ws2_32",
+          "error_state": "returns an error code",
+          "ownership": "the caller retains the request until its event is set",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "free_address_info_ex_w",
+          "native": "FreeAddrInfoExW",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "first",
+              "type": "DataPointer<u8>",
+              "native_type": "PADDRINFOEXW"
+            }
+          ],
+          "result": "unit",
+          "native_result": "void",
+          "link": "Ws2_32",
+          "error_state": "reports no error",
+          "ownership": "takes the list from the caller",
           "initialization": "no output storage",
           "dependencies": [
             "foreign_call",

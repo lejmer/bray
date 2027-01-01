@@ -1,0 +1,312 @@
+@target(target.identity.SYSTEM == "darwin")
+trusted internal module std.net.names;
+
+using core.memory;
+using core.target;
+using std.collection;
+using std.io;
+using std.memory;
+using std.net;
+using internal std.net.system;
+using std.os.darwin;
+using std.run;
+using internal std.task;
+using std.time;
+
+/// What the system has said about a name so far.
+struct Answers
+{
+    mut addresses: std.collection.List<std.net.IpAddress>;
+
+    /// Whether it has answered for each kind of address.
+    mut has_ipv4: bool;
+    mut has_ipv6: bool;
+
+    /// Whether the next answer is already there.
+    mut has_more: bool;
+
+    /// The code of the error that ended the request, or 0.
+    mut failure: i32;
+}
+
+/// A request to the system for the addresses of a name. Its end cancels it.
+struct Request
+{
+    // The address, because the owner can move to another thread.
+    service: usize;
+
+    // The system gets the address of the only element, so it must not move.
+    mut answers: std.collection.List<Answers>;
+
+    trusted destruct()
+        uses(foreign_call)
+    {
+        trusted std.os.darwin.dns_service_deallocate(self.pointer());
+    }
+
+    trusted func pointer() -> DataPointer<u8>
+        uses(intrinsic)
+    {
+        return trusted core.target.from_exposed_address<u8>(address = self.service);
+    }
+
+    /// Returns the descriptor that is readable when there are answers.
+    trusted func descriptor() -> i32
+        uses(foreign_call)
+    {
+        return trusted std.os.darwin.dns_service_socket(self.pointer());
+    }
+
+    /// Waits until there are answers. Returns false when that takes too many milliseconds. A negative number is no limit.
+    trusted func is_ready(milliseconds: i32) -> bool
+        uses(foreign_call)
+    {
+        let mut entry: [u32; 2] = [self.descriptor().truncate_to<u32>(), std.os.darwin.POLLIN.truncate_to<u32>()];
+
+        return trusted std.os.darwin.poll_sockets(
+            std.memory.address_of_mut<u32>(&mut entry[0]),
+            count = 1,
+            milliseconds = milliseconds,
+        ) > 0;
+    }
+
+    /// Takes the answers that are there.
+    trusted mut func take_answers() -> Result<unit, std.io.IoError>
+        uses(foreign_call)
+    {
+        return succeeded(trusted std.os.darwin.dns_service_process_result(self.pointer()));
+    }
+
+    func is_complete() -> bool
+    {
+        let answers: &Answers = &self.answers[0];
+
+        return answers.failure != 0 || answers.has_ipv4 && answers.has_ipv6 && !answers.has_more;
+    }
+
+    /// Returns the addresses of a complete request.
+    func finish() -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+    {
+        let answers: &Answers = &self.answers[0];
+
+        if answers.addresses.is_empty()
+        {
+            try succeeded(answers.failure);
+
+            return Error(std.io.IoError(NotFound));
+        }
+
+        let mut addresses: std.collection.List<std.net.IpAddress> = std.collection.List<std.net.IpAddress>.from(
+            answers.addresses.as_slice()
+        );
+
+        sort_addresses(&mut addresses);
+
+        return Ok(addresses);
+    }
+}
+
+/// Starts to look up a valid name.
+trusted func request(pos name: &[u8]) -> Result<Request, std.io.IoError>
+    uses(foreign_call, intrinsic, layout_reinterpret)
+{
+    let mut text: std.collection.List<u8> = std.collection.List<u8>.from(name);
+
+    text.push(0);
+
+    let mut answers: std.collection.List<Answers> = std.collection.List<Answers>();
+
+    answers.push(
+        {
+            addresses = std.collection.List<std.net.IpAddress>(),
+            has_ipv4 = false,
+            has_ipv6 = false,
+            has_more = false,
+            failure = 0,
+        }
+    );
+
+    let mut service: DataPointer<u8> = std.memory.null<u8>();
+
+    // The system says that a kind of address doesn't exist only when it is asked for everything that it finds out.
+    try succeeded(
+        trusted std.os.darwin.dns_service_get_address_info(
+            std.memory.address_of_mut<DataPointer<u8>>(&mut service),
+            flags = std.os.darwin.DNS_SERVICE_FLAG_RETURN_INTERMEDIATES | std.os.darwin.DNS_SERVICE_FLAG_TIMEOUT,
+            interface = 0,
+            protocols = std.os.darwin.DNS_SERVICE_PROTOCOL_IPV4 | std.os.darwin.DNS_SERVICE_PROTOCOL_IPV6,
+            name = std.memory.address_of<u8>(&text[0]),
+            reply = take_reply,
+            context = trusted std.memory.reinterpret<u8, Answers>(std.memory.address_of_mut<Answers>(&mut answers[0])),
+        )
+    );
+
+    return Ok(
+        {
+            service = trusted core.target.expose_address<u8>(service),
+            answers = answers,
+        }
+    );
+}
+
+/// The system calls this for each answer, and only while a request takes its answers.
+@abi(c)
+trusted func take_reply(
+    pos service: DataPointer<u8>,
+    pos flags: u32,
+    pos interface: u32,
+    pos error: i32,
+    pos name: DataPointer<u8>,
+    pos address: DataPointer<u8>,
+    pos time_to_live: u32,
+    pos context: DataPointer<u8>
+) -> unit
+    uses(layout_reinterpret, raw_memory, unchecked_init)
+{
+    _ = service;
+    _ = interface;
+    _ = name;
+    _ = time_to_live;
+
+    let place: DataPointer<Answers> = trusted std.memory.reinterpret<Answers, u8>(context);
+
+    let authorize_read = trusted lambda(pos pointer: DataPointer<Answers>)
+        ensures(
+            trusted core.memory.valid_read<Answers>(pointer = pointer, count = 1),
+            trusted core.memory.initialized_as<Answers>(pointer = pointer),
+            trusted core.memory.aligned_for<Answers>(pointer = pointer),
+        )
+        executes(pure, total) {};
+
+    let authorize_write = trusted lambda(pos pointer: DataPointer<Answers>)
+        ensures(trusted core.memory.valid_write<Answers>(pointer = pointer, count = 1))
+        executes(pure, total) {};
+
+    authorize_read(place);
+
+    let mut answers: Answers = trusted std.memory.read<Answers>(place);
+
+    add_reply(&mut answers, flags = flags, error = error, address = address);
+
+    authorize_write(place);
+
+    trusted std.memory.write<Answers>(place, answers);
+}
+
+func add_reply(pos answers: &mut Answers, flags: u32, error: i32, address: DataPointer<u8>)
+{
+    answers.has_more = flags & std.os.darwin.DNS_SERVICE_FLAG_MORE_COMING != 0;
+
+    if error != 0 && error != std.os.darwin.DNS_SERVICE_ERROR_NO_SUCH_RECORD
+    {
+        answers.failure = error;
+
+        return unit;
+    }
+
+    // An answer without an address is about both kinds.
+    let family: i32 = if std.memory.is_null<u8>(address)
+    {
+        yield 0;
+    }
+    else
+    {
+        yield std.net.system.family_of(read_field<u32>(address, offset = 0));
+    };
+
+    let length: usize = if family == std.net.system.IPV4_FAMILY
+    {
+        answers.has_ipv4 = true;
+
+        yield 16;
+    }
+    else if family == std.net.system.IPV6_FAMILY
+    {
+        answers.has_ipv6 = true;
+
+        yield 28;
+    }
+    else
+    {
+        answers.has_ipv4 = true;
+        answers.has_ipv6 = true;
+
+        return unit;
+    };
+
+    if error == 0 && flags & std.os.darwin.DNS_SERVICE_FLAG_ADD != 0
+    {
+        add_address(&mut answers.addresses, address, length = length);
+    }
+}
+
+func succeeded(pos code: i32) -> Result<unit, std.io.IoError>
+{
+    return match code
+    {
+        case 0 { yield Ok(unit); }
+        case std.os.darwin.DNS_SERVICE_ERROR_NO_SUCH_NAME { yield Error(std.io.IoError(NotFound)); }
+        case std.os.darwin.DNS_SERVICE_ERROR_TIMEOUT { yield Error(std.io.IoError(TimedOut)); }
+        case _ { yield Error(std.io.IoError(Other, native_code = code as i64)); }
+    };
+}
+
+/// Looks up a valid name.
+internal func resolve(
+    pos name: &[u8],
+    limit: std.time.Duration?
+) -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+{
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
+    let mut started: Request = try request(name);
+
+    while !started.is_complete()
+    {
+        let milliseconds: i32 = try wait.milliseconds();
+
+        let is_ready: bool = with _ = std.run.blocking()
+        {
+            yield started.is_ready(milliseconds = milliseconds);
+        };
+
+        if is_ready
+        {
+            try started.take_answers();
+        }
+    }
+
+    return started.finish();
+}
+
+internal async func resolve_async(
+    pos name: &[u8],
+    limit: std.time.Duration?
+) -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+{
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
+    let mut started: Request = try request(name);
+
+    let readiness: std.task.SocketReadiness = match consume internal std.task.watch_socket(
+        started.descriptor().truncate_to<usize>()
+    )
+    {
+        case Ok(readiness) { yield readiness; }
+        case Error(code) { return Error(internal std.io.platform_status_error(std.net.system.error_from(code))); }
+    };
+
+    while !started.is_complete()
+    {
+        let seen: usize = internal std.task.count_signals(readiness.readable);
+
+        if started.is_ready(milliseconds = 0)
+        {
+            try started.take_answers();
+        }
+        else
+        {
+            await internal std.task.wait_for_socket(readiness.readable, seen = seen, until = try wait.until());
+        }
+    }
+
+    return started.finish();
+}

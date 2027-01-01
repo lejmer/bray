@@ -1,0 +1,69 @@
+@target(target.identity.SYSTEM == "windows")
+trusted module std.task;
+
+using core.memory;
+using core.target;
+using std.memory;
+using std.os.windows;
+using internal std.platform;
+
+/// Signals an event when the system signals an object, such as a process that has ended.
+internal struct HandleWatch
+{
+    // The address, because the owner can move to another thread.
+    wait: usize;
+    event: TaskEvent;
+
+    trusted destruct()
+        uses(foreign_call, intrinsic)
+    {
+        // The event ends afterwards, so this also waits for a call that is about to signal it. An invalid handle asks
+        // for that.
+        let ended: i32 = trusted std.os.windows.unregister_wait_ex(
+            trusted core.target.from_exposed_address<u8>(address = self.wait),
+            completion = trusted core.target.from_exposed_address<u8>(address = usize.MAX),
+        );
+
+        assert(ended != 0, "the wait for an object of the system could not be withdrawn");
+    }
+}
+
+/// Starts to watch an object, which has to stay open until this ends. The system also signals an object that was
+/// signaled before. One of its threads waits for up to 63 handles.
+trusted internal func watch_handle(pos handle: DataPointer<u8>) -> Result<HandleWatch, std.platform.PlatformStatus>
+    uses(foreign_call, intrinsic)
+{
+    let signaled: TaskEvent = event();
+    let mut registration: DataPointer<u8> = core.memory.null<u8>();
+
+    let registered: i32 = trusted std.os.windows.register_wait_for_single_object(
+        std.memory.address_of_mut<DataPointer<u8>>(&mut registration),
+        handle = handle,
+        routine = signal_from_system,
+        context = trusted core.target.from_exposed_address<u8>(address = signaled.value),
+        milliseconds = std.os.windows.INFINITE,
+        flags = std.os.windows.WT_EXECUTEINWAITTHREAD | std.os.windows.WT_EXECUTEONLYONCE,
+    );
+
+    if registered == 0
+    {
+        return Error(internal std.platform.windows_error_status());
+    }
+
+    return Ok(
+        {
+            wait = trusted core.target.expose_address<u8>(registration),
+            event = signaled,
+        }
+    );
+}
+
+@abi(system)
+trusted internal func signal_from_system(pos context: DataPointer<u8>, pos timed_out: u8) -> unit
+    uses(intrinsic)
+{
+    // The wait has no time limit.
+    _ = timed_out;
+
+    signal(trusted core.target.expose_address<u8>(context));
+}

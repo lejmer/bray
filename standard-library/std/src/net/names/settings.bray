@@ -1,0 +1,381 @@
+@target(target.identity.SYSTEM == "linux")
+trusted internal module std.net.names;
+
+using std.collection;
+using std.net;
+using internal std.net;
+using std.order;
+using std.time;
+
+const NAME_SERVER_PORT: u16 = 53;
+
+/// How the machine looks up names, from `/etc/resolv.conf`.
+internal struct Settings
+{
+    mut servers: std.collection.List<std.net.Address>;
+
+    /// The endings that are tried behind a short name.
+    mut endings: std.collection.List<std.collection.List<u8>>;
+
+    /// A name with this many dots is tried without an ending first.
+    mut dots: usize;
+
+    /// How long one server has for an answer.
+    mut limit: std.time.Duration;
+
+    /// How often every server is asked.
+    mut attempts: usize;
+
+    /// Returns the settings that apply when a file says nothing else. The ending is the domain of the machine.
+    construct(machine: &[u8]) -> Self
+    {
+        let mut endings: std.collection.List<std.collection.List<u8>> = std.collection.List<
+            std.collection.List<u8>
+        >();
+
+        if let ?(_, domain) = machine.split_first(b"."[0])
+        {
+            if !domain.is_empty()
+            {
+                endings.push(std.collection.List<u8>.from(domain));
+            }
+        }
+
+        return
+        {
+            servers = std.collection.List<std.net.Address>(),
+            endings = endings,
+            dots = 1,
+            limit = std.time.Duration(5),
+            attempts = 2,
+        };
+    }
+
+    /// Reads a file with settings. Returns false when only the system can follow them.
+    mut func read(pos content: &[u8]) -> bool
+    {
+        for line in content.lines()
+        {
+            let mut words: Words = Words(line);
+
+            if let ?keyword = words.next()
+            {
+                if !self.read_line(keyword, words = &mut words)
+                {
+                    return false;
+                }
+            }
+        }
+
+        if self.servers.is_empty()
+        {
+            self.servers.push(server_at(V4(std.net.Ipv4Address.loopback())));
+        }
+
+        return true;
+    }
+
+    mut func read_line(pos keyword: &[u8], words: &mut Words) -> bool
+    {
+        if is_word(keyword, &b"nameserver"[..])
+        {
+            return match words.next()
+            {
+                case ?word { yield self.add_server(word); }
+                case none { yield true; }
+            };
+        }
+
+        if is_word(keyword, &b"search"[..]) || is_word(keyword, &b"domain"[..])
+        {
+            self.endings.clear();
+
+            while let ?word = words.next()
+            {
+                // A single dot stands for no ending.
+                if !is_word(word, &b"."[..])
+                {
+                    self.endings.push(std.collection.List<u8>.from(word));
+                }
+            }
+
+            return true;
+        }
+
+        if is_word(keyword, &b"options"[..])
+        {
+            while let ?word = words.next()
+            {
+                if !self.read_option(word)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    mut func add_server(pos text: &[u8]) -> bool
+    {
+        if let ?ip = read_ip(text)
+        {
+            self.servers.push(server_at(ip));
+
+            return true;
+        }
+
+        return false;
+    }
+
+    mut func read_option(pos option: &[u8]) -> bool
+    {
+        if let ?(name, text) = option.split_first(b":"[0])
+        {
+            let number: usize = match read_number(text)
+            {
+                case ?number { yield number; }
+                case none { return false; }
+            };
+
+            if is_word(name, &b"ndots"[..])
+            {
+                self.dots = number;
+            }
+            else if is_word(name, &b"timeout"[..])
+            {
+                self.limit = std.time.Duration(std.order.maximum(number, 1).truncate_to<i64>());
+            }
+            else if is_word(name, &b"attempts"[..])
+            {
+                self.attempts = std.order.maximum(number, 1);
+            }
+            else
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        // These only change how the system itself asks.
+        return is_word(option, &b"rotate"[..]) || is_word(option, &b"edns0"[..]) || is_word(option, &b"trust-ad"[..]) ||
+            is_word(option, &b"single-request"[..]) || is_word(option, &b"single-request-reopen"[..]) || is_word(option, &b"no-reload"[..]) ||
+            is_word(option, &b"no-tld-query"[..]);
+    }
+}
+
+func server_at(pos ip: std.net.IpAddress) -> std.net.Address
+{
+    return std.net.Address(ip, port = NAME_SERVER_PORT);
+}
+
+/// A place where the machine looks for names.
+@parts(Copyable, Equatable)
+internal union Source
+{
+    /// The file `/etc/hosts`.
+    File;
+
+    /// The name servers.
+    Servers;
+}
+
+/// Reads from `/etc/nsswitch.conf` where to look for a name, in this order. Returns none when only the system can do it.
+internal func read_sources(pos content: &[u8], name: &[u8]) -> std.collection.List<Source>?
+{
+    for line in content.lines()
+    {
+        let mut words: Words = Words(line);
+
+        if let ?keyword = words.next()
+        {
+            if is_word(keyword, &b"hosts:"[..])
+            {
+                return read_source_words(&mut words, name = name);
+            }
+        }
+    }
+
+    return std.collection.List<Source>.from([Source.File, Source.Servers]);
+}
+
+func read_source_words(pos words: &mut Words, name: &[u8]) -> std.collection.List<Source>?
+{
+    let mut sources: std.collection.List<Source> = std.collection.List<Source>();
+    let mut is_skipped: bool = false;
+
+    while let ?word = words.next()
+    {
+        // This says what follows from the result of the source before it.
+        if is_skipped && word.starts_with(b"["[0])
+        {
+            continue;
+        }
+
+        // These only know names that end with `.local`.
+        is_skipped = word.starts_with(&b"mdns"[..]) && !is_word(last_part(name), &b"local"[..]);
+
+        if is_word(word, &b"files"[..])
+        {
+            sources.push(File);
+        }
+        else if is_word(word, &b"dns"[..])
+        {
+            sources.push(Servers);
+        }
+        else if !is_skipped
+        {
+            return none;
+        }
+    }
+
+    return sources;
+}
+
+func last_part(pos name: &[u8]) -> &[u8]
+{
+    let mut start: usize = 0;
+
+    for index in 0..name.length()
+    {
+        if name[index] == b"."[0] && index + 1 < name.length()
+        {
+            start = index + 1;
+        }
+    }
+
+    return without_last_dot(&name[start..]);
+}
+
+/// Adds the addresses that `/etc/hosts` has for a name.
+internal func find_in_hosts(
+    pos content: &[u8],
+    name: &[u8],
+    addresses: &mut std.collection.List<std.net.IpAddress>
+)
+{
+    let wanted: &[u8] = without_last_dot(name);
+
+    for line in content.lines()
+    {
+        let mut words: Words = Words(line);
+
+        let first: &[u8] = match words.next()
+        {
+            case ?word { yield word; }
+            case none { continue; }
+        };
+
+        let ip: std.net.IpAddress = match read_ip(first)
+        {
+            case ?ip { yield ip; }
+            case none { continue; }
+        };
+
+        while let ?word = words.next()
+        {
+            if is_word(word, wanted)
+            {
+                addresses.push(ip);
+
+                break;
+            }
+        }
+    }
+}
+
+/// Returns whether two texts differ only in the case of letters.
+func is_word(pos left: &[u8], pos right: &[u8]) -> bool
+{
+    if left.length() != right.length()
+    {
+        return false;
+    }
+
+    for index in 0..left.length()
+    {
+        if lowercase(left[index]) != lowercase(right[index])
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+internal func read_ip(pos text: &[u8]) -> std.net.IpAddress?
+{
+    let mut reader: std.net.AddressReader = std.net.AddressReader(text);
+
+    if let Ok(ip) = reader.read_ip()
+    {
+        if reader.finish() matches Ok(_)
+        {
+            return ip;
+        }
+    }
+
+    return none;
+}
+
+func read_number(pos text: &[u8]) -> usize?
+{
+    let mut reader: std.net.AddressReader = std.net.AddressReader(text);
+
+    if let Ok(number) = reader.read_number(limit = u32.MAX)
+    {
+        if reader.finish() matches Ok(_)
+        {
+            return number.truncate_to<usize>();
+        }
+    }
+
+    return none;
+}
+
+/// Goes through the words of a line. A comment ends the line.
+struct Words
+{
+    line: &[u8];
+    mut position: usize;
+
+    construct(pos line: &[u8]) -> Self
+    {
+        return
+        {
+            line = line,
+            position = 0,
+        };
+    }
+
+    mut func next() -> (&[u8])?
+        borrows(self.line)
+    {
+        while self.position < self.line.length() && is_space(self.line[self.position])
+        {
+            self.position += 1;
+        }
+
+        let start: usize = self.position;
+
+        if start == self.line.length() || self.line[start] == b"#"[0] || self.line[start] == b";"[0]
+        {
+            return none;
+        }
+
+        while self.position < self.line.length() && !is_space(self.line[self.position])
+        {
+            self.position += 1;
+        }
+
+        return &self.line[start..self.position];
+    }
+}
+
+func is_space(pos byte: u8) -> bool
+{
+    return byte == b" "[0] || byte == b"\t"[0];
+}

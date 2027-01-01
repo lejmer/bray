@@ -354,6 +354,54 @@
           "native": "EMSGSIZE",
           "type": "i32",
           "value": 90
+        },
+        {
+          "name": "EAI_NONAME",
+          "native": "EAI_NONAME",
+          "type": "i32",
+          "value": -2
+        },
+        {
+          "name": "EAI_NODATA",
+          "native": "EAI_NODATA",
+          "type": "i32",
+          "value": -5
+        },
+        {
+          "name": "EAI_SYSTEM",
+          "native": "EAI_SYSTEM",
+          "type": "i32",
+          "value": -11
+        },
+        {
+          "name": "ADDRESS_INFO_BYTES",
+          "native": "sizeof(struct addrinfo)",
+          "type": "usize",
+          "value": 48
+        },
+        {
+          "name": "ADDRESS_INFO_KIND_OFFSET",
+          "native": "offsetof(struct addrinfo, ai_socktype)",
+          "type": "usize",
+          "value": 8
+        },
+        {
+          "name": "ADDRESS_INFO_LENGTH_OFFSET",
+          "native": "offsetof(struct addrinfo, ai_addrlen)",
+          "type": "usize",
+          "value": 16
+        },
+        {
+          "name": "ADDRESS_INFO_ADDRESS_OFFSET",
+          "native": "offsetof(struct addrinfo, ai_addr)",
+          "type": "usize",
+          "value": 24
+        },
+        {
+          "name": "ADDRESS_INFO_NEXT_OFFSET",
+          "native": "offsetof(struct addrinfo, ai_next)",
+          "type": "usize",
+          "value": 40
         }
       ],
       "functions": [
@@ -1039,6 +1087,65 @@
           "error_state": "returns minus one and sets the C runtime error state",
           "ownership": "the caller retains the socket",
           "initialization": "success initializes the destination up to its length, the address and the length of the address",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "find_addresses",
+          "native": "getaddrinfo",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "name",
+              "type": "DataPointer<u8>",
+              "native_type": "const char *"
+            },
+            {
+              "name": "service",
+              "type": "DataPointer<u8>",
+              "native_type": "const char *"
+            },
+            {
+              "name": "hints",
+              "type": "DataPointer<u64>",
+              "native_type": "const struct addrinfo *"
+            },
+            {
+              "name": "first",
+              "type": "DataPointer<DataPointer<u8>>",
+              "native_type": "struct addrinfo **"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns a code of its own, and EAI_SYSTEM also sets the C runtime error state",
+          "ownership": "success returns one caller-owned list",
+          "initialization": "success initializes the pointer to the list",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "free_addresses",
+          "native": "freeaddrinfo",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "first",
+              "type": "DataPointer<u8>",
+              "native_type": "struct addrinfo *"
+            }
+          ],
+          "result": "unit",
+          "native_result": "void",
+          "link": "c",
+          "error_state": "reports no error",
+          "ownership": "takes the list from the caller",
+          "initialization": "no output storage",
           "dependencies": [
             "foreign_call",
             "raw_memory"

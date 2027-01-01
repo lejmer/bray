@@ -1,0 +1,122 @@
+@target(target.identity.SYSTEM == "linux")
+trusted internal module std.net.names;
+
+using std.collection;
+using std.fs;
+using std.io;
+using std.net;
+using internal std.net.system;
+using std.path;
+using std.process;
+using std.time;
+
+/// How a name is looked up.
+internal union Plan
+{
+    /// The files of the machine already say it.
+    Known(pos addresses: std.collection.List<std.net.IpAddress>);
+
+    /// The name servers may know it.
+    AskServers(pos search: Search);
+
+    /// The settings of the machine ask for something that only the system can do.
+    AskSystem;
+}
+
+/// Reads the settings of the machine, which can change at any time, and decides how to look up a name.
+internal func plan(pos name: &[u8], limit: std.time.Duration?) -> Result<Plan, std.io.IoError>
+{
+    // These change how the system looks up names.
+    for variable in ["LOCALDOMAIN", "RES_OPTIONS", "HOSTALIASES"]
+    {
+        if (try std.process.environment_value(&std.path.NativeText.from_string(&variable))) matches ?_
+        {
+            return Ok(AskSystem);
+        }
+    }
+
+    let sources: std.collection.List<Source> = match read_sources(
+        (try read_file("/etc/nsswitch.conf")).as_slice(),
+        name = name
+    )
+    {
+        case ?sources { yield sources; }
+        case none { return Ok(AskSystem); }
+    };
+
+    let mut addresses: std.collection.List<std.net.IpAddress> = std.collection.List<std.net.IpAddress>();
+    let mut asks_servers: bool = false;
+
+    for source in &sources
+    {
+        match source
+        {
+            case File
+            {
+                // A name in the file must win over the servers, and only the system can try it after them.
+                if asks_servers
+                {
+                    return Ok(AskSystem);
+                }
+
+                find_in_hosts((try read_file("/etc/hosts")).as_slice(), name = name, addresses = &mut addresses);
+
+                if !addresses.is_empty()
+                {
+                    sort_addresses(&mut addresses);
+
+                    return Ok(Known(addresses));
+                }
+            }
+            case Servers { asks_servers = true; }
+        }
+    }
+
+    if !asks_servers
+    {
+        return Ok(Known(addresses));
+    }
+
+    let machine: std.collection.List<u8> = try read_file("/proc/sys/kernel/hostname");
+    let mut settings: Settings = Settings(machine = first_line(machine.as_slice()));
+
+    if !settings.read((try read_file("/etc/resolv.conf")).as_slice())
+    {
+        return Ok(AskSystem);
+    }
+
+    return Ok(AskServers(Search(settings, name = name, end = try std.net.system.end_of(limit))));
+}
+
+func first_line(pos text: &[u8]) -> &[u8]
+{
+    return match text.split_first(b"\n"[0])
+    {
+        case ?(line, _) { yield line; }
+        case none { yield text; }
+    };
+}
+
+/// Returns the content of a file, which is empty when there is no such file.
+func read_file(pos path: string) -> Result<std.collection.List<u8>, std.io.IoError>
+{
+    let file: std.path.Path = match std.path.Path.from_string(&path)
+    {
+        case ?file { yield file; }
+        case none { panic("the path of a system file must be valid"); }
+    };
+
+    return match std.fs.read(&file)
+    {
+        case Ok(content) { yield Ok(content); }
+        case Error(error)
+        {
+            if error.kind == std.io.IoErrorKind.NotFound
+            {
+                return Ok(std.collection.List<u8>());
+            }
+
+            yield Error(error);
+        }
+    };
+}

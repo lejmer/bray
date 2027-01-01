@@ -1,0 +1,254 @@
+@target(target.identity.SYSTEM == "windows")
+trusted internal module std.net.names;
+
+using core.target;
+using std.collection;
+using std.io;
+using std.memory;
+using std.net;
+using internal std.net.system;
+using std.os.windows;
+using std.run;
+using internal std.task;
+using std.time;
+
+/// The places in the memory of a request that the system reads and writes: its state, the list of addresses and the
+/// value that cancels it.
+const EVENT: usize = std.os.windows.OVERLAPPED_EVENT_OFFSET / 8;
+
+const LIST: usize = std.os.windows.OVERLAPPED_BYTES / 8;
+
+const REQUEST: usize = LIST + 1;
+
+/// A request to the system for the addresses of a name. Its end cancels it.
+struct Request
+{
+    // The system uses all of this until the request has ended, so it must not move.
+    mut memory: std.collection.List<usize>;
+    name: std.collection.List<u16>;
+    hints: std.collection.List<u64>;
+
+    mut is_running: bool;
+
+    trusted destruct()
+        uses(foreign_call, intrinsic)
+    {
+        let event: DataPointer<u8> = self.event();
+
+        if self.is_running
+        {
+            _ = trusted std.os.windows.get_address_info_ex_cancel(
+                std.memory.address_of<usize>(&self.memory[REQUEST])
+            );
+
+            _ = trusted std.os.windows.wait_for_single_object(event, milliseconds = std.os.windows.INFINITE);
+        }
+
+        if self.memory[LIST] != 0
+        {
+            trusted std.os.windows.free_address_info_ex_w(
+                trusted core.target.from_exposed_address<u8>(address = self.memory[LIST])
+            );
+        }
+
+        _ = trusted std.os.windows.close_handle(event);
+    }
+
+    trusted func event() -> DataPointer<u8>
+        uses(intrinsic)
+    {
+        return trusted core.target.from_exposed_address<u8>(address = self.memory[EVENT]);
+    }
+
+    /// Waits until the request has ended. Returns false when that takes too many milliseconds.
+    trusted func wait(milliseconds: u32) -> bool
+        uses(foreign_call)
+    {
+        return !self.is_running || trusted std.os.windows.wait_for_single_object(
+            self.event(),
+            milliseconds = milliseconds
+        ) == std.os.windows.WAIT_OBJECT_0;
+    }
+
+    /// Returns the addresses after the request has ended.
+    trusted mut func finish() -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+        uses(foreign_call, intrinsic)
+    {
+        if self.is_running
+        {
+            self.is_running = false;
+
+            try succeeded(
+                trusted std.os.windows.get_address_info_ex_overlapped_result(
+                    std.memory.address_of<usize>(&self.memory[0])
+                )
+            );
+        }
+
+        let mut addresses: std.collection.List<std.net.IpAddress> = std.collection.List<std.net.IpAddress>();
+        let mut entry: DataPointer<u8> = trusted core.target.from_exposed_address<u8>(address = self.memory[LIST]);
+
+        while !std.memory.is_null<u8>(entry)
+        {
+            add_address(
+                &mut addresses,
+                read_field<DataPointer<u8>>(entry, offset = std.os.windows.ADDRESS_INFO_ADDRESS_OFFSET),
+                length = read_field<usize>(entry, offset = std.os.windows.ADDRESS_INFO_LENGTH_OFFSET)
+            );
+
+            entry = read_field<DataPointer<u8>>(entry, offset = std.os.windows.ADDRESS_INFO_NEXT_OFFSET);
+        }
+
+        return Ok(addresses);
+    }
+}
+
+/// Starts to look up a valid name.
+trusted func request(pos name: &[u8]) -> Result<Request, std.io.IoError>
+    uses(foreign_call, intrinsic)
+{
+    let mut text: std.collection.List<u16> = std.collection.List<u16>();
+
+    for byte in name.*
+    {
+        text.push(byte.* as u16);
+    }
+
+    text.push(0);
+
+    let mut hints: std.collection.List<u64> = std.collection.List<u64>();
+
+    hints.resize(new_length = std.os.windows.ADDRESS_INFO_BYTES / 8, fill = 0);
+
+    // Every address would come once for each kind of socket without this.
+    hints[std.os.windows.ADDRESS_INFO_KIND_OFFSET / 8] = std.os.windows.SOCK_STREAM.truncate_to<u64>();
+
+    if !std.net.system.start_library()
+    {
+        return Error(internal std.io.platform_status_error(std.net.system.last_error()));
+    }
+
+    let event: DataPointer<u8> = trusted std.os.windows.create_event_w(
+        std.memory.null<u8>(),
+        manual_reset = 1,
+        initial_state = 0,
+        name = std.memory.null<u16>()
+    );
+
+    if std.memory.is_null<u8>(event)
+    {
+        return Error(internal std.io.platform_status_error(std.net.system.last_error()));
+    }
+
+    let mut memory: std.collection.List<usize> = std.collection.List<usize>();
+
+    memory.resize(new_length = REQUEST + 1, fill = 0);
+
+    memory[EVENT] = trusted core.target.expose_address<u8>(event);
+
+    let mut started: Request =
+    {
+        memory = memory,
+        name = text,
+        hints = hints,
+        is_running = false,
+    };
+
+    let places: DataPointer<usize> = std.memory.address_of_mut<usize>(&mut started.memory[0]);
+
+    let code: i32 = trusted std.os.windows.get_address_info_ex_w(
+        std.memory.address_of<u16>(&started.name[0]),
+        service = std.memory.null<u16>(),
+        name_space = std.os.windows.NS_ALL,
+        provider = std.memory.null<u8>(),
+        hints = std.memory.address_of<u64>(&started.hints[0]),
+        first = std.memory.offset<usize>(places, elements = LIST.truncate_to<isize>()),
+        timeout = std.memory.null<u8>(),
+        overlapped = places,
+        completion = std.memory.null<u8>(),
+        request = std.memory.offset<usize>(places, elements = REQUEST.truncate_to<isize>())
+    );
+
+    if code == std.os.windows.WSA_IO_PENDING
+    {
+        started.is_running = true;
+    }
+    else
+    {
+        try succeeded(code);
+    }
+
+    return Ok(started);
+}
+
+func succeeded(pos code: i32) -> Result<unit, std.io.IoError>
+{
+    return match code
+    {
+        case 0 { yield Ok(unit); }
+        case std.os.windows.WSAHOST_NOT_FOUND | std.os.windows.WSANO_DATA { yield Error(std.io.IoError(NotFound)); }
+        case _
+        {
+            yield Error(internal std.io.platform_status_error(std.net.system.error_from(code.truncate_to<u32>())));
+        }
+    };
+}
+
+/// Looks up a valid name.
+internal func resolve(
+    pos name: &[u8],
+    limit: std.time.Duration?
+) -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+{
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
+    let mut started: Request = try request(name);
+
+    let has_ended: bool = with _ = std.run.blocking()
+    {
+        // A negative number stands for no limit here and for the system.
+        yield started.wait(milliseconds = (try wait.milliseconds()).wrap_to<u32>());
+    };
+
+    if !has_ended
+    {
+        return Error(std.io.IoError(TimedOut));
+    }
+
+    return started.finish();
+}
+
+internal async func resolve_async(
+    pos name: &[u8],
+    limit: std.time.Duration?
+) -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+{
+    let mut started: Request = try request(name);
+
+    if !started.is_running
+    {
+        return started.finish();
+    }
+
+    let watch: std.task.HandleWatch = match consume internal std.task.watch_handle(started.event())
+    {
+        case Ok(watch) { yield watch; }
+        case Error(status) { return Error(internal std.io.platform_status_error(status)); }
+    };
+
+    let deadline: std.task.TaskDeadline? = match try std.net.system.end_of(limit)
+    {
+        case ?end { yield internal std.task.start_deadline(watch.event.value, at = end); }
+        case none { yield none; }
+    };
+
+    assert(limit matches none || deadline matches ?_, "a time limit needs a clock");
+
+    internal std.task.wait_for_task_event(watch.event.value);
+
+    if !started.wait(milliseconds = 0)
+    {
+        return Error(std.io.IoError(TimedOut));
+    }
+
+    return started.finish();
+}

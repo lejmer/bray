@@ -1,4 +1,5 @@
-internal module std.net.names;
+@target(target.identity.SYSTEM == "linux")
+trusted internal module std.net.names;
 
 using std.collection;
 using std.net;
@@ -11,11 +12,6 @@ internal const IPV6_RECORD: u16 = 28;
 const INTERNET: u16 = 1;
 
 const HEADER: usize = 12;
-
-/// The longest name in a message, with a length before each part and a zero at the end.
-internal const LONGEST_NAME: usize = 255;
-
-const LONGEST_PART: usize = 63;
 
 /// A name needs no more room than this in a query, together with the header, the kind and the class.
 internal const LONGEST_QUERY: usize = HEADER + LONGEST_NAME + 4;
@@ -37,8 +33,8 @@ internal union Answer
     Truncated;
 }
 
-/// Writes a query for the addresses of a name and returns its length, or none when this can't be a name.
-internal func write_query(pos destination: &mut [u8; LONGEST_QUERY], name: &[u8], number: u16, kind: u16) -> usize?
+/// Writes a query for the addresses of a valid name and returns its length.
+internal func write_query(pos destination: &mut [u8; LONGEST_QUERY], name: &[u8], number: u16, kind: u16) -> usize
 {
     // One question, and the server has to ask others when it doesn't know the answer.
     let header: [u8; HEADER] = [(number >> 8).truncate_to<u8>(), number.truncate_to<u8>(), 1, 0, 0, 1, 0, 0, 0, 0, 0, 0];
@@ -48,81 +44,29 @@ internal func write_query(pos destination: &mut [u8; LONGEST_QUERY], name: &[u8]
         destination[index] = header[index];
     }
 
-    // A dot at the end says that the name is complete.
-    let length: usize = if name.length() > 0 && name[name.length() - 1] == b"."[0]
-    {
-        yield name.length() - 1;
-    }
-    else
-    {
-        yield name.length();
-    };
+    let mut position: usize = HEADER;
 
-    if length == 0 || length + 2 > LONGEST_NAME
+    for part in without_last_dot(name).split(b"."[0])
     {
-        return none;
-    }
+        destination[position] = part.length().truncate_to<u8>();
+        position += 1;
 
-    // Every part moves by one byte, and its length takes the place of the dot before it.
-    let mut part: usize = HEADER;
-
-    for index in 0..length
-    {
-        let position: usize = HEADER + 1 + index;
-        let byte: u8 = name[index];
-
-        if byte != b"."[0]
+        for byte in part.*
         {
-            if !belongs_to_name(byte)
-            {
-                return none;
-            }
-
-            destination[position] = byte;
-
-            continue;
+            destination[position] = byte.*;
+            position += 1;
         }
-
-        if !end_part(destination, part = part, end = position)
-        {
-            return none;
-        }
-
-        part = position;
     }
 
-    let end: usize = HEADER + 1 + length;
+    let end: [u8; 5] = [0, (kind >> 8).truncate_to<u8>(), kind.truncate_to<u8>(), 0, INTERNET.truncate_to<u8>()];
 
-    if !end_part(destination, part = part, end = end)
+    for byte in end
     {
-        return none;
+        destination[position] = byte.*;
+        position += 1;
     }
 
-    let rest: [u8; 5] = [0, (kind >> 8).truncate_to<u8>(), kind.truncate_to<u8>(), 0, INTERNET.truncate_to<u8>()];
-
-    for index in 0..rest.length()
-    {
-        destination[end + index] = rest[index];
-    }
-
-    return end + rest.length();
-}
-
-func end_part(pos destination: &mut [u8; LONGEST_QUERY], part: usize, end: usize) -> bool
-{
-    let length: usize = end - part - 1;
-
-    destination[part] = length.truncate_to<u8>();
-
-    return length > 0 && length <= LONGEST_PART;
-}
-
-func belongs_to_name(pos byte: u8) -> bool
-{
-    let letter: u8 = lowercase(byte);
-
-    return letter >= b"a"[0] && letter <= b"z"[0] || byte >= b"0"[0] && byte <= b"9"[0] || byte == b"-"[0] ||
-        byte == b"_"[0];
+    return position;
 }
 
 /// Reads the answer to a query and adds the addresses in it. Returns none when the message doesn't belong to the query or
@@ -180,6 +124,7 @@ func repeats_question(pos message: &[u8], query: &[u8]) -> bool
         return false;
     }
 
+    // The length of a part is at most 63, so this changes none.
     for index in HEADER..query.length()
     {
         if lowercase(message[index]) != lowercase(query[index])
@@ -189,19 +134,6 @@ func repeats_question(pos message: &[u8], query: &[u8]) -> bool
     }
 
     return true;
-}
-
-// The length of a part is at most 63, so this changes none.
-func lowercase(pos byte: u8) -> u8
-{
-    return if byte >= b"A"[0] && byte <= b"Z"[0]
-    {
-        yield byte + 32;
-    }
-    else
-    {
-        yield byte;
-    };
 }
 
 /// Reads one record and returns the position after it, or none when the message ends too early.

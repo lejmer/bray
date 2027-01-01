@@ -348,6 +348,60 @@
           "native": "SO_SNDBUF",
           "type": "i32",
           "value": 4097
+        },
+        {
+          "name": "DNS_SERVICE_FLAG_MORE_COMING",
+          "native": "kDNSServiceFlagsMoreComing",
+          "type": "u32",
+          "value": 1
+        },
+        {
+          "name": "DNS_SERVICE_FLAG_ADD",
+          "native": "kDNSServiceFlagsAdd",
+          "type": "u32",
+          "value": 2
+        },
+        {
+          "name": "DNS_SERVICE_FLAG_RETURN_INTERMEDIATES",
+          "native": "kDNSServiceFlagsReturnIntermediates",
+          "type": "u32",
+          "value": 4096
+        },
+        {
+          "name": "DNS_SERVICE_FLAG_TIMEOUT",
+          "native": "kDNSServiceFlagsTimeout",
+          "type": "u32",
+          "value": 65536
+        },
+        {
+          "name": "DNS_SERVICE_PROTOCOL_IPV4",
+          "native": "kDNSServiceProtocol_IPv4",
+          "type": "u32",
+          "value": 1
+        },
+        {
+          "name": "DNS_SERVICE_PROTOCOL_IPV6",
+          "native": "kDNSServiceProtocol_IPv6",
+          "type": "u32",
+          "value": 2
+        },
+        {
+          "name": "DNS_SERVICE_ERROR_NO_SUCH_NAME",
+          "native": "kDNSServiceErr_NoSuchName",
+          "type": "i32",
+          "value": -65538
+        },
+        {
+          "name": "DNS_SERVICE_ERROR_NO_SUCH_RECORD",
+          "native": "kDNSServiceErr_NoSuchRecord",
+          "type": "i32",
+          "value": -65554
+        },
+        {
+          "name": "DNS_SERVICE_ERROR_TIMEOUT",
+          "native": "kDNSServiceErr_Timeout",
+          "type": "i32",
+          "value": -65568
         }
       ],
       "functions": [
@@ -890,6 +944,124 @@
           "error_state": "returns minus one and sets the C runtime error state",
           "ownership": "the caller retains the socket",
           "initialization": "success initializes the returned number of bytes, the address and the flags",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "dns_service_get_address_info",
+          "native": "DNSServiceGetAddrInfo",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "service",
+              "type": "DataPointer<DataPointer<u8>>",
+              "native_type": "DNSServiceRef *"
+            },
+            {
+              "name": "flags",
+              "type": "u32",
+              "native_type": "DNSServiceFlags"
+            },
+            {
+              "name": "interface",
+              "type": "u32",
+              "native_type": "uint32_t"
+            },
+            {
+              "name": "protocols",
+              "type": "u32",
+              "native_type": "DNSServiceProtocol"
+            },
+            {
+              "name": "name",
+              "type": "DataPointer<u8>",
+              "native_type": "const char *"
+            },
+            {
+              "name": "reply",
+              "type": "AddressReply",
+              "native_type": "DNSServiceGetAddrInfoReply"
+            },
+            {
+              "name": "context",
+              "type": "DataPointer<u8>",
+              "native_type": "void *"
+            }
+          ],
+          "result": "i32",
+          "native_result": "DNSServiceErrorType",
+          "link": "c",
+          "error_state": "returns an error code",
+          "ownership": "success returns one caller-owned service",
+          "initialization": "success initializes the service",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "dns_service_socket",
+          "native": "DNSServiceRefSockFD",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "service",
+              "type": "DataPointer<u8>",
+              "native_type": "DNSServiceRef"
+            }
+          ],
+          "result": "i32",
+          "native_result": "dnssd_sock_t",
+          "link": "c",
+          "error_state": "returns minus one",
+          "ownership": "the service retains the socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "dns_service_process_result",
+          "native": "DNSServiceProcessResult",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "service",
+              "type": "DataPointer<u8>",
+              "native_type": "DNSServiceRef"
+            }
+          ],
+          "result": "i32",
+          "native_result": "DNSServiceErrorType",
+          "link": "c",
+          "error_state": "returns an error code",
+          "ownership": "the caller retains the service",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "dns_service_deallocate",
+          "native": "DNSServiceRefDeallocate",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "service",
+              "type": "DataPointer<u8>",
+              "native_type": "DNSServiceRef"
+            }
+          ],
+          "result": "unit",
+          "native_result": "void",
+          "link": "c",
+          "error_state": "reports no error",
+          "ownership": "takes the service from the caller",
+          "initialization": "no output storage",
           "dependencies": [
             "foreign_call",
             "raw_memory"

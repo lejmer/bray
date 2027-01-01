@@ -15,6 +15,7 @@
           "crt_externs.h",
           "dirent.h",
           "dlfcn.h",
+          "dns_sd.h",
           "errno.h",
           "fcntl.h",
           "netinet/in.h",
@@ -298,6 +299,56 @@
         }
       ],
       "callbacks": [
+        {
+          "name": "AddressReply",
+          "native": "DNSServiceGetAddrInfoReply",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "service",
+              "type": "DataPointer<u8>",
+              "native_type": "DNSServiceRef"
+            },
+            {
+              "name": "flags",
+              "type": "u32",
+              "native_type": "DNSServiceFlags"
+            },
+            {
+              "name": "interface",
+              "type": "u32",
+              "native_type": "uint32_t"
+            },
+            {
+              "name": "error",
+              "type": "i32",
+              "native_type": "DNSServiceErrorType"
+            },
+            {
+              "name": "name",
+              "type": "DataPointer<u8>",
+              "native_type": "const char *"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u8>",
+              "native_type": "const struct sockaddr *"
+            },
+            {
+              "name": "time_to_live",
+              "type": "u32",
+              "native_type": "uint32_t"
+            },
+            {
+              "name": "context",
+              "type": "DataPointer<u8>",
+              "native_type": "void *"
+            }
+          ],
+          "result": "unit",
+          "native_result": "void",
+          "trusted": true
+        },
         {
           "name": "ThreadStartRoutine",
           "native": "void *(*)(void *)",

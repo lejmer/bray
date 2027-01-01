@@ -1,0 +1,202 @@
+@target(target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin")
+trusted internal module std.net.names;
+
+using std.collection;
+using std.io;
+using std.net;
+using internal std.net;
+using std.order;
+
+/// A group of addresses from RFC 6724. Two with the same label belong together, and a higher rank is better.
+@parts(Copyable)
+struct AddressGroup
+{
+    start: u128;
+    length: u32;
+    rank: u8;
+    label: u8;
+}
+
+/// The groups from the smallest to the largest. IPv4 addresses are in the one for their IPv6 form.
+const GROUPS: [AddressGroup; 9] = [
+    { start = 1, length = 128, rank = 50, label = 0 },
+    { start = 0xffff << 32, length = 96, rank = 35, label = 4 },
+    { start = 0, length = 96, rank = 1, label = 3 },
+    { start = 0x20010000 << 96, length = 32, rank = 5, label = 5 },
+    { start = 0x2002 << 112, length = 16, rank = 30, label = 2 },
+    { start = 0x3ffe << 112, length = 16, rank = 1, label = 12 },
+    { start = 0xfec0 << 112, length = 10, rank = 1, label = 11 },
+    { start = 0xfc00 << 112, length = 7, rank = 3, label = 13 },
+    { start = 0, length = 0, rank = 40, label = 1 }
+];
+
+/// An address with everything that decides its place. The names are in the order of their weight.
+@parts(Copyable, Equatable, TotalOrder)
+struct Place
+{
+    is_reachable: bool;
+    has_same_reach: bool;
+    has_same_label: bool;
+    rank: u8;
+
+    /// How near the address is. A nearer one is better.
+    nearness: u8;
+
+    /// How many bits at the start of the address are those of this machine.
+    same_bits: u32;
+}
+
+@parts(Copyable)
+struct Candidate
+{
+    ip: std.net.IpAddress;
+    place: Place;
+}
+
+/// Sorts the addresses of a name by how well this machine probably reaches them, as RFC 6724 describes. Equally good
+/// ones keep their order.
+internal func sort_addresses(pos addresses: &mut std.collection.List<std.net.IpAddress>)
+{
+    if addresses.length() < 2
+    {
+        return unit;
+    }
+
+    let mut candidates: std.collection.List<Candidate> = std.collection.List<Candidate>();
+
+    for ip in &addresses.*
+    {
+        let candidate: Candidate =
+        {
+            ip = ip.*,
+            place = place_of(ip.*, source = source_for(ip.*)),
+        };
+
+        let mut position: usize = candidates.length();
+
+        while position > 0 && candidates[position - 1].place < candidate.place
+        {
+            position -= 1;
+        }
+
+        candidates.insert(position, candidate);
+    }
+
+    for index in 0..candidates.length()
+    {
+        addresses[index] = candidates[index].ip;
+    }
+}
+
+/// Returns the address that this machine would use to reach another one, or none when no network leads there.
+func source_for(pos ip: std.net.IpAddress) -> std.net.IpAddress?
+{
+    // This sends nothing. The port has no meaning here, but some systems reject 0.
+    if let Ok(connection) = connect_to(std.net.Address(ip, port = 9))
+    {
+        if let Ok(address) = connection.address()
+        {
+            return address.ip();
+        }
+    }
+
+    return none;
+}
+
+/// Opens a socket with a new port that nobody can guess, which only receives from this server.
+internal func connect_to(pos server: std.net.Address) -> Result<std.net.UdpConnection, std.io.IoError>
+{
+    let everywhere: std.net.IpAddress = match server.ip()
+    {
+        case V4(_) { yield V4(std.net.Ipv4Address.any()); }
+        case V6(_) { yield V6(std.net.Ipv6Address.any()); }
+    };
+
+    return (try std.net.UdpSocket.bind(std.net.Address(everywhere, port = 0))).connect(server);
+}
+
+internal func place_of(pos ip: std.net.IpAddress, source: std.net.IpAddress?) -> Place
+{
+    let bits: u128 = bits_of(ip);
+    let group: AddressGroup = group_of(bits);
+    let nearness: u8 = nearness_of(bits);
+
+    let own: u128 = match source
+    {
+        case ?known { yield bits_of(known); }
+        case none
+        {
+            return
+            {
+                is_reachable = false,
+                has_same_reach = false,
+                has_same_label = false,
+                rank = group.rank,
+                nearness = nearness,
+                same_bits = 0,
+            };
+        }
+    };
+
+    // The last half of an IPv6 address only names a machine within its network. Networks say nothing about IPv4.
+    let same_bits: u32 = if ip matches V6(_)
+    {
+        yield std.order.minimum((bits ^ own).count_leading_zeros().truncate_to<u32>(), 64);
+    }
+    else
+    {
+        yield 0;
+    };
+
+    return
+    {
+        is_reachable = true,
+        has_same_reach = nearness == nearness_of(own),
+        has_same_label = group.label == group_of(own).label,
+        rank = group.rank,
+        nearness = nearness,
+        same_bits = same_bits,
+    };
+}
+
+func group_of(pos bits: u128) -> AddressGroup
+{
+    for group in &GROUPS
+    {
+        if group.length == 0 || (bits ^ group.start) >> (128 - group.length as u128) == 0
+        {
+            return group.*;
+        }
+    }
+
+    panic("the last group has every address");
+}
+
+/// Returns 2 for an address of this machine or its network, 1 for one of this site and 0 for all others.
+func nearness_of(pos bits: u128) -> u8
+{
+    let ipv4: u128 = bits ^ (0xffff << 32);
+
+    if bits == 1 || bits >> 118 == 0x3fa || ipv4 >> 24 == 127 || ipv4 >> 16 == 0xa9fe
+    {
+        return 2;
+    }
+
+    return if bits >> 118 == 0x3fb
+    {
+        yield 1;
+    }
+    else
+    {
+        yield 0;
+    };
+}
+
+func bits_of(pos ip: std.net.IpAddress) -> u128
+{
+    return match ip
+    {
+        case V4(ipv4) { yield 0xffff << 32 | ipv4.bits as u128; }
+        case V6(ipv6) { yield ipv6.bits; }
+    };
+}

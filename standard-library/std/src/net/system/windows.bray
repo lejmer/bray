@@ -43,8 +43,8 @@ internal func family_of(pos word: u32) -> i32
     return (word & 0xffff).truncate_to<i32>();
 }
 
-/// Creates a TCP socket, or a UDP socket for datagrams. It doesn't block. Returns none when it failed.
-trusted internal func create_socket(family: i32, datagrams: bool) -> usize?
+/// Starts the network library of the system, which has to happen before its first use. Returns false when it failed.
+trusted internal func start_library() -> bool
     uses(foreign_call)
 {
     if LIBRARY_STARTED.load(order = std.atomic.LoadOrder.Acquire) == 0
@@ -60,10 +60,22 @@ trusted internal func create_socket(family: i32, datagrams: bool) -> usize?
         {
             trusted std.os.windows.set_last_error(code.truncate_to<u32>());
 
-            return none;
+            return false;
         }
 
         LIBRARY_STARTED.store(1, order = std.atomic.StoreOrder.Release);
+    }
+
+    return true;
+}
+
+/// Creates a TCP socket, or a UDP socket for datagrams. It doesn't block. Returns none when it failed.
+trusted internal func create_socket(family: i32, datagrams: bool) -> usize?
+    uses(foreign_call)
+{
+    if !start_library()
+    {
+        return none;
     }
 
     let kind: i32 = if datagrams

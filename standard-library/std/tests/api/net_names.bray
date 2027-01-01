@@ -1,46 +1,62 @@
+@target(target.platform.native_threads)
 module bray.standard_library_tests.net_names;
 
 using std.collection;
+using std.io;
 using std.net;
 using internal std.net.names;
-using std.random;
+using std.task;
 using std.testing;
-
-const NUMBER: u16 = 4660;
-
-const LONGEST: usize = 271;
-
-/// A query for the IPv4 addresses of `ab.c`.
-const QUERY: bytes<22> = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x02ab\x01c\x00\x00\x01\x00\x01";
+using std.time;
 
 @test
-func a_query_has_the_number_the_name_and_the_kind()
+async func an_ip_address_needs_no_lookup()
 {
-    let mut place: [u8; LONGEST] = [0; LONGEST];
-
-    for name in [&b"ab.c"[..], &b"ab.c."[..]]
+    for text in ["192.0.2.1", "2001:db8::1"]
     {
-        let length = std.testing.assert_present<usize>(write(&mut place, name));
+        let expected = std.testing.assert_ok<std.net.IpAddress, std.net.ParseError>(std.net.IpAddress.parse(&text));
+        let found = require<std.collection.List<std.net.IpAddress>>(std.net.lookup(&text));
+        let found_async = require<std.collection.List<std.net.IpAddress>>(await std.net.lookup_async(&text));
 
-        assert(same_bytes(&place[0..length], &QUERY[..]));
+        std.testing.assert_equal(&found.length(), &1);
+        std.testing.assert_equal(&found[0], &expected);
+        std.testing.assert_equal(&found_async, &found);
     }
 }
 
 @test
-func a_query_needs_a_valid_name()
+async func every_machine_knows_itself()
 {
-    let mut place: [u8; LONGEST] = [0; LONGEST];
+    let host = "localhost";
+    let found = require<std.collection.List<std.net.IpAddress>>(std.net.lookup(&host));
+    let found_async = require<std.collection.List<std.net.IpAddress>>(await std.net.lookup_async(&host));
 
-    for name in [&b""[..], &b"."[..], &b".a"[..], &b"a..b"[..], &b"a.."[..], &b"a b"[..], &b"a/b"[..], &b"\xc3\xa4"[..]]
+    assert(!found.is_empty());
+    std.testing.assert_equal(&found_async, &found);
+
+    for address in &found
     {
-        std.testing.assert_absent<usize>(write(&mut place, name));
+        assert(address.is_loopback());
     }
+}
 
-    // One part has room for 63 bytes, and the whole name for 253.
+@test
+async func a_text_that_is_no_name_is_not_found()
+{
+    for host in ["", ".", "a..b", "a b", "a/b", "192.0.2.1:80", "b\u{fc}cher.test"]
+    {
+        std.testing.assert_equal(&failure(std.net.lookup(&host)), &NotFound);
+        std.testing.assert_equal(&failure(await std.net.lookup_async(&host)), &NotFound);
+    }
+}
+
+@test
+func a_name_has_short_parts_and_a_limited_length()
+{
     let letters: [u8; 254] = [b"a"[0]; 254];
 
-    _ = std.testing.assert_present<usize>(write(&mut place, &letters[0..63]));
-    std.testing.assert_absent<usize>(write(&mut place, &letters[0..64]));
+    assert(is_name(&letters[0..63]));
+    assert(!is_name(&letters[0..64]));
 
     let mut parts = letters;
 
@@ -49,149 +65,54 @@ func a_query_needs_a_valid_name()
         parts[index] = b"."[0];
     }
 
-    let length = std.testing.assert_present<usize>(write(&mut place, &parts[0..253]));
-
-    std.testing.assert_equal(&length, &LONGEST);
-    std.testing.assert_absent<usize>(write(&mut place, &parts[..]));
+    assert(is_name(&parts[0..253]));
+    assert(!is_name(&parts[..]));
 }
 
 @test
-func an_answer_gives_the_addresses_of_the_right_kind()
+async func a_connection_finds_the_machine_by_its_name()
 {
-    let mut addresses = std.collection.List<std.net.IpAddress>();
+    let host = "localhost";
+    let listener = require<std.net.TcpListener>(std.net.TcpListener.bind(std.net.Address.any(port = 0)));
+    let port = listener.address().port();
 
-    // `ab.c` is another name for `d`, which has one address. The names of the records point into the message.
-    let message = answer(
-        records = 2,
-        content = &b"\xc0\x0c\x00\x05\x00\x01\x00\x00\x00\x09\x00\x03\x01d\x00\x01d\x00\x00\x01\x00\x01\x00\x00\x00\x09\x00\x04\xc0\x00\x02\x07"[..]
-    );
+    let stream = require<std.net.TcpStream>(std.net.TcpStream.connect(&host, port = port));
+    let other = require<std.net.TcpStream>(await std.net.TcpStream.connect_async(&host, port = port));
 
-    assert(read(message.as_slice(), &mut addresses) matches ?std.net.names.Answer.Found);
-    std.testing.assert_equal(&addresses.length(), &1);
-    std.testing.assert_equal(&addresses[0], &std.net.IpAddress.V4(std.net.Ipv4Address(192, 0, 2, 7)));
+    std.testing.assert_equal(&stream.peer_address().port(), &port);
+    std.testing.assert_equal(&other.peer_address().port(), &port);
 }
 
 @test
-func an_answer_tells_why_it_has_no_addresses()
+async func a_cancelled_lookup_leaves_nothing_behind()
 {
-    let mut addresses = std.collection.List<std.net.IpAddress>();
-    let mut message = answer(records = 0, content = &b""[..]);
-
-    assert(read(message.as_slice(), &mut addresses) matches ?std.net.names.Answer.Found);
-
-    // The name does not exist.
-    message[3] = 131;
-
-    assert(read(message.as_slice(), &mut addresses) matches ?std.net.names.Answer.Missing);
-
-    // The server has a problem, or doesn't want to answer.
-    for code in [130, 133] as [u8; 2]
+    for _ in 0..50
     {
-        message[3] = code;
+        let waiting: Task<unit> = look_up_localhost().start();
 
-        assert(read(message.as_slice(), &mut addresses) matches ?std.net.names.Answer.Failed);
-    }
-
-    message[3] = 128;
-    message[2] = 131;
-
-    assert(read(message.as_slice(), &mut addresses) matches ?std.net.names.Answer.Truncated);
-    assert(addresses.is_empty());
-}
-
-@test
-func an_answer_to_something_else_is_ignored()
-{
-    let mut addresses = std.collection.List<std.net.IpAddress>();
-
-    // The number, the mark of an answer, the count of questions, the name and the kind.
-    for position in [0, 1, 2, 5, 13, 19] as [usize; 6]
-    {
-        let mut message = answer(records = 0, content = &b""[..]);
-
-        message[position] = message[position] ^ 129;
-
-        assert(read(message.as_slice(), &mut addresses) matches none);
-    }
-
-    // Servers may change the case of letters.
-    let mut message = answer(records = 0, content = &b""[..]);
-
-    message[13] = b"A"[0];
-
-    assert(read(message.as_slice(), &mut addresses) matches ?std.net.names.Answer.Found);
-}
-
-@test
-func a_damaged_answer_adds_nothing()
-{
-    let mut addresses = std.collection.List<std.net.IpAddress>();
-
-    let message = answer(
-        records = 2,
-        content = &b"\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x09\x00\x04\xc0\x00\x02\x07\x01d\x00\x00\x01\x00\x01\x00\x00\x00\x09\x00\x04\xc0\x00\x02\x08"[..]
-    );
-
-    for length in 0..message.length()
-    {
-        assert(read(&message[0..length], &mut addresses) matches none);
-        assert(addresses.is_empty());
-    }
-
-    assert(read(message.as_slice(), &mut addresses) matches ?std.net.names.Answer.Found);
-    std.testing.assert_equal(&addresses.length(), &2);
-}
-
-@test
-func any_bytes_after_the_question_are_safe_to_read()
-{
-    let mut random = std.random.Generator([7; 32]);
-    let mut addresses = std.collection.List<std.net.IpAddress>();
-
-    for _ in 0..20_000
-    {
-        let mut content: [u8; 48] = [0; 48];
-
-        random.fill(&mut content[..]);
-
-        let message = answer(records = 3, content = &content[..]);
-
-        _ = read(message.as_slice(), &mut addresses);
-
-        addresses.clear();
+        // It may have ended before this.
+        _ = await waiting.cancel();
     }
 }
 
-func write(pos place: &mut [u8; LONGEST], pos name: &[u8]) -> usize?
+async func look_up_localhost()
 {
-    return internal std.net.names.write_query(
-        place,
-        name = name,
-        number = NUMBER,
-        kind = internal std.net.names.IPV4_RECORD
-    );
+    let host = "localhost";
+
+    _ = await std.net.lookup_async(&host);
 }
 
-func read(pos message: &[u8], pos addresses: &mut std.collection.List<std.net.IpAddress>) -> std.net.names.Answer?
+func is_name(pos text: &[u8]) -> bool
 {
-    return internal std.net.names.read_answer(message, query = &QUERY[..], addresses = addresses);
+    return internal std.net.names.is_name(text);
 }
 
-/// Returns an answer to the query with this content after the question.
-func answer(records: u8, content: &[u8]) -> std.collection.List<u8>
+func failure(pos result: Result<std.collection.List<std.net.IpAddress>, std.io.IoError>) -> std.io.IoErrorKind
 {
-    let mut message = std.collection.List<u8>.from(&QUERY[..]);
-
-    message[2] = 129;
-    message[3] = 128;
-    message[7] = records;
-
-    message.append(content);
-
-    return message;
+    return std.testing.assert_error<std.collection.List<std.net.IpAddress>, std.io.IoError>(result).kind;
 }
 
-func same_bytes(pos left: &[u8], pos right: &[u8]) -> bool
+func require<T>(pos result: Result<T, std.io.IoError>) -> T
 {
-    return left == right;
+    return std.testing.assert_ok<T, std.io.IoError>(result);
 }

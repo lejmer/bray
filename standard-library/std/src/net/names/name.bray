@@ -1,0 +1,64 @@
+trusted internal module std.net.names;
+
+/// The longest name in a message, with a length before each part and a zero at the end.
+internal const LONGEST_NAME: usize = 255;
+
+const LONGEST_PART: usize = 63;
+
+/// Returns whether a text can be a name: parts of 1 to 63 letters, digits, `-` or `_` with dots between them, and maybe
+/// a dot at the end.
+internal func is_name(pos text: &[u8]) -> bool
+{
+    let name: &[u8] = without_last_dot(text);
+    let mut part: usize = 0;
+
+    for byte in name.*
+    {
+        if byte == b"."[0] && part > 0
+        {
+            part = 0;
+        }
+        else if belongs_to_name(byte.*) && part < LONGEST_PART
+        {
+            part += 1;
+        }
+        else
+        {
+            return false;
+        }
+    }
+
+    return part > 0 && name.length() + 2 <= LONGEST_NAME;
+}
+
+func belongs_to_name(pos byte: u8) -> bool
+{
+    let letter: u8 = lowercase(byte);
+
+    return letter >= b"a"[0] && letter <= b"z"[0] || byte >= b"0"[0] && byte <= b"9"[0] || byte == b"-"[0] ||
+        byte == b"_"[0];
+}
+
+internal func without_last_dot(pos name: &[u8]) -> &[u8]
+{
+    return if name.ends_with(b"."[0])
+    {
+        yield &name[0..name.length() - 1];
+    }
+    else
+    {
+        yield name;
+    };
+}
+
+func lowercase(pos byte: u8) -> u8
+{
+    return if byte >= b"A"[0] && byte <= b"Z"[0]
+    {
+        yield byte + 32;
+    }
+    else
+    {
+        yield byte;
+    };
+}

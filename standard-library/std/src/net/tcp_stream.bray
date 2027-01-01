@@ -1,5 +1,6 @@
 module std.net;
 
+using std.collection;
 using std.io;
 using internal std.net.system;
 using std.time;
@@ -13,9 +14,7 @@ struct TcpStream
     internal other_address: Address;
     internal mut time_limit: std.time.Duration?;
 
-    /// Connects to an address. The attempt is given up with the error `TimedOut` when it takes longer than `limit`.
-    /// Without a limit, the system decides how long it waits for an answer.
-    construct connect(pos address: Address, limit: std.time.Duration? = none) -> Result<Self, std.io.IoError>
+    internal static func connect_address(pos address: Address, limit: std.time.Duration? = none) -> Result<Self, std.io.IoError>
     {
         let socket: std.net.system.Socket = try std.net.system.Socket.connect(&address);
         let peer: Address = try finish_connection(&socket, limit = limit);
@@ -23,8 +22,42 @@ struct TcpStream
         return Ok(connected(socket, peer = peer));
     }
 
-    /// Does the same as `connect` in async code. The attempt is given up when the call is cancelled.
-    static async func connect_async(
+    internal static func connect_host(
+        pos host: &string,
+        port: u16,
+        limit: std.time.Duration? = none
+    ) -> Result<Self, std.io.IoError>
+    {
+        let shared: SharedLimit = try SharedLimit(limit);
+        let addresses: std.collection.List<IpAddress> = try lookup_within(host, limit = limit);
+        let mut failure: std.io.IoError = std.io.IoError(NotFound);
+
+        for index in 0..addresses.length()
+        {
+            let address: Address = Address(addresses[index], port = port);
+
+            match Self.connect_address(address, limit = try shared.next(attempts = addresses.length() - index))
+            {
+                case Ok(stream) { return Ok(stream); }
+                case Error(error) { failure = error; }
+            }
+        }
+
+        return Error(failure);
+    }
+
+    /// Connects to an address, or to a machine with a name and a port. A machine with several addresses is tried at one
+    /// after the other, and the error is the one of the last attempt.
+    ///
+    /// The call gives up with the error `TimedOut` when it takes longer than `limit`. Without a limit, the system decides
+    /// how long it waits for an answer.
+    overload connect =
+    {
+        connect_address,
+        connect_host,
+    }
+
+    internal static async func connect_address_async(
         pos address: Address,
         limit: std.time.Duration? = none
     ) -> Result<Self, std.io.IoError>
@@ -33,6 +66,38 @@ struct TcpStream
         let peer: Address = try await finish_connection_async(&socket, limit = limit);
 
         return Ok(connected(socket, peer = peer));
+    }
+
+    internal static async func connect_host_async(
+        pos host: &string,
+        port: u16,
+        limit: std.time.Duration? = none
+    ) -> Result<Self, std.io.IoError>
+    {
+        let shared: SharedLimit = try SharedLimit(limit);
+        let addresses: std.collection.List<IpAddress> = try await lookup_within_async(host, limit = limit);
+        let mut failure: std.io.IoError = std.io.IoError(NotFound);
+
+        for index in 0..addresses.length()
+        {
+            let address: Address = Address(addresses[index], port = port);
+            let rest: std.time.Duration? = try shared.next(attempts = addresses.length() - index);
+
+            match await Self.connect_address_async(address, limit = rest)
+            {
+                case Ok(stream) { return Ok(stream); }
+                case Error(error) { failure = error; }
+            }
+        }
+
+        return Error(failure);
+    }
+
+    /// Does the same as `connect` in async code. The attempt is given up when the call is cancelled.
+    overload connect_async =
+    {
+        connect_address_async,
+        connect_host_async,
     }
 
     /// Returns the address of this end.

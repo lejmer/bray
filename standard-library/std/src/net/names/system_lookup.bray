@@ -1,0 +1,78 @@
+@target(target.identity.SYSTEM == "linux")
+trusted internal module std.net.names;
+
+using std.collection;
+using std.io;
+using std.memory;
+using std.net;
+using std.os.linux;
+using internal std.platform;
+using std.run;
+
+/// Asks the C library for the addresses of a valid name. It follows all settings of the machine, and nothing can end it
+/// early.
+trusted internal func ask_system(pos name: &[u8]) -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+    uses(foreign_call)
+{
+    let mut text: std.collection.List<u8> = std.collection.List<u8>.from(name);
+
+    text.push(0);
+
+    // Every address would come once for each kind of socket without this.
+    let mut hints: [u64; std.os.linux.ADDRESS_INFO_BYTES / 8] = [0; std.os.linux.ADDRESS_INFO_BYTES / 8];
+
+    hints[std.os.linux.ADDRESS_INFO_KIND_OFFSET / 8] = std.os.linux.SOCK_STREAM.truncate_to<u64>();
+
+    let mut first: DataPointer<u8> = std.memory.null<u8>();
+
+    let code: i32 = with _ = std.run.blocking()
+    {
+        yield trusted std.os.linux.find_addresses(
+            std.memory.address_of<u8>(&text[0]),
+            service = std.memory.null<u8>(),
+            hints = std.memory.address_of<u64>(&hints[0]),
+            first = std.memory.address_of_mut<DataPointer<u8>>(&mut first),
+        );
+    };
+
+    if code == std.os.linux.EAI_SYSTEM
+    {
+        return Error(internal std.io.platform_status_error(internal std.platform.unix_error_status()));
+    }
+
+    if code == std.os.linux.EAI_NONAME || code == std.os.linux.EAI_NODATA
+    {
+        return Error(std.io.IoError(NotFound));
+    }
+
+    if code != 0
+    {
+        return Error(std.io.IoError(Other));
+    }
+
+    let addresses: std.collection.List<std.net.IpAddress> = read_addresses(first);
+
+    trusted std.os.linux.free_addresses(first);
+
+    return Ok(addresses);
+}
+
+/// Reads the list of the C library.
+trusted func read_addresses(pos first: DataPointer<u8>) -> std.collection.List<std.net.IpAddress>
+{
+    let mut addresses: std.collection.List<std.net.IpAddress> = std.collection.List<std.net.IpAddress>();
+    let mut entry: DataPointer<u8> = first;
+
+    while !std.memory.is_null<u8>(entry)
+    {
+        add_address(
+            &mut addresses,
+            read_field<DataPointer<u8>>(entry, offset = std.os.linux.ADDRESS_INFO_ADDRESS_OFFSET),
+            length = read_field<u32>(entry, offset = std.os.linux.ADDRESS_INFO_LENGTH_OFFSET) as usize
+        );
+
+        entry = read_field<DataPointer<u8>>(entry, offset = std.os.linux.ADDRESS_INFO_NEXT_OFFSET);
+    }
+
+    return addresses;
+}
