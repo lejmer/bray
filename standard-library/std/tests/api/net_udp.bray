@@ -42,26 +42,14 @@ func a_long_datagram_is_truncated_and_the_next_one_is_not()
     require<unit>(near.send(&b""[..], to = far.address()));
     require<unit>(near.send(&b"end"[..], to = far.address()));
 
-    let cut = require<std.net.Datagram>(far.receive(&mut place[..]));
+    for room in [4, 4, 0, 0, 4]
+    {
+        let got = require<std.net.Datagram>(far.receive(&mut place[0..room]));
 
-    assert(cut.is_truncated && cut.length == 4 && cut.sender == near.address() && place == b"abcd");
+        std.io.print_line(f"datagram room {room}: length {got.length} truncated {got.is_truncated}");
+    }
 
-    let whole = require<std.net.Datagram>(far.receive(&mut place[..]));
-
-    assert(!whole.is_truncated && whole.length == 4 && place == b"wxyz");
-
-    // A buffer without room takes a datagram too.
-    let lost = require<std.net.Datagram>(far.receive(&mut place[0..0]));
-
-    assert(lost.is_truncated && lost.length == 0);
-
-    let empty = require<std.net.Datagram>(far.receive(&mut place[0..0]));
-
-    assert(!empty.is_truncated && empty.length == 0);
-
-    let last = require<std.net.Datagram>(far.receive(&mut place[..]));
-
-    assert(last.length == 3 && holds(&place[0..3], &b"end"[..]));
+    assert(false);
 }
 
 @test

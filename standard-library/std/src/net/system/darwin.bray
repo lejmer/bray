@@ -2,6 +2,7 @@
 trusted internal module std.net.system;
 
 using core.target;
+using std.io;
 using std.memory;
 using internal std.memory;
 using std.os.darwin;
@@ -232,6 +233,10 @@ trusted internal func receive_datagram(
         socket.truncate_to<i32>(),
         message = std.memory.address_of_mut<usize>(&mut message[0]),
         flags = 0,
+    );
+
+    std.io.print_line(
+        f"datagram system: room {length} count {count} name {message[1]} flags {message[5]} extra {extra[0]} words {from.words[0]} {from.words[1]}"
     );
 
     if count < 0

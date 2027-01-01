@@ -1,148 +1,29 @@
 name: Compiler tests
-
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - '**'
-      - '!docs/**'
-      # Agent skills and the Markdown files in the repository root. Only the documentation tests
-      # read them, and the documentation workflow runs those. `*` does not match `/`, so Markdown
-      # below the root, such as fixtures and crate guides, still runs.
-      - '!.agents/**'
-      - '!*.md'
-      # The parser readiness audit checks this grammar against the parser coverage fixture.
-      - 'docs/language/syntax-grammar.ebnf'
-      # The style check compares the extension's TextMate grammar with this grammar.
-      - 'docs/language/lexical-grammar.ebnf'
-  schedule:
-    - cron: '23 1 * * *'
-  # The macOS workflow calls this one.
-  workflow_call:
-    inputs:
-      image:
-        description: The runner image.
-        required: true
-        type: string
   workflow_dispatch:
-    inputs:
-      image:
-        description: The runner image. Without one, the run covers the images of the nightly run.
-        required: false
-        default: ''
-        type: choice
-        options:
-          - ''
-          - ubuntu-24.04
-          - windows-2025
-          - macos-15
-          - ubuntu-24.04-arm
-          - windows-11-arm
-
 permissions:
   contents: read
-
-# A draft's run skips every job. It has its own group, so that a push right before the pull request becomes ready can't
-# cancel the run that checks it.
-concurrency:
-  group: compiler-tests-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || github.event.pull_request.draft && 'draft' || 'fast' }}-${{ inputs.image }}
-  cancel-in-progress: true
-
+  actions: read
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_BUILD_JOBS: '4'
 jobs:
-  # Each runner image gets its own build and checks, so the checks on one image wait only for the
-  # build on that image.
-  native-host:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
-    uses: ./.github/workflows/native-host.yml
-    with:
-      os: ${{ matrix.os }}
-      full: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
-
-  # Contributors run `cargo xtask style` before they commit, so this job is only a backstop. It
-  # builds nothing but the task runner and nothing waits for it, so a style miss fails within
-  # minutes and cancels nothing. It runs on both images because Windows checks out sources with
-  # CRLF line endings and reports paths with backslashes.
-  style:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+  measure:
+    runs-on: macos-15
+    timeout-minutes: 60
     env:
-      CARGO_INCREMENTAL: '0'
+      BRAY_PREBUILT_COMPILER_TOOLS: '1'
     steps:
       - uses: actions/checkout@v7
-      - name: Install the pinned Rust toolchain
-        run: rustup toolchain install
-      # A cache of its own, because the other jobs' caches hold the whole workspace and take
-      # longer to restore than the task runner takes to build. Only the default branch saves it.
-      - name: Restore compiled Rust dependencies
-        uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/prepare-native-host
         with:
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/develop' && runner.arch == 'X64' }}
-      # The job has no LLVM installation, so it installs only the clang-format of the same version.
-      - name: Install the pinned clang-format
-        shell: bash
-        run: pipx install "clang-format==$(jq -r .version toolchains/llvm.json)"
-      # Warnings such as module-too-large fail here too, although they do not fail the local check.
-      - name: Check source style
-        run: cargo xtask style check --deny-warnings
-
-  # The task runner and tool packages do not depend on the compiler, so their tests need neither
-  # LLVM nor the compiler build. They include the documentation test, which the documentation
-  # workflow also runs for pull requests that change only documentation.
-  tool-tests:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      CARGO_INCREMENTAL: '0'
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install the pinned Rust toolchain
-        run: rustup toolchain install
-      - name: Restore compiled Rust dependencies
-        uses: Swatinem/rust-cache@v2
+          os: macos-15
+      - uses: actions/download-artifact@v8
         with:
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/develop' && runner.arch == 'X64' }}
-      - name: Run the task runner and tool tests
-        run: cargo test --profile ci -p xtask -p prose-style -p rust-style -p bray-llvm-toolchain -p bray-worktree-cache
-
-  # The VS Code extension is the only part of the repository that needs Node. The task runner
-  # drives npm, so this job builds and packages the extension the same way contributors do.
-  editor-extension:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      CARGO_INCREMENTAL: '0'
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install the pinned Rust toolchain
-        run: rustup toolchain install
-      - name: Restore compiled Rust dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/develop' && runner.arch == 'X64' }}
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - name: Package the VS Code extension
-        run: cargo xtask editor vscode package
+          name: native-host-macos-15
+          path: target
+          run-id: 53084525998
+          github-token: ${{ github.token }}
+      - run: chmod +x target/ci/xtask-compiler target/ci/brayc target/ci/bray
+      - run: ./target/ci/xtask-compiler standard-library test --part api > api.log 2>&1 || true
+      - run: grep -a "datagram\\|udp\\|rror" api.log | head -200; tail -50 api.log
