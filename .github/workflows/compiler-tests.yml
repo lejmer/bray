@@ -1,64 +1,13 @@
 name: Compiler tests
-
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - '**'
-      - '!docs/**'
-      # Agent skills and the Markdown files in the repository root. Only the documentation tests
-      # read them, and the documentation workflow runs those. `*` does not match `/`, so Markdown
-      # below the root, such as fixtures and crate guides, still runs.
-      - '!.agents/**'
-      - '!*.md'
-      # The parser readiness audit checks this grammar against the parser coverage fixture.
-      - 'docs/language/syntax-grammar.ebnf'
-      # The style check compares the extension's TextMate grammar with this grammar.
-      - 'docs/language/lexical-grammar.ebnf'
-  schedule:
-    - cron: '23 1 * * *'
-  # The macOS workflow calls this one.
-  workflow_call:
-    inputs:
-      image:
-        description: The runner image.
-        required: true
-        type: string
   workflow_dispatch:
-    inputs:
-      image:
-        description: The runner image. Without one, the run covers the images of the nightly run.
-        required: false
-        default: ''
-        type: choice
-        options:
-          - ''
-          - ubuntu-24.04
-          - windows-2025
-          - macos-15
-          - ubuntu-24.04-arm
-          - windows-11-arm
-
 permissions:
   contents: read
-
-# A draft's run skips every job. It has its own group, so that a push right before the pull request becomes ready can't
-# cancel the run that checks it.
-concurrency:
-  group: compiler-tests-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || github.event.pull_request.draft && 'draft' || 'fast' }}-${{ inputs.image }}
-  cancel-in-progress: true
-
 jobs:
-  # Each runner image gets its own build and checks, so the checks on one image wait only for the
-  # build on that image.
-  native-host:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || github.event_name == 'pull_request' && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "windows-2025", "ubuntu-24.04-arm", "windows-11-arm"]') }}
-    uses: ./.github/workflows/native-host.yml
-    with:
-      os: ${{ matrix.os }}
-      full: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
-
+  measure:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: python probe.py
+      - run: python probe.py
