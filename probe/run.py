@@ -13,7 +13,7 @@ def work():
         started = time.time()
         try:
             run = subprocess.run([program], capture_output=True, text=True, timeout=30)
-            text, kind = run.stdout.strip(), f"exit {run.returncode}"
+            text, kind = (run.stdout + run.stderr).strip(), f"exit {run.returncode}"
         except subprocess.TimeoutExpired as error:
             text, kind = (error.stdout or b"").decode().strip(), "hang"
         took = time.time() - started

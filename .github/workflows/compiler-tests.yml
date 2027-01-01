@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        workers: [1, 4, 12]
+        workers: [4, 16]
         source: ['53151356815']
     runs-on: windows-2025
     timeout-minutes: 60
@@ -32,6 +32,11 @@ jobs:
           path: target
           run-id: ${{ matrix.source }}
           github-token: ${{ github.token }}
+      - name: Compare the triggers in C
+        shell: pwsh
+        run: |
+          cl /nologo /O2 probe/notify.c ws2_32.lib
+          ./notify.exe
       - name: Build the probe
         shell: bash
         run: |

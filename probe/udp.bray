@@ -60,7 +60,12 @@ async func ask(pos server: std.net.Address, number: usize)
     let connection = match consume bind().connect(server)
     {
         case Ok(connected) { yield connected; }
-        case Error(_) { panic("connect"); }
+        case Error(error)
+        {
+            _ = std.io.print_line(f"CONNECT-FAILED who={number} {error}");
+
+            return;
+        }
     };
 
     for round in 0..ROUNDS
