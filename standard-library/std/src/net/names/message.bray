@@ -1,0 +1,313 @@
+internal module std.net.names;
+
+using std.collection;
+using std.net;
+
+/// The kinds of records that hold an address.
+internal const IPV4_RECORD: u16 = 1;
+
+internal const IPV6_RECORD: u16 = 28;
+
+const INTERNET: u16 = 1;
+
+const HEADER: usize = 12;
+
+/// The longest name in a message, with a length before each part and a zero at the end.
+internal const LONGEST_NAME: usize = 255;
+
+const LONGEST_PART: usize = 63;
+
+/// A name needs no more room than this in a query, together with the header, the kind and the class.
+internal const LONGEST_QUERY: usize = HEADER + LONGEST_NAME + 4;
+
+/// What a server said about a name.
+@parts(Copyable, Equatable)
+internal union Answer
+{
+    /// The name exists. It can still have no address of the kind that was asked for.
+    Found;
+
+    /// No such name exists.
+    Missing;
+
+    /// The server could not answer, so another one may know more.
+    Failed;
+
+    /// The answer needs a connection, because it doesn't fit into a datagram.
+    Truncated;
+}
+
+/// Writes a query for the addresses of a name and returns its length, or none when this can't be a name.
+internal func write_query(pos destination: &mut [u8; LONGEST_QUERY], name: &[u8], number: u16, kind: u16) -> usize?
+{
+    // One question, and the server has to ask others when it doesn't know the answer.
+    let header: [u8; HEADER] = [(number >> 8).truncate_to<u8>(), number.truncate_to<u8>(), 1, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+
+    for index in 0..HEADER
+    {
+        destination[index] = header[index];
+    }
+
+    // A dot at the end says that the name is complete.
+    let length: usize = if name.length() > 0 && name[name.length() - 1] == b"."[0]
+    {
+        yield name.length() - 1;
+    }
+    else
+    {
+        yield name.length();
+    };
+
+    if length == 0 || length + 2 > LONGEST_NAME
+    {
+        return none;
+    }
+
+    // Every part moves by one byte, and its length takes the place of the dot before it.
+    let mut part: usize = HEADER;
+
+    for index in 0..length
+    {
+        let position: usize = HEADER + 1 + index;
+        let byte: u8 = name[index];
+
+        if byte != b"."[0]
+        {
+            if !belongs_to_name(byte)
+            {
+                return none;
+            }
+
+            destination[position] = byte;
+
+            continue;
+        }
+
+        if !end_part(destination, part = part, end = position)
+        {
+            return none;
+        }
+
+        part = position;
+    }
+
+    let end: usize = HEADER + 1 + length;
+
+    if !end_part(destination, part = part, end = end)
+    {
+        return none;
+    }
+
+    let rest: [u8; 5] = [0, (kind >> 8).truncate_to<u8>(), kind.truncate_to<u8>(), 0, INTERNET.truncate_to<u8>()];
+
+    for index in 0..rest.length()
+    {
+        destination[end + index] = rest[index];
+    }
+
+    return end + rest.length();
+}
+
+func end_part(pos destination: &mut [u8; LONGEST_QUERY], part: usize, end: usize) -> bool
+{
+    let length: usize = end - part - 1;
+
+    destination[part] = length.truncate_to<u8>();
+
+    return length > 0 && length <= LONGEST_PART;
+}
+
+func belongs_to_name(pos byte: u8) -> bool
+{
+    let letter: u8 = lowercase(byte);
+
+    return letter >= b"a"[0] && letter <= b"z"[0] || byte >= b"0"[0] && byte <= b"9"[0] || byte == b"-"[0] ||
+        byte == b"_"[0];
+}
+
+/// Reads the answer to a query and adds the addresses in it. Returns none when the message doesn't belong to the query or
+/// is damaged, and then adds nothing.
+internal func read_answer(
+    pos message: &[u8],
+    query: &[u8],
+    addresses: &mut std.collection.List<std.net.IpAddress>
+) -> Answer?
+{
+    if message.length() < query.length() || !repeats_question(message, query = query)
+    {
+        return none;
+    }
+
+    match message[3] & 15
+    {
+        case 0 {}
+        case 3 { return Missing; }
+        case _ { return Failed; }
+    }
+
+    if message[2] & 2 != 0
+    {
+        return Truncated;
+    }
+
+    let kind: u16 = number_at(query, query.length() - 4);
+    let before: usize = addresses.length();
+    let mut position: usize = query.length();
+
+    for _ in 0..number_at(message, 6)
+    {
+        if let ?next = read_record(message, position, kind = kind, addresses = addresses)
+        {
+            position = next;
+        }
+        else
+        {
+            addresses.truncate(new_length = before);
+
+            return none;
+        }
+    }
+
+    return Found;
+}
+
+/// Returns whether the message is an answer with the number and the question of the query. Servers may change the case of
+/// letters.
+func repeats_question(pos message: &[u8], query: &[u8]) -> bool
+{
+    if message[0] != query[0] || message[1] != query[1] || message[2] & 128 == 0 || number_at(message, 4) != 1
+    {
+        return false;
+    }
+
+    for index in HEADER..query.length()
+    {
+        if lowercase(message[index]) != lowercase(query[index])
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// The length of a part is at most 63, so this changes none.
+func lowercase(pos byte: u8) -> u8
+{
+    return if byte >= b"A"[0] && byte <= b"Z"[0]
+    {
+        yield byte + 32;
+    }
+    else
+    {
+        yield byte;
+    };
+}
+
+/// Reads one record and returns the position after it, or none when the message ends too early.
+func read_record(
+    pos message: &[u8],
+    pos start: usize,
+    kind: u16,
+    addresses: &mut std.collection.List<std.net.IpAddress>
+) -> usize?
+{
+    // The kind, the class, the time to live and the length of the content follow the name.
+    const FIXED: usize = 10;
+
+    let fields: usize = match end_of_name(message, start)
+    {
+        case ?end { yield end; }
+        case none { return none; }
+    };
+
+    if message.length() - fields < FIXED
+    {
+        return none;
+    }
+
+    let content: usize = fields + FIXED;
+    let length: usize = number_at(message, fields + 8).truncate_to<usize>();
+
+    if message.length() - content < length
+    {
+        return none;
+    }
+
+    if number_at(message, fields) == kind && number_at(message, fields + 2) == INTERNET
+    {
+        if kind == IPV4_RECORD && length == 4
+        {
+            addresses.push(
+                V4(
+                    std.net.Ipv4Address(
+                        message[content],
+                        message[content + 1],
+                        message[content + 2],
+                        message[content + 3]
+                    )
+                )
+            );
+        }
+        else if kind == IPV6_RECORD && length == 16
+        {
+            let mut bytes: bytes<16> = [0; 16];
+
+            for index in 0..bytes.length()
+            {
+                bytes[index] = message[content + index];
+            }
+
+            addresses.push(V6(std.net.Ipv6Address.from_bytes(bytes)));
+        }
+        else
+        {
+            return none;
+        }
+    }
+
+    return content + length;
+}
+
+/// Returns the position after a name, or none when the message ends too early.
+func end_of_name(pos message: &[u8], pos start: usize) -> usize?
+{
+    let mut position: usize = start;
+
+    while position < message.length()
+    {
+        let length: usize = message[position].truncate_to<usize>();
+
+        if length == 0
+        {
+            return position + 1;
+        }
+
+        // The rest of the name is somewhere else in the message. It doesn't matter here.
+        if length >= 192
+        {
+            return if position + 2 <= message.length()
+            {
+                yield position + 2;
+            }
+            else
+            {
+                yield none;
+            };
+        }
+
+        if length > LONGEST_PART
+        {
+            return none;
+        }
+
+        position += length + 1;
+    }
+
+    return none;
+}
+
+func number_at(pos message: &[u8], pos position: usize) -> u16
+{
+    return (message[position] as u16) << 8 | message[position + 1] as u16;
+}
