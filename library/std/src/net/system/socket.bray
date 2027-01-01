@@ -367,16 +367,16 @@ internal struct Socket
         return waited;
     }
 
-    /// Returns the event of a direction. A task counts its signals before it tries.
-    func event(pos direction: Direction) -> Result<usize, std.io.IoError>
+    /// Returns what a task waits for. It counts the signals of that before it tries.
+    func direction(pos direction: Direction) -> Result<std.task.SocketDirection, std.io.IoError>
     {
         let readiness: &std.task.SocketReadiness = try self.watched();
 
         return Ok(
             match direction
             {
-                case Receiving { yield readiness.readable; }
-                case Sending { yield readiness.writable; }
+                case Receiving { yield readiness.reading(); }
+                case Sending { yield readiness.writing(); }
             }
         );
     }
@@ -390,7 +390,7 @@ internal struct Socket
                 match consume internal std.task.watch_socket(self.owner.handle)
                 {
                     case Ok(started) { return Ok(attempt.publish(started)); }
-                    case Error(code) { return Error(internal std.io.platform_status_error(error_from(code))); }
+                    case Error(code) { return Error(watching_error(code)); }
                 }
             }
             case none { return Ok(trusted self.readiness.value()); }
@@ -409,6 +409,22 @@ internal struct Socket
 
         return checked(close_socket(handle));
     }
+}
+
+/// Describes the code of the system when it can't tell whether a socket is ready.
+internal func watching_error(pos code: u32) -> std.io.IoError
+{
+    return internal std.io.platform_status_error(error_from(code));
+}
+
+/// Returns the outcome of a wait for a socket with the error of this library.
+internal func wait_outcome(pos outcome: Result<unit, u32>) -> Result<unit, std.io.IoError>
+{
+    return match outcome
+    {
+        case Ok(_) { yield Ok(unit); }
+        case Error(code) { yield Error(watching_error(code)); }
+    };
 }
 
 // Ends with its argument.

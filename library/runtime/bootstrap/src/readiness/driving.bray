@@ -196,7 +196,10 @@ trusted internal func deliver(pos notices: &[Notice])
 
                 if let ?position = record_position(&rows.*, registration = notice.registration)
                 {
-                    let record = &rows[position - 1];
+                    let record = &mut rows[position - 1];
+
+                    // Every task that has asked before this moment gets the signal below and asks again.
+                    record.requested = 0;
 
                     events[index] = (
                         if notice.readable

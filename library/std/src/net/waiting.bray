@@ -32,18 +32,20 @@ internal async func accept_connection_async(
 ) -> Result<(std.net.system.Socket, Address), std.io.IoError>
 {
     let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
-    let event: usize = try socket.event(Receiving);
+    let direction: std.task.SocketDirection = try socket.direction(Receiving);
 
     loop
     {
-        let seen: usize = internal std.task.count_signals(event);
+        let seen: usize = internal std.task.count_signals(direction);
 
         if let ?accepted = socket.try_accept()
         {
             return accepted;
         }
 
-        await internal std.task.wait_for_socket(event, seen = seen, until = try wait.until());
+        try std.net.system.wait_outcome(
+            await internal std.task.wait_for_socket(direction, seen = seen, until = try wait.until())
+        );
     }
 }
 
@@ -74,18 +76,20 @@ internal async func finish_connection_async(
 ) -> Result<Address, std.io.IoError>
 {
     let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
-    let event: usize = try socket.event(Sending);
+    let direction: std.task.SocketDirection = try socket.direction(Sending);
 
     loop
     {
-        let seen: usize = internal std.task.count_signals(event);
+        let seen: usize = internal std.task.count_signals(direction);
 
         if let ?peer = socket.try_finish_connecting(target)
         {
             return peer;
         }
 
-        await internal std.task.wait_for_socket(event, seen = seen, until = try wait.until());
+        try std.net.system.wait_outcome(
+            await internal std.task.wait_for_socket(direction, seen = seen, until = try wait.until())
+        );
     }
 }
 
@@ -126,18 +130,20 @@ internal async func receive_async(
     }
 
     let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
-    let event: usize = try socket.event(Receiving);
+    let direction: std.task.SocketDirection = try socket.direction(Receiving);
 
     loop
     {
-        let seen: usize = internal std.task.count_signals(event);
+        let seen: usize = internal std.task.count_signals(direction);
 
         if let ?received = socket.try_receive(&mut destination.*)
         {
             return received;
         }
 
-        await internal std.task.wait_for_socket(event, seen = seen, until = try wait.until());
+        try std.net.system.wait_outcome(
+            await internal std.task.wait_for_socket(direction, seen = seen, until = try wait.until())
+        );
     }
 }
 
@@ -183,18 +189,20 @@ internal async func send_async(
     }
 
     let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
-    let event: usize = try socket.event(Sending);
+    let direction: std.task.SocketDirection = try socket.direction(Sending);
 
     loop
     {
-        let seen: usize = internal std.task.count_signals(event);
+        let seen: usize = internal std.task.count_signals(direction);
 
         if let ?sent = socket.try_send(source)
         {
             return sent;
         }
 
-        await internal std.task.wait_for_socket(event, seen = seen, until = try wait.until());
+        try std.net.system.wait_outcome(
+            await internal std.task.wait_for_socket(direction, seen = seen, until = try wait.until())
+        );
     }
 }
 
@@ -226,18 +234,20 @@ internal async func receive_from_async(
 ) -> Result<Datagram, std.io.IoError>
 {
     let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
-    let event: usize = try socket.event(Receiving);
+    let direction: std.task.SocketDirection = try socket.direction(Receiving);
 
     loop
     {
-        let seen: usize = internal std.task.count_signals(event);
+        let seen: usize = internal std.task.count_signals(direction);
 
         if let ?received = socket.try_receive_datagram(&mut destination.*, partner = partner)
         {
             return received;
         }
 
-        await internal std.task.wait_for_socket(event, seen = seen, until = try wait.until());
+        try std.net.system.wait_outcome(
+            await internal std.task.wait_for_socket(direction, seen = seen, until = try wait.until())
+        );
     }
 }
 
@@ -274,17 +284,19 @@ internal async func send_to_async(
     }
 
     let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
-    let event: usize = try socket.event(Sending);
+    let direction: std.task.SocketDirection = try socket.direction(Sending);
 
     loop
     {
-        let seen: usize = internal std.task.count_signals(event);
+        let seen: usize = internal std.task.count_signals(direction);
 
         if let ?sent = socket.try_send_datagram(source, to = to)
         {
             return sent;
         }
 
-        await internal std.task.wait_for_socket(event, seen = seen, until = try wait.until());
+        try std.net.system.wait_outcome(
+            await internal std.task.wait_for_socket(direction, seen = seen, until = try wait.until())
+        );
     }
 }

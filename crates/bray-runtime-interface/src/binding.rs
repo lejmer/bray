@@ -103,6 +103,7 @@ impl NativeEntryKind {
             | RuntimeAbiRole::TaskEventDestruction
             | RuntimeAbiRole::TaskEventDeadlineWithdrawal
             | RuntimeAbiRole::TaskReadinessRegistration
+            | RuntimeAbiRole::TaskReadinessRequest
             | RuntimeAbiRole::TaskReadinessWithdrawal
             | RuntimeAbiRole::TaskCancellationRequest
             | RuntimeAbiRole::Wake

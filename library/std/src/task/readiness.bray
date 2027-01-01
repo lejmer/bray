@@ -15,12 +15,38 @@ internal struct SocketReadiness
     readable: usize;
     writable: usize;
 
+    func reading() -> SocketDirection
+    {
+        return
+        {
+            registration = self.registration,
+            event = self.readable,
+        };
+    }
+
+    func writing() -> SocketDirection
+    {
+        return
+        {
+            registration = self.registration,
+            event = self.writable,
+        };
+    }
+
     trusted destruct()
     {
         let status: u32 = withdraw_task_readiness(self.registration);
 
         assert(status == 0, "a socket could not be withdrawn");
     }
+}
+
+/// What a task waits for. It only has a meaning while the socket is watched.
+@parts(Copyable)
+internal struct SocketDirection
+{
+    registration: usize;
+    event: usize;
 }
 
 /// Starts to watch a socket. The error is the code of the operating system.
@@ -49,26 +75,41 @@ trusted internal func watch_socket(pos handle: usize) -> Result<SocketReadiness,
 }
 
 /// Counts the signals of a direction before a try. The number only means something to `wait_for_socket`.
-trusted internal func count_signals(pos event: usize) -> usize
+trusted internal func count_signals(pos direction: SocketDirection) -> usize
 {
     // No event has had zero signals, so this resets nothing.
-    return reset_task_event(event, seen = 0);
+    return reset_task_event(direction.event, seen = 0);
 }
 
-/// Suspends after a try that the system refused for now, until the next one can succeed. `event` is the one for the
-/// direction of the try, and `seen` is its number of signals before the try. The wait also ends when the monotonic time
-/// `until` passes.
-trusted internal async func wait_for_socket(pos event: usize, seen: usize, until: u64? = none)
+/// Suspends after a try that the system refused for now, until the next one can succeed. `seen` is the number of
+/// signals before the try. The wait also ends when the monotonic time `until` passes. The error is the code of the
+/// operating system.
+trusted internal async func wait_for_socket(
+    pos direction: SocketDirection,
+    seen: usize,
+    until: u64? = none
+) -> Result<unit, u32>
 {
     let limit: TaskDeadline? = match until
     {
-        case ?time { yield start_deadline(event, at = time); }
+        case ?time { yield start_deadline(direction.event, at = time); }
         case none { yield none; }
     };
 
     assert(until matches none || limit matches ?_, "a time limit needs a clock");
 
-    _ = reset_task_event(event, seen = seen);
+    // After another signal the wait is over at once, so it needs no new one.
+    if reset_task_event(direction.event, seen = seen) == seen
+    {
+        let code: u32 = request_task_readiness(direction.registration, event = direction.event);
 
-    wait_for_task_event(event);
+        if code != 0
+        {
+            return Error(code);
+        }
+    }
+
+    wait_for_task_event(direction.event);
+
+    return Ok(unit);
 }

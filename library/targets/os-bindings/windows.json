@@ -431,16 +431,16 @@
           "value": 2
         },
         {
-          "name": "SOCK_NOTIFY_TRIGGER_EDGE",
-          "native": "SOCK_NOTIFY_TRIGGER_EDGE",
+          "name": "SOCK_NOTIFY_TRIGGER_LEVEL",
+          "native": "SOCK_NOTIFY_TRIGGER_LEVEL",
           "type": "u8",
-          "value": 8
+          "value": 4
         },
         {
-          "name": "SOCK_NOTIFY_TRIGGER_PERSISTENT",
-          "native": "SOCK_NOTIFY_TRIGGER_PERSISTENT",
+          "name": "SOCK_NOTIFY_TRIGGER_ONESHOT",
+          "native": "SOCK_NOTIFY_TRIGGER_ONESHOT",
           "type": "u8",
-          "value": 2
+          "value": 1
         },
         {
           "name": "AF_INET",

@@ -119,6 +119,8 @@ extern internal func withdraw_task_event_deadline(pos deadline: u64) -> u32;
 
 extern internal func start_task_readiness(pos source: usize, kind: u32, names: DataPointer<usize>) -> u32;
 
+extern internal func request_task_readiness(pos registration: usize, event: usize) -> u32;
+
 extern internal func withdraw_task_readiness(pos registration: usize) -> u32;
 
 extern internal func wait_for_task_event(pos event: usize);

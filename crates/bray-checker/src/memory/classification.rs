@@ -178,6 +178,7 @@ where
         | ImplementationHook::TaskEventDeadlineRegistration
         | ImplementationHook::TaskEventDeadlineWithdrawal
         | ImplementationHook::TaskReadinessRegistration
+        | ImplementationHook::TaskReadinessRequest
         | ImplementationHook::TaskReadinessWithdrawal
         | ImplementationHook::TaskEventWait
         | ImplementationHook::TaskYield

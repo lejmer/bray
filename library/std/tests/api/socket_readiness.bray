@@ -103,14 +103,14 @@ trusted async func a_task_that_takes_one_byte_leaves_the_signal_for_the_next()
 
     await pause(20);
 
-    let seen: usize = internal std.task.count_signals(watched.readable);
+    let seen: usize = internal std.task.count_signals(watched.reading());
 
     assert(near.receive() matches none);
     assert(far.send(1) && far.send(2));
 
     std.testing.assert_equal(&try await first.join(), &1);
 
-    await internal std.task.wait_for_socket(watched.readable, seen = seen);
+    std.testing.assert_ok<unit, u32>(await internal std.task.wait_for_socket(watched.reading(), seen = seen));
 
     // The second byte can arrive later on Windows.
     std.testing.assert_equal(&await receive_watched(&near, &watched), &2);
@@ -283,14 +283,14 @@ internal async func receive_watched(
 {
     loop
     {
-        let seen: usize = internal std.task.count_signals(watched.readable);
+        let seen: usize = internal std.task.count_signals(watched.reading());
 
         if let ?value = socket.receive()
         {
             return value;
         }
 
-        await internal std.task.wait_for_socket(watched.readable, seen = seen);
+        std.testing.assert_ok<unit, u32>(await internal std.task.wait_for_socket(watched.reading(), seen = seen));
     }
 }
 
@@ -301,13 +301,43 @@ internal async func send_watched(
 {
     loop
     {
-        let seen: usize = internal std.task.count_signals(watched.writable);
+        let seen: usize = internal std.task.count_signals(watched.writing());
 
         if socket.send(1)
         {
             return;
         }
 
-        await internal std.task.wait_for_socket(watched.writable, seen = seen);
+        std.testing.assert_ok<unit, u32>(await internal std.task.wait_for_socket(watched.writing(), seen = seen));
+    }
+}
+
+@target(target.identity.SYSTEM == "windows")
+trusted module bray.standard_library_tests.socket_readiness
+{
+    // Windows can lose the notice about data that arrives while a thread takes an earlier notice. A wait therefore has
+    // to find data that nothing else tells about. Without that, this test never ends.
+    @test
+    trusted async func a_wait_finds_data_without_a_notice()
+    {
+        let (near, far) = bray.standard_library_tests.socket_pair.pair();
+        let watched = watch(&near);
+        let reader: Task<u8> = receive_watched(&near, &watched).start();
+
+        await pause(20);
+
+        assert(far.send(1));
+
+        std.testing.assert_equal(&try await reader.join(), &1);
+
+        assert(far.send(2));
+
+        // The notices about this byte are over when the wait starts.
+        await pause(20);
+
+        let seen: usize = internal std.task.count_signals(watched.reading());
+
+        std.testing.assert_ok<unit, u32>(await internal std.task.wait_for_socket(watched.reading(), seen = seen));
+        std.testing.assert_equal(&near.receive(), &2);
     }
 }

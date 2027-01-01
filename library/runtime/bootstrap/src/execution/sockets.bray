@@ -61,6 +61,21 @@ trusted internal func task_readiness_registration(
     }
 }
 
+// Asks for the next signal of `event`, which belongs to the registration. A task does that after a try that the system
+// refused, before it waits. Returns zero or the error of the system.
+@abi(c)
+trusted internal func task_readiness_request(pos registration: usize, pos event: usize) -> u32
+{
+    return if let Error(code) = bray.runtime.bootstrap.readiness.request_notice(registration, event = event)
+    {
+        yield code;
+    }
+    else
+    {
+        yield 0;
+    };
+}
+
 @abi(c)
 trusted internal func task_readiness_withdrawal(pos registration: usize) -> u32
     requires(trusted bray.runtime.bootstrap.host.product.native_host())

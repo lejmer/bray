@@ -1,19 +1,25 @@
 @target(target.identity.NAME == "x86_64-pc-windows-msvc" || target.identity.NAME == "aarch64-pc-windows-msvc")
 trusted internal module bray.runtime.bootstrap.readiness;
 
+using core.atomic;
 using core.memory;
 using core.target;
+using internal bray.runtime.bootstrap.host;
 using std.os.windows;
 
 internal const OUT_OF_MEMORY: u32 = std.os.windows.ERROR_NOT_ENOUGH_MEMORY;
 
-// A closed or broken connection makes both directions ready, so a task that waits learns of it from its next try. The
-// system always reports errors.
-const REGISTERED_EVENTS: u16 = std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_IN |
-    std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_OUT | std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_HANGUP;
+// What a task that waits for reading asks for. The end of the connection only comes as a hangup.
+const FOR_READING: u16 = std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_IN |
+    std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_HANGUP;
 
-// The system tells about a change only once.
-const TRIGGER: u8 = std.os.windows.SOCK_NOTIFY_TRIGGER_PERSISTENT | std.os.windows.SOCK_NOTIFY_TRIGGER_EDGE;
+// What a task that waits for writing asks for. A hangup doesn't belong here, because it stays once the other end has
+// finished, and the task would get a notice although it can't write. The system always reports a broken connection.
+const FOR_WRITING: u16 = std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_OUT;
+
+// The system gives one notice and then none until the next request. A request also finds what was there before. With
+// notices about changes only, the system can lose one that comes while a thread takes an earlier one.
+const TRIGGER: u8 = std.os.windows.SOCK_NOTIFY_TRIGGER_ONESHOT | std.os.windows.SOCK_NOTIFY_TRIGGER_LEVEL;
 
 // Returns the queue and what interrupts a wait for it. The queue does that itself.
 trusted internal func open_queue() -> Result<(usize, usize), u32>
@@ -64,18 +70,60 @@ trusted internal func close_source(pos handle: usize, kind: u32)
     _ = (handle, kind);
 }
 
+// The system learns of the socket with the first request.
 trusted internal func watch_handle(pos queue: usize, handle: usize, kind: u32, registration: usize) -> Result<unit, u32>
 {
-    _ = kind;
+    _ = (queue, handle, kind, registration);
 
-    return change_registration(
-        queue,
-        handle = handle,
-        registration = registration,
-        events = REGISTERED_EVENTS,
-        operation = std.os.windows.SOCK_NOTIFY_OP_ENABLE,
-        trigger = TRIGGER
-    );
+    return Ok(unit);
+}
+
+// A request replaces the earlier one of the socket, so it also names what other tasks still wait for. The lock keeps
+// requests in the order in which they name that.
+trusted internal func request_notice(pos registration: usize, event: usize) -> Result<unit, u32>
+    uses(raw_memory, intrinsic)
+{
+    let queue = core.atomic.load<usize, 1>(&(place()).queue);
+    let lease = bray.runtime.bootstrap.host.host_access();
+
+    if !lease.active
+    {
+        trusted core.target.abort();
+    }
+
+    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+    if let ?mut buffer = host.records
+    {
+        let rows = trusted core.memory.initialized_slice_mut<Record>(&mut buffer);
+
+        if let ?position = record_position(&rows.*, registration = registration)
+        {
+            let record = &mut rows[position - 1];
+
+            record.requested |= if event == record.writable
+            {
+                yield FOR_WRITING;
+            }
+            else
+            {
+                yield FOR_READING;
+            };
+
+            return change_registration(
+                queue,
+                handle = record.handle,
+                registration = registration,
+                events = record.requested,
+                operation = std.os.windows.SOCK_NOTIFY_OP_ENABLE,
+                trigger = TRIGGER
+            );
+        }
+    }
+
+    // The socket stays registered while a task waits for it.
+    return trusted core.target.abort();
 }
 
 trusted internal func unwatch_handle(pos queue: usize, handle: usize, kind: u32)
@@ -186,8 +234,7 @@ trusted internal func take_notices(pos queue: usize, milliseconds: u32, notices:
 
         if registration != 0
         {
-            // While a socket has an entry in the queue, the system drops its further changes instead of adding them.
-            // The entry therefore stands for both directions, whatever it names. A task that was woken in vain waits
+            // The entry ends the request for both directions, whatever it names. A task that was woken in vain asks
             // again.
             notices[taken] =
             {

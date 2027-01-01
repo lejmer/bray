@@ -41,6 +41,7 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::TaskEventDeadlineRegistration => "task event deadline registration",
         Role::TaskEventDeadlineWithdrawal => "task event deadline withdrawal",
         Role::TaskReadinessRegistration => "task readiness registration",
+        Role::TaskReadinessRequest => "task readiness request",
         Role::TaskReadinessWithdrawal => "task readiness withdrawal",
         Role::ThreadAttachmentIdentity => "thread attachment identity",
         Role::ThreadStaticCleanupRegistration => "thread static cleanup registration",

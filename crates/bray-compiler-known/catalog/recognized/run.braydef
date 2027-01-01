@@ -99,6 +99,13 @@ scope StandardTask at std.task {
         surface { internal func start_task_readiness(pos source: usize, kind: u32, names: DataPointer<usize>) -> u32; }
     }
 
+    declaration StandardTaskReadinessRequest {
+        identity name request_task_readiness;
+        implementation TaskReadinessRequest;
+
+        surface { internal func request_task_readiness(pos registration: usize, event: usize) -> u32; }
+    }
+
     declaration StandardTaskReadinessWithdrawal {
         identity name withdraw_task_readiness;
         implementation TaskReadinessWithdrawal;

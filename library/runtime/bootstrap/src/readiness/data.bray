@@ -92,6 +92,8 @@ internal struct Record
     mut kind: u32;
     mut readable: usize;
     mut writable: usize;
+    // The events of the system that a waiting task has asked for since the last notice. Only Windows needs that.
+    mut requested: u16;
     // The position of the next empty record, counted from one, or zero.
     mut next: usize;
 }

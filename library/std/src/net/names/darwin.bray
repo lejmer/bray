@@ -293,12 +293,12 @@ internal async func resolve_async(
     )
     {
         case Ok(readiness) { yield readiness; }
-        case Error(code) { return Error(internal std.io.platform_status_error(std.net.system.error_from(code))); }
+        case Error(code) { return Error(std.net.system.watching_error(code)); }
     };
 
     while !started.is_complete()
     {
-        let seen: usize = internal std.task.count_signals(readiness.readable);
+        let seen: usize = internal std.task.count_signals(readiness.reading());
 
         if started.is_ready(milliseconds = 0)
         {
@@ -306,7 +306,9 @@ internal async func resolve_async(
         }
         else
         {
-            await internal std.task.wait_for_socket(readiness.readable, seen = seen, until = try wait.until());
+            try std.net.system.wait_outcome(
+                await internal std.task.wait_for_socket(readiness.reading(), seen = seen, until = try wait.until())
+            );
         }
     }
 

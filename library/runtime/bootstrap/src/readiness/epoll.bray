@@ -125,6 +125,14 @@ trusted internal func watch_handle(pos queue: usize, handle: usize, kind: u32, r
     };
 }
 
+// The system tells about every change without a request.
+trusted internal func request_notice(pos registration: usize, event: usize) -> Result<unit, u32>
+{
+    _ = (registration, event);
+
+    return Ok(unit);
+}
+
 trusted internal func unwatch_handle(pos queue: usize, handle: usize, kind: u32)
     uses(foreign_call)
 {

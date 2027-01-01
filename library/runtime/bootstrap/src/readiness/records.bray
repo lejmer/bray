@@ -71,6 +71,7 @@ trusted internal func add_prepared(
         row.kind = kind;
         row.readable = readable;
         row.writable = writable;
+        row.requested = 0;
 
         return Ok(bray.runtime.bootstrap.event.event_name(position, row.generation));
     }
@@ -103,6 +104,7 @@ trusted internal func add_prepared(
                 kind = kind,
                 readable = readable,
                 writable = writable,
+                requested = 0,
                 next = 0
             }
         );

@@ -334,6 +334,16 @@ macro_rules! runtime_role_catalog {
                 capabilities: [CooperativeExecution],
                 effects: [CreateTaskEvent, SignalTaskEvent, EstablishVisibility]
             }
+            TaskReadinessRequest {
+                "Ask for the next signal of one direction of a socket before a task waits for it.", "task_readiness_request",
+                native: (TASK_READINESS_REQUEST_SYMBOL = "bray_runtime_task_readiness_request", [Usize, Usize] -> U32),
+                service: Execution,
+                call_hook: (TaskReadinessRequest),
+                compiler: Bray [Usize, Usize] -> U32,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.task_readiness_request"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: [SignalTaskEvent]
+            }
             TaskReadinessWithdrawal {
                 "Stop watching a socket or a process and release its task events.", "task_readiness_withdrawal",
                 native: (TASK_READINESS_WITHDRAWAL_SYMBOL = "bray_runtime_task_readiness_withdrawal", [Usize] -> U32),
