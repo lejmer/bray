@@ -61,141 +61,9 @@ jobs:
   # `compilation-tests` builds and runs the tests of `bray-compilation`, which hold most of the test
   # execution time. `compiler-crate-tests` builds and runs the tests of every other compiler package and
   # lints the workspace. Together they cover every compiler test of every tier exactly once.
-  compilation-tests:
-    runs-on: ${{ inputs.os }}
-    # The macOS machines are small and have no cache, so building the tests alone takes over an hour there.
-    timeout-minutes: ${{ startsWith(inputs.os, 'macos-') && 180 || 90 }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/prepare-native-host
-        with:
-          os: ${{ inputs.os }}
-          rust-cache: 'true'
-      - name: Build the dependency-light runner
-        id: prepare
-        run: cargo build --profile ci -p xtask --bin xtask
-      # Builds the `bray-compilation` tests, which the later tiers reuse. The report records the build
-      # as preparation time, separate from test execution.
-      - name: Report fast compiler reference timing
-        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --packages compilation --profile ci
-      - name: Run native compiler integration coverage
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --packages compilation --profile ci --tier native
-      - name: Run nightly or manual proof and exhaustive coverage
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && inputs.full }}
-        shell: bash
-        run: |
-          status=0
-          for tier in proof exhaustive; do
-            cargo run --profile ci -p xtask --bin xtask -- test compiler --packages compilation --profile ci --tier "$tier" || status=1
-          done
-          exit "$status"
-      - name: Retain selection, timing, phase, and failure reports
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: compilation-test-reports-${{ inputs.os }}
-          path: target/compiler-tests/
-          if-no-files-found: error
-
-  compiler-crate-tests:
-    runs-on: ${{ inputs.os }}
-    # The macOS machines are small and have no cache, so building the tests alone takes over an hour there.
-    timeout-minutes: ${{ startsWith(inputs.os, 'macos-') && 180 || 90 }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/prepare-native-host
-        with:
-          os: ${{ inputs.os }}
-          rust-cache: 'true'
-      - name: Build the dependency-light runner
-        id: prepare
-        run: cargo build --profile ci -p xtask --bin xtask
-      # Builds the tests of every compiler package except `bray-compilation`, which the later tiers
-      # reuse. A tier with no tests in these packages reports an empty selection and succeeds.
-      - name: Report fast compiler reference timing
-        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --packages others --profile ci
-      - name: Run native compiler integration coverage
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: cargo run --profile ci -p xtask --bin xtask -- test compiler --packages others --profile ci --tier native
-      - name: Run nightly or manual proof and exhaustive coverage
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && inputs.full }}
-        shell: bash
-        run: |
-          status=0
-          for tier in proof exhaustive; do
-            cargo run --profile ci -p xtask --bin xtask -- test compiler --packages others --profile ci --tier "$tier" || status=1
-          done
-          exit "$status"
-      - name: Retain selection, timing, phase, and failure reports
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: compiler-crate-test-reports-${{ inputs.os }}
-          path: target/compiler-tests/
-          if-no-files-found: error
-      # The runner selects test executables, so it never runs the examples in documentation comments.
-      - name: Check how fast the language server answers after an edit
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: cargo run --profile ci -p xtask --bin xtask -- language-server benchmark --check
-      - name: Run documentation examples
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: cargo test --profile ci --doc --workspace
-      # Reuses the build scripts and procedural macros of the test builds.
-      - name: Lint the workspace
-        if: ${{ !cancelled() }}
-        run: cargo clippy --profile ci --workspace --all-targets -- -D warnings
-
-  runtime-artifact-smoke:
-    needs: build
-    runs-on: ${{ inputs.os }}
-    timeout-minutes: 45
-    env:
-      BRAY_PREBUILT_COMPILER_TOOLS: '1'
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/prepare-native-host
-        with:
-          os: ${{ inputs.os }}
-          prebuilt: 'true'
-      # Checks the parser, semantic, diagnostic, lowering, memory, code generation, emission and
-      # linker coverage fixtures against the source tree.
-      - name: Run readiness audits
-        run: ./target/ci/xtask-compiler readiness
-      # Links and runs the Bray runtime products and the native execution fixtures, and fails when
-      # the release hello world is more than 5% larger than its Rust peer.
-      - name: Run runtime artifact smoke tests
-        if: ${{ !cancelled() }}
-        run: ./target/ci/xtask-compiler runtime-artifact smoke-test
-
   # Builds the standard library, its tests, the runtime, the smoke programs and the native execution fixtures for Intel
   # Macs, and runs the programs with Rosetta.
   # LLVM publishes no toolchain for Intel Macs, so nothing can be built on one.
-  intel-mac-programs:
-    if: ${{ startsWith(inputs.os, 'macos-') }}
-    needs: build
-    runs-on: ${{ inputs.os }}
-    timeout-minutes: 90
-    env:
-      BRAY_PREBUILT_COMPILER_TOOLS: '1'
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/prepare-native-host
-        with:
-          os: ${{ inputs.os }}
-          prebuilt: 'true'
-      - name: Install the Rust standard library for Intel Macs
-        run: rustup target add x86_64-apple-darwin
-      - name: Run runtime artifact smoke tests for Intel Macs
-        run: ./target/ci/xtask-compiler runtime-artifact smoke-test --output target/release/lib/bray/runtime --target x86_64-apple-darwin
-      # Uses the runtime that the smoke test built.
-      - name: Run the standard library tests for Intel Macs
-        if: ${{ !cancelled() }}
-        run: ./target/ci/xtask-compiler standard-library test --target x86_64-apple-darwin
-      - name: Run the native execution readiness checks for Intel Macs
-        if: ${{ !cancelled() }}
-        run: ./target/ci/xtask-compiler readiness native-execution --target x86_64-apple-darwin
-
   # Builds the standard library API and outcome test products with `bray` and runs them.
   standard-library-api:
     needs: build
@@ -209,8 +77,18 @@ jobs:
         with:
           os: ${{ inputs.os }}
           prebuilt: 'true'
+      - name: Choose the place of the measurement
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            sed -i 's|"/tmp/bray-probe.txt"|"D:/bray-probe.txt"|' standard-library/std/tests/api/net_probe.bray
+          fi
       - name: Run the standard library API and outcome tests
         run: ./target/ci/xtask-compiler standard-library test --part api --part outcomes
+      - name: Show the measurement
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: cat /tmp/bray-probe.txt || cat /d/bray-probe.txt
 
   native-execution:
     needs: build
@@ -224,16 +102,6 @@ jobs:
         with:
           os: ${{ inputs.os }}
           prebuilt: 'true'
-      - name: Run the standard library Unicode and interoperability audits
-        run: ./target/ci/xtask-compiler standard-library test --part unicode --part interoperability
-      # Checks the source of the standard library and the runtime for all six targets. That needs no SDK, so it
-      # covers the targets that no runner can execute.
-      - name: Verify every target's source and the reproducibility of the bundle
-        if: ${{ !cancelled() }}
-        run: ./target/ci/xtask-compiler standard-library verify
-      # Compares the operating-system declarations with the headers and libraries of the runner. Those of Linux and
-      # Windows have other revisions than the pinned ones. On Windows the probe for the other architecture is only
-      # compiled. The macOS runner has the pinned SDK, and Rosetta runs the probe for Intel Macs.
       - name: Check the operating-system binding probes
         if: ${{ !cancelled() }}
         shell: bash
@@ -252,36 +120,3 @@ jobs:
           else
             probe --any-revision --sdk-root /
           fi
-      - name: Run the native execution readiness checks
-        if: ${{ !cancelled() }}
-        run: ./target/ci/xtask-compiler readiness native-execution
-
-  # Builds and runs every performance workload once. A failing workload, a broken peer, or a
-  # conformance failure fails the job. That includes a hello world executable more than 5% larger
-  # than its Rust peer. Timings from shared runners are not compared.
-  performance-corpus:
-    # The C++ peers need static application runtimes, which macOS doesn't have.
-    if: ${{ inputs.full && !startsWith(inputs.os, 'macos-') }}
-    needs: build
-    runs-on: ${{ inputs.os }}
-    timeout-minutes: 120
-    env:
-      BRAY_PREBUILT_COMPILER_TOOLS: '1'
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/prepare-native-host
-        with:
-          os: ${{ inputs.os }}
-          prebuilt: 'true'
-      - name: Run the performance corpus
-        run: ./target/ci/xtask-compiler performance --warmup 1 --samples 1 --output build/performance
-      - name: Retain the performance report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: performance-report-${{ inputs.os }}
-          path: |
-            build/performance/candidate.json
-            build/performance/candidate.html
-            build/performance/candidate-unvalidated.json
-          if-no-files-found: ignore

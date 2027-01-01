@@ -5,7 +5,6 @@ using std.collection;
 using std.io;
 using internal std.net;
 using internal std.net.names;
-using std.task;
 using std.testing;
 using std.time;
 
