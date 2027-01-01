@@ -1,34 +1,46 @@
-import socket, time, select, ctypes
-from ctypes import wintypes
+import socket, time, ctypes
 clock = time.perf_counter
-ws = ctypes.WinDLL("ws2_32", use_last_error=True); k = ctypes.WinDLL("kernel32")
+ws = ctypes.WinDLL("ws2_32", use_last_error=True)
 class PollFd(ctypes.Structure): _fields_ = [("fd", ctypes.c_size_t), ("events", ctypes.c_short), ("revents", ctypes.c_short)]
 ws.WSAPoll.argtypes = [ctypes.POINTER(PollFd), ctypes.c_ulong, ctypes.c_int]
-k.SetHandleInformation.argtypes = [ctypes.c_size_t, ctypes.c_uint, ctypes.c_uint]
-def poll(s, events, ms):
-    p = PollFd(s.fileno(), events, 0); return ws.WSAPoll(ctypes.byref(p), 1, ms)
-N = 50
-def run(how, limit=-1, inherit=False):
-    l = socket.socket(); l.bind(("127.0.0.1", 0)); l.listen(128); l.setblocking(False); port = l.getsockname()[1]
-    t = dict(create=0, connect=0, connected=0, accept=0, close=0); misses = 0; waits = 0
-    for _ in range(N):
-        a = clock(); c = socket.socket(); c.setblocking(False)
-        if inherit: k.SetHandleInformation(c.fileno(), 1, 0)
-        b = clock(); t["create"] += b - a
-        c.connect_ex(("127.0.0.1", port))
-        d = clock(); t["connect"] += d - b
+def poll0(s):
+    p = PollFd(s.fileno(), 0x10, 0); n = ws.WSAPoll(ctypes.byref(p), 1, 0); return n, hex(p.revents & 0xffff)
+def error(s): return s.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+def seconds(s): return s.getsockopt(socket.SOL_SOCKET, 0x700C)
+def peer(s):
+    try: return s.getpeername()[1] > 0
+    except OSError as e: return e.winerror
+def own(s):
+    try: return s.getsockname()[1] > 0
+    except OSError as e: return e.winerror
+CALLS = [error, seconds, poll0, peer, own]
+def timed(f, s):
+    a = clock(); r = f(s); return round((clock() - a) * 1e6), r
+l = socket.socket(); l.bind(("127.0.0.1", 0)); l.listen(128); port = l.getsockname()[1]
+for f in CALLS:
+    total = 0; results = {}
+    for _ in range(50):
+        c = socket.socket(); c.setblocking(False); c.connect_ex(("127.0.0.1", port))
+        us, r = timed(f, c); total += us; results[str(r)] = results.get(str(r), 0) + 1
+        o, _ = l.accept(); o.close(); c.close()
+    print("RESULT loopback", f.__name__, total // 50, results, flush=True)
+# the way our code would work with a check that never waits
+for mode in ("poll first", "options first"):
+    total = 0; looks = 0
+    for _ in range(50):
+        c = socket.socket(); c.setblocking(False); a = clock(); c.connect_ex(("127.0.0.1", port))
         while True:
-            try: c.getpeername(); break
-            except OSError: misses += 1
-        e = clock(); t["connected"] += e - d
-        while True:
-            try: o, _ = l.accept(); break
-            except BlockingIOError:
-                waits += 1
-                if how == "poll": poll(l, 0x100, limit)
-                elif how == "select": select.select([l], [], [])
-        f = clock(); t["accept"] += f - e
-        o.close(); c.close(); t["close"] += clock() - f
-    print("RESULT", how, limit, inherit, {x: round(v / N * 1e6) for x, v in t.items()}, "misses", misses, "waits", waits, flush=True)
-for _ in range(2):
-    run("spin"); run("select"); run("poll"); run("poll", 1000); run("poll", inherit=True)
+            looks += 1
+            if mode == "poll first":
+                if poll0(c)[0]: error(c); peer(c); break
+                p = PollFd(c.fileno(), 0x10, 0); ws.WSAPoll(ctypes.byref(p), 1, 100)
+            else:
+                if error(c) == 0 and seconds(c) != -1 and peer(c): break
+        total += clock() - a; o, _ = l.accept(); o.close(); c.close()
+    print("RESULT", mode, round(total / 50 * 1e6), "looks", looks, flush=True)
+# a closed port and a machine that never answers
+l2 = socket.socket(); l2.bind(("127.0.0.1", 0)); closed = l2.getsockname()[1]; l2.close()
+for name, to in (("closed port", ("127.0.0.1", closed)), ("no answer", ("192.0.2.1", 9))):
+    for f in CALLS:
+        c = socket.socket(); c.setblocking(False); c.connect_ex(to)
+        print("RESULT", name, f.__name__, [timed(f, c) for _ in range(4)], flush=True); c.close()
