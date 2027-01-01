@@ -9,5 +9,5 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - run: python probe.py
-      - run: python probe.py
+      - run: clang -O2 probe.c -o probe.exe -lws2_32
+      - run: ./probe.exe
