@@ -338,6 +338,6 @@ trusted module bray.standard_library_tests.socket_readiness
         let seen: usize = internal std.task.count_signals(watched.reading());
 
         std.testing.assert_ok<unit, u32>(await internal std.task.wait_for_socket(watched.reading(), seen = seen));
-        std.testing.assert_equal(&near.receive(), &2);
+        assert(near.receive() matches ?2);
     }
 }

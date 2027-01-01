@@ -151,6 +151,10 @@ signal it at any time, also while the task opens it again. The operating system 
 counts the signals before it tries the operation. The event opens again only if no other signal came since then. A task
 thus never hides a change from another one.
 
+Linux and macOS tell about every change by themselves. Windows can lose the notice about a change that comes while
+a thread takes an earlier one. There a task asks for a notice right before it waits, and the answer also covers what was
+ready before. A notice ends the requests of both directions, so each waiting task tries again and asks anew.
+
 The same queue tells when a child process has ended, except on Windows. There the thread pool of the system waits,
 because its completion ports can't watch a process. The end of a name lookup arrives there in the same way. In all cases
 the runtime only signals an event. It never reaps a process, because the owner in the standard library does that once
