@@ -101,11 +101,18 @@ static void details(void) {
     }
     SOCKET l = socket(AF_INET, SOCK_STREAM, 0); struct sockaddr_in at = {0}; int n = sizeof at; at.sin_family = AF_INET; at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     bind(l, (void *)&at, sizeof at); listen(l, 8); getsockname(l, (void *)&at, &n); c = set(l, IN_, SOCK_NOTIFY_OP_ENABLE, once); a = socket(AF_INET, SOCK_STREAM, 0); connect(a, (void *)&at, sizeof at); e = take(500); printf("17 IN of a listener: %lu, %x\n", c, e);
+    closesocket(l); closesocket(a);
+    tcp(&a, &b); shutdown(a, SD_SEND); c = set(a, IN_ | HUP_, SOCK_NOTIFY_OP_ENABLE, once); e = take(200); printf("19 IN|HANGUP after the own end finished: %lu, %x (want none)\n", c, e); closesocket(a); closesocket(b);
+    { SOCKET u = udp(), gone = udp(); struct sockaddr_in to = {0}; int k = sizeof to; u_long yes = 1; char x[2] = {0}; getsockname(gone, (void *)&to, &k); closesocket(gone); ioctlsocket(u, FIONBIO, &yes);
+      sendto(u, x, 1, 0, (void *)&to, sizeof to); Sleep(50); c = set(u, IN_ | HUP_, SOCK_NOTIFY_OP_ENABLE, once); e = take(200); printf("20 UDP after an unreachable port: %lu, %x\n", c, e);
+      int r = recv(u, x, 2, 0); printf("21 recv %d error %d\n", r, WSAGetLastError()); r = recv(u, x, 2, 0); printf("22 recv %d error %d\n", r, WSAGetLastError());
+      c = set(u, IN_ | HUP_, SOCK_NOTIFY_OP_ENABLE, once); e = take(200); printf("23 UDP after that error was taken: %lu, %x (want none)\n", c, e);
+      for (int i = 0; i < 3; i++) { sendto(u, x, 1, 0, (void *)&to, sizeof to); } Sleep(50); int errors = 0; while (recv(u, x, 2, 0) < 0 && WSAGetLastError() != WSAEWOULDBLOCK) errors++;
+      c = set(u, IN_ | HUP_, SOCK_NOTIFY_OP_ENABLE, once); e = take(200); printf("24 UDP after %d errors: %lu, %x (want none)\n", errors, c, e); closesocket(u); a = udp(); }
     LARGE_INTEGER f, t0, t1; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0); for (int i = 0; i < 100000; i++) set(a, IN_, SOCK_NOTIFY_OP_ENABLE, once); QueryPerformanceCounter(&t1);
     printf("18 one enable takes %.0f ns\n", 1e9 * (t1.QuadPart - t0.QuadPart) / f.QuadPart / 100000); fflush(stdout);
 }
 int main(void) {
     WSADATA d; WSAStartup(0x202, &d); details();
-    for (int i = 0; i < 2; i++) { load(EDGE, 60); load(ONESHOT, 60); load(EDGE_AGAIN, 60); }
     return 0;
 }
