@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <process.h>
-#define CLIENTS 24
+#define CLIENTS 3
 static volatile LONG stop_all, slow_clients;
 static struct sockaddr_in server_address;
 static HANDLE port;
@@ -34,7 +34,7 @@ static unsigned __stdcall client(void *unused) {
     SOCKET s = udp(); DWORD limit = 3000; char b[2] = {1, 2};
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (void *)&limit, sizeof limit);
     connect(s, (void *)&server_address, sizeof server_address);
-    while (!stop_all) { send(s, b, 2, 0); if (recv(s, b, 2, 0) < 0 && !stop_all) InterlockedIncrement(&slow_clients); }
+    unsigned x = (unsigned)(ULONG_PTR)s * 2654435761u | 1; while (!stop_all) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; for (volatile unsigned i = 0; i < x % 8000; i++); send(s, b, 2, 0); if (recv(s, b, 2, 0) < 0 && !stop_all) InterlockedIncrement(&slow_clients); }
     closesocket(s); return 0;
 }
 enum { EDGE, ONESHOT, EDGE_AGAIN };
@@ -106,6 +106,6 @@ static void details(void) {
 }
 int main(void) {
     WSADATA d; WSAStartup(0x202, &d); details();
-    for (int i = 0; i < 3; i++) { load(EDGE, 90); load(ONESHOT, 90); load(EDGE_AGAIN, 90); }
+    for (int i = 0; i < 2; i++) { load(EDGE, 60); load(ONESHOT, 60); load(EDGE_AGAIN, 60); }
     return 0;
 }

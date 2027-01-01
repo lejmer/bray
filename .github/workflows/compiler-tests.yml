@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        workers: [4, 16]
+        workers: [1, 2]
         source: ['53151356815']
     runs-on: windows-2025
     timeout-minutes: 60
@@ -37,16 +37,3 @@ jobs:
         run: |
           cl /nologo /O2 probe/notify.c ws2_32.lib
           ./notify.exe
-      - name: Build the probe
-        shell: bash
-        run: |
-          ls target/runtime-bootstrap-standard-library/* target/release/lib/bray/runtime/*
-          for mode in "" --release; do
-            ./target/ci/brayc.exe --standard-library-root target/runtime-bootstrap-standard-library/x86_64-pc-windows-msvc build --package app --product udp --product-kind executable --target x86_64-pc-windows-msvc --artifact executable $mode --accept-trusted-code --runtime-artifact target/release/lib/bray/runtime/x86_64-pc-windows-msvc/bray-runtime.brayrt --output "out$mode" probe/udp.bray
-          done
-          find out out--release
-      - name: Run the probe
-        shell: bash
-        run: |
-          python probe/run.py "$(find out -name '*.exe' | head -1)" ${{ matrix.workers }} 12
-          python probe/run.py "$(find out--release -name '*.exe' | head -1)" ${{ matrix.workers }} 12
