@@ -1,0 +1,139 @@
+module app;
+
+using std.collection;
+using std.io;
+using std.net;
+using std.task;
+using std.time;
+
+const CLIENTS: usize = 50;
+
+const ROUNDS: usize = 10;
+
+const REPEATS: usize = 1;
+
+func bind() -> std.net.UdpSocket
+{
+    let loopback = std.net.Address(std.net.IpAddress.V4(std.net.Ipv4Address.loopback()), port = 0);
+
+    return match consume std.net.UdpSocket.bind(loopback)
+    {
+        case Ok(socket)
+        {
+            let mut limited = socket;
+
+            limited.set_time_limit(std.time.Duration(3));
+
+            yield limited;
+        }
+        case Error(_) { panic("bind"); }
+    };
+}
+
+// A receive tries again when its time is over. So data after a long wait means that no signal came for it, and the end
+// of the time means that there is no data.
+func now() -> std.time.Instant
+{
+    return match std.time.Instant.now()
+    {
+        case Ok(instant) { yield instant; }
+        case Error(_) { panic("clock"); }
+    };
+}
+
+func judge(pos who: usize, round: usize, started: std.time.Instant, failed: bool)
+{
+    let took = now() - started;
+
+    if failed
+    {
+        _ = std.io.print_line(f"LOST-DATAGRAM who={who} round={round}");
+    }
+    else if took > std.time.Duration(1)
+    {
+        _ = std.io.print_line(f"LOST-WAKEUP who={who} round={round}");
+    }
+}
+
+async func ask(pos server: std.net.Address, number: usize)
+{
+    let connection = match consume bind().connect(server)
+    {
+        case Ok(connected) { yield connected; }
+        case Error(_) { panic("connect"); }
+    };
+
+    for round in 0..ROUNDS
+    {
+        let sent: [u8; 2] = [number.wrap_to<u8>(), round.wrap_to<u8>()];
+        let mut received: [u8; 2] = [0; 2];
+
+        if (await connection.send_async(&sent[..])) matches Error(_)
+        {
+            _ = std.io.print_line(f"SEND-FAILED who={number} round={round}");
+        }
+
+        let started = now();
+        let failed = (await connection.receive_async(&mut received[..])) matches Error(_);
+
+        judge(number, round = round, started = started, failed = failed);
+
+        if failed
+        {
+            return;
+        }
+    }
+}
+
+async func once()
+{
+    let server = bind();
+    let mut clients = std.collection.List<Task<unit>>();
+
+    for number in 0..CLIENTS
+    {
+        clients.push(ask(server.address(), number = number).start());
+    }
+
+    let mut place: [u8; 2] = [0; 2];
+
+    for index in 0..CLIENTS * ROUNDS
+    {
+        let started = now();
+
+        match await server.receive_async(&mut place[..])
+        {
+            case Ok(datagram)
+            {
+                judge(1000, round = index, started = started, failed = false);
+
+                if (await server.send_async(&place[..], to = datagram.sender)) matches Error(_)
+                {
+                    _ = std.io.print_line(f"SEND-FAILED who=1000 round={index}");
+                }
+            }
+            case Error(_)
+            {
+                judge(1000, round = index, started = started, failed = true);
+
+                break;
+            }
+        }
+    }
+
+    while let ?client = clients.pop()
+    {
+        try await client.join();
+    }
+}
+
+@entrypoint
+async func main()
+{
+    for _ in 0..REPEATS
+    {
+        await once();
+    }
+
+    _ = std.io.print_line("done");
+}
