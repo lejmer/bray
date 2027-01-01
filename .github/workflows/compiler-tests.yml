@@ -1,5 +1,4 @@
 name: Compiler tests
-
 on:
   workflow_dispatch:
     inputs:
@@ -7,64 +6,17 @@ on:
         required: false
         default: windows-2025
         type: string
-
 permissions:
   contents: read
-
-env:
-  CARGO_INCREMENTAL: '0'
-  CARGO_BUILD_JOBS: '4'
-
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [fixed, old]
+  bind:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - if: ${{ matrix.variant == 'old' }}
-        run: python probe/old.py
-      - uses: ./.github/actions/prepare-native-host
-        with:
-          os: windows-2025
-          rust-cache: 'true'
-      - run: cargo build --profile ci --bin xtask-compiler --bin brayc --bin bray
-      - run: ./target/ci/xtask-compiler runtime-artifact build --output target/release/lib/bray/runtime
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.variant }}
-          path: |
-            target/ci/xtask-compiler.exe
-            target/ci/brayc.exe
-            target/ci/bray.exe
-            target/ci/LLVM-C.dll
-            target/release/lib/bray/runtime/
-            target/runtime-bootstrap-standard-library/
-          if-no-files-found: error
-          retention-days: 3
-
-  api:
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [fixed, old]
-    runs-on: windows-2025
-    timeout-minutes: 60
-    env:
-      BRAY_PREBUILT_COMPILER_TOOLS: '1'
-    steps:
-      - uses: actions/checkout@v7
-      - if: ${{ matrix.variant == 'old' }}
-        run: python probe/old.py
-      - uses: ./.github/actions/prepare-native-host
-        with:
-          os: windows-2025
-      - uses: actions/download-artifact@v8
-        with:
-          name: ${{ matrix.variant }}
-          path: target
-      - run: ./target/ci/xtask-compiler standard-library test --part api
+      - shell: pwsh
+        run: ./.github/actions/prepare-native-host/enter-msvc-environment.ps1
+      - shell: pwsh
+        run: |
+          cl /nologo /O2 probe/bind.c ws2_32.lib
+          ./bind.exe
