@@ -13,8 +13,8 @@ const func integer_digest(pos left: [i16; 8], pos right: [i16; 8]) -> u64
 
     digest = digest << 8 | first.less_or_equal_elements(second).bits();
     digest = digest << 8 | first.equal_elements(second).bits();
-    digest = digest << 8 | first.minimum_elements(second).equal_elements(first).bits();
-    digest = digest << 8 | first.maximum_elements(second).equal_elements(first).bits();
+    digest = digest << 8 | first.min_elements(second).equal_elements(first).bits();
+    digest = digest << 8 | first.max_elements(second).equal_elements(first).bits();
 
     let mixed = first.interleave_low(second).reinterpret<u64, 2>().to_array();
 
@@ -166,9 +166,9 @@ func integer_results_are_tested_before_they_are_used()
     assert(large.sum_fits());
     assert(!core.simd.Simd<i8, 4>.splat(64).sum_fits());
     std.testing.assert_equal(&core.simd.Simd<i8, 4>.splat(64).wrapping_sum(), &0);
-    std.testing.assert_equal(&large.minimum(), &0);
-    std.testing.assert_equal(&large.maximum(), &100);
-    std.testing.assert_equal(&core.simd.Simd<u8, 4>([200, 1, 2, 3]).maximum(), &200);
+    std.testing.assert_equal(&large.min(), &0);
+    std.testing.assert_equal(&large.max(), &100);
+    std.testing.assert_equal(&core.simd.Simd<u8, 4>([200, 1, 2, 3]).max(), &200);
 }
 
 @test

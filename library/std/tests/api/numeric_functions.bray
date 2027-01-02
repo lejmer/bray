@@ -1,0 +1,87 @@
+module bray.standard_library_tests.numeric_functions;
+
+using core.numeric;
+using std.testing;
+
+const ROOT: r64 = (2.0 as r64).sqrt();
+const DISTANCE: i32 = (-7 as i32).abs();
+
+@test
+func numbers_lose_their_sign()
+{
+    std.testing.assert_equal(&DISTANCE, &7);
+    std.testing.assert_equal(&(7 as i32).abs(), &7);
+    std.testing.assert_equal(&(i8.MIN + 1).abs(), &i8.MAX);
+    std.testing.assert_equal(&(i16.MIN + 1).abs(), &i16.MAX);
+    std.testing.assert_equal(&(i64.MIN + 1).abs(), &i64.MAX);
+    std.testing.assert_equal(&(i128.MIN + 1).abs(), &i128.MAX);
+    std.testing.assert_equal(&(isize.MIN + 1).abs(), &isize.MAX);
+
+    std.testing.assert_equal(&(-2.5 as r32).abs(), &2.5);
+    std.testing.assert_equal(&(-2.5 as r64).abs(), &2.5);
+    std.testing.assert_equal(&f"{(-0.0 as r64).abs()}", &"0");
+    std.testing.assert_equal(&f"{(-infinity()).abs()}", &"inf");
+    std.testing.assert_equal(&f"{(-1.0 as r64).sqrt().abs()}", &"nan");
+}
+
+@test
+func the_smallest_integer_has_no_absolute_value()
+{
+    assert((catch { yield opaque_value(i8.MIN).abs(); }) matches .Error(_));
+}
+
+@test
+func roots_of_reals()
+{
+    std.testing.assert_equal(&ROOT, &1.4142135623730951);
+    std.testing.assert_equal(&(2.0 as r64).sqrt(), &ROOT);
+    std.testing.assert_equal(&(2.25 as r32).sqrt(), &1.5);
+    std.testing.assert_equal(&f"{(-0.0 as r64).sqrt()}", &"-0");
+    std.testing.assert_equal(&f"{infinity().sqrt()}", &"inf");
+    std.testing.assert_equal(&f"{(-4.0 as r64).sqrt()}", &"nan");
+    std.testing.assert_equal(&f"{(-infinity()).sqrt()}", &"nan");
+}
+
+@test
+func reals_are_rounded_to_whole_numbers()
+{
+    std.testing.assert_equal(&rounded(2.5), &"2 3 2 2");
+    std.testing.assert_equal(&rounded(3.5), &"3 4 4 3");
+    std.testing.assert_equal(&rounded(-2.5), &"-3 -2 -2 -2");
+    std.testing.assert_equal(&rounded(0.25), &"0 1 0 0");
+    std.testing.assert_equal(&rounded(-0.25), &"-1 -0 -0 -0");
+    std.testing.assert_equal(&rounded(-0.0), &"-0 -0 -0 -0");
+    std.testing.assert_equal(&rounded(7.0), &"7 7 7 7");
+    std.testing.assert_equal(&rounded(1e300), &"1e300 1e300 1e300 1e300");
+    std.testing.assert_equal(&rounded(infinity()), &"inf inf inf inf");
+    std.testing.assert_equal(&rounded((-1.0 as r64).sqrt()), &"nan nan nan nan");
+
+    std.testing.assert_equal(&(2.5 as r32).floor(), &2.0);
+    std.testing.assert_equal(&(2.5 as r32).ceil(), &3.0);
+    std.testing.assert_equal(&(1e30 as r32).trunc(), &1e30);
+}
+
+@test
+func a_rule_selects_the_whole_number()
+{
+    std.testing.assert_equal(&(2.25 as r64).round(rule = RoundingRule.AwayFromZero), &3.0);
+    std.testing.assert_equal(&(-2.25 as r64).round(rule = RoundingRule.AwayFromZero), &-3.0);
+    std.testing.assert_equal(&(-2.75 as r64).round(rule = RoundingRule.TowardZero), &-2.0);
+}
+
+func rounded(pos value: r64) -> string
+{
+    return f"{value.floor()} {value.ceil()} {value.round()} {value.trunc()}".to_string();
+}
+
+func infinity() -> r64
+{
+    let large: r64 = 1e308;
+
+    return large * 10.0;
+}
+
+func opaque_value(pos value: i8) -> i8
+{
+    return value;
+}

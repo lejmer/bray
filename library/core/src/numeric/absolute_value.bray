@@ -2,8 +2,9 @@ module core.numeric;
 
 impl i8
 {
-    /// Returns the value without its sign. The smallest value has no positive counterpart, so it is a panic, like `-`.
+    /// Returns the value without its sign. The smallest value has no positive counterpart and can't be used, as with `-`.
     const func abs() -> i8
+        requires(assert(self != i8.MIN, "the smallest value has no positive counterpart"))
     {
         if self < 0
         {
@@ -16,8 +17,9 @@ impl i8
 
 impl i16
 {
-    /// Returns the value without its sign. The smallest value has no positive counterpart, so it is a panic, like `-`.
+    /// Returns the value without its sign. The smallest value has no positive counterpart and can't be used, as with `-`.
     const func abs() -> i16
+        requires(assert(self != i16.MIN, "the smallest value has no positive counterpart"))
     {
         if self < 0
         {
@@ -30,8 +32,9 @@ impl i16
 
 impl i32
 {
-    /// Returns the value without its sign. The smallest value has no positive counterpart, so it is a panic, like `-`.
+    /// Returns the value without its sign. The smallest value has no positive counterpart and can't be used, as with `-`.
     const func abs() -> i32
+        requires(assert(self != i32.MIN, "the smallest value has no positive counterpart"))
     {
         if self < 0
         {
@@ -44,8 +47,9 @@ impl i32
 
 impl i64
 {
-    /// Returns the value without its sign. The smallest value has no positive counterpart, so it is a panic, like `-`.
+    /// Returns the value without its sign. The smallest value has no positive counterpart and can't be used, as with `-`.
     const func abs() -> i64
+        requires(assert(self != i64.MIN, "the smallest value has no positive counterpart"))
     {
         if self < 0
         {
@@ -58,8 +62,9 @@ impl i64
 
 impl i128
 {
-    /// Returns the value without its sign. The smallest value has no positive counterpart, so it is a panic, like `-`.
+    /// Returns the value without its sign. The smallest value has no positive counterpart and can't be used, as with `-`.
     const func abs() -> i128
+        requires(assert(self != i128.MIN, "the smallest value has no positive counterpart"))
     {
         if self < 0
         {
@@ -72,8 +77,9 @@ impl i128
 
 impl isize
 {
-    /// Returns the value without its sign. The smallest value has no positive counterpart, so it is a panic, like `-`.
+    /// Returns the value without its sign. The smallest value has no positive counterpart and can't be used, as with `-`.
     const func abs() -> isize
+        requires(assert(self != isize.MIN, "the smallest value has no positive counterpart"))
     {
         if self < 0
         {

@@ -1,0 +1,18 @@
+@target(target.scalar.R16)
+module bray.standard_library_tests.numeric_functions;
+
+using core.numeric;
+using std.testing;
+
+@test
+func functions_of_r16()
+{
+    let half: r16 = -2.5;
+
+    std.testing.assert_equal(&half.abs(), &2.5);
+    std.testing.assert_equal(&half.floor(), &-3.0);
+    std.testing.assert_equal(&half.ceil(), &-2.0);
+    std.testing.assert_equal(&half.trunc(), &-2.0);
+    std.testing.assert_equal(&half.round(), &-2.0);
+    std.testing.assert_equal(&(half * half).sqrt(), &2.5);
+}

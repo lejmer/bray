@@ -273,28 +273,28 @@ impl Simd<T, N>
     }
 
     /// Returns the smallest element.
-    const func minimum() -> T
+    const func min() -> T
         executes(pure, total)
     {
         return elements_smallest<T, N>(self.elements);
     }
 
     /// Returns the largest element.
-    const func maximum() -> T
+    const func max() -> T
         executes(pure, total)
     {
         return elements_largest<T, N>(self.elements);
     }
 
     /// Takes the smaller element at each position.
-    const func minimum_elements(pos other: Simd<T, N>) -> Simd<T, N>
+    const func min_elements(pos other: Simd<T, N>) -> Simd<T, N>
         executes(pure, total)
     {
         return Self(elements_minimum<T, N>(self.elements, other.elements));
     }
 
     /// Takes the larger element at each position.
-    const func maximum_elements(pos other: Simd<T, N>) -> Simd<T, N>
+    const func max_elements(pos other: Simd<T, N>) -> Simd<T, N>
         executes(pure, total)
     {
         return Self(elements_maximum<T, N>(self.elements, other.elements));

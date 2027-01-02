@@ -365,6 +365,22 @@ Numeric utilities preserve their stated operand and result types. Target-sized i
 and parsing is locale-independent. Checked arithmetic reports failure rather than silently applying another rounding,
 wrapping, or saturation policy. Those policies require explicit operations.
 
+Signed integers and reals have `abs()`, which returns the value without its sign. The smallest value of a signed integer
+type has no positive counterpart, so `abs()` has the same asserted requirement as the prefix operator `-`.
+
+Reals also have these functions:
+
+| Function | Result |
+| --- | --- |
+| `sqrt()` | the square root, or NaN for a negative number |
+| `floor()` | the nearest whole number that is not larger |
+| `ceil()` | the nearest whole number that is not smaller |
+| `trunc()` | the number without its fraction |
+| `round()` | the nearest whole number, where a half gives the even neighbor |
+
+The result of each has the type of the number. `round(rule = ...)` selects another
+[rounding rule](built-ins-and-standard-library/recognized-standard-library-operations.md), as for `round_to`. Whole numbers, infinities and NaN stay as they are, and a result of zero keeps the sign of the number.
+
 ## Vectors
 
 `core.simd.Simd<T, N>` holds `N` elements of one type and works on all of them at once. `core.simd.SimdMask<N>` holds
@@ -430,12 +446,12 @@ methods `wrapping_add`, `wrapping_subtract`, `wrapping_multiply`, `saturating_ad
 policies](built-ins-and-standard-library/recognized-standard-library-operations.md#integer-arithmetic-policies) of
 an integer do.
 
-`minimum_elements(other)` and `maximum_elements(other)` return the smaller and the larger integer of each pair.
+`min_elements(other)` and `max_elements(other)` return the smaller and the larger integer of each pair.
 
 `sum()` adds all elements. It adds the upper half of the vector to the lower half and repeats this until one element is
 left. For real elements this order determines the rounding. For integers, the result of every addition must fit, which
-`sum_fits()` tests. `wrapping_sum()` wraps instead. `minimum()` and `maximum()` return the smallest and the largest
-integer of a vector.
+`sum_fits()` tests. `wrapping_sum()` wraps instead. `min()` and `max()` return the smallest and the largest integer
+of a vector.
 
 ### Comparing vectors
 
