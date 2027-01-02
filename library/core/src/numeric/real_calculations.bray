@@ -1,0 +1,157 @@
+module core.numeric;
+
+impl r32
+{
+    /// Returns the value without its sign. Negative zero gives zero.
+    const func abs() -> r32
+        executes(pure, total)
+    {
+        // A negation would keep the sign of a zero.
+        if self <= 0.0
+        {
+            return 0.0 - self;
+        }
+
+        return self;
+    }
+
+    /// Returns the square root. A negative number has none and gives NaN. Negative zero stays as it is.
+    const func sqrt() -> r32
+        executes(pure, total)
+    {
+        if self == 0.0
+        {
+            return self;
+        }
+
+        // The power of negative infinity is infinity.
+        if self < 0.0
+        {
+            return (-1.0) ** 0.5;
+        }
+
+        return self ** 0.5;
+    }
+
+    /// Returns the nearest whole number that is not larger.
+    const func floor() -> r32
+        executes(pure, total)
+    {
+        return self.round(rule = RoundingRule.TowardNegativeInfinity);
+    }
+
+    /// Returns the nearest whole number that is not smaller.
+    const func ceil() -> r32
+        executes(pure, total)
+    {
+        return self.round(rule = RoundingRule.TowardPositiveInfinity);
+    }
+
+    /// Returns the number without its fraction.
+    const func trunc() -> r32
+        executes(pure, total)
+    {
+        return self.round(rule = RoundingRule.TowardZero);
+    }
+
+    /// Returns the nearest whole number, or the one that `rule` selects. A half gives the even neighbor by default, as
+    /// `round_to` does, so `2.5` gives `2.0`.
+    ///
+    /// Infinity and NaN stay as they are, and a result of zero keeps the sign of the number.
+    const func round(rule: RoundingRule = RoundingRule.NearestEven) -> r32
+        executes(pure, total)
+    {
+        // A number that the integer type doesn't hold has no fraction.
+        if !self.in_rounding_domain<i32>()
+        {
+            return self;
+        }
+
+        let whole: r32 = self.round_to<i32>(rule = rule).round_to<r32>();
+
+        if whole == 0.0
+        {
+            return self * 0.0;
+        }
+
+        return whole;
+    }
+}
+
+impl r64
+{
+    /// Returns the value without its sign. Negative zero gives zero.
+    const func abs() -> r64
+        executes(pure, total)
+    {
+        // A negation would keep the sign of a zero.
+        if self <= 0.0
+        {
+            return 0.0 - self;
+        }
+
+        return self;
+    }
+
+    /// Returns the square root. A negative number has none and gives NaN. Negative zero stays as it is.
+    const func sqrt() -> r64
+        executes(pure, total)
+    {
+        if self == 0.0
+        {
+            return self;
+        }
+
+        // The power of negative infinity is infinity.
+        if self < 0.0
+        {
+            return (-1.0) ** 0.5;
+        }
+
+        return self ** 0.5;
+    }
+
+    /// Returns the nearest whole number that is not larger.
+    const func floor() -> r64
+        executes(pure, total)
+    {
+        return self.round(rule = RoundingRule.TowardNegativeInfinity);
+    }
+
+    /// Returns the nearest whole number that is not smaller.
+    const func ceil() -> r64
+        executes(pure, total)
+    {
+        return self.round(rule = RoundingRule.TowardPositiveInfinity);
+    }
+
+    /// Returns the number without its fraction.
+    const func trunc() -> r64
+        executes(pure, total)
+    {
+        return self.round(rule = RoundingRule.TowardZero);
+    }
+
+    /// Returns the nearest whole number, or the one that `rule` selects. A half gives the even neighbor by default, as
+    /// `round_to` does, so `2.5` gives `2.0`.
+    ///
+    /// Infinity and NaN stay as they are, and a result of zero keeps the sign of the number.
+    const func round(rule: RoundingRule = RoundingRule.NearestEven) -> r64
+        executes(pure, total)
+    {
+        // A number that the integer type doesn't hold has no fraction.
+        if !self.in_rounding_domain<i64>()
+        {
+            return self;
+        }
+
+        let whole: r64 = self.round_to<i64>(rule = rule).round_to<r64>();
+
+        if whole == 0.0
+        {
+            return self * 0.0;
+        }
+
+        return whole;
+    }
+}
