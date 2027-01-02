@@ -181,7 +181,7 @@ impl Lowerer<'_> {
         let kind = match receiver.mode() {
             ReceiverMode::Shared => BorrowKind::Shared,
             ReceiverMode::Mutable => BorrowKind::Mutable,
-            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable if self.is_inside_box(receiver) => {
+            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable if self.is_reached_through_value(receiver) => {
                 let access = self
                     .storage_access_plan(input, |purpose| purpose != StorageAccessPurpose::Initialize)
                     .access();
@@ -222,12 +222,9 @@ impl Lowerer<'_> {
         .map(|lowered| (lowered, result_type))
     }
 
-    /// Returns whether the receiver of a call is the content of the box that the receiver's expression produces.
-    fn is_inside_box(&self, receiver: &SelectedReceiver) -> bool {
-        let values = self.input.semantic_values();
-        let owner = values.unborrowed_type(self.expression_type(receiver.expression()));
-
-        owner != receiver.target_type() && matches!(values.type_data(owner), TypeData::OwnedIndirection { .. })
+    /// Returns whether a call reaches its receiver through the borrow or the box that the receiver's expression produces.
+    fn is_reached_through_value(&self, receiver: &SelectedReceiver) -> bool {
+        self.expression_type(receiver.expression()) != receiver.target_type()
     }
 
     /// Reads the value that the shared receiver of a call reaches, for an operation that replaces the call.

@@ -99,7 +99,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         match mode {
             ReceiverMode::Shared => StorageAccessPurpose::Borrow(BorrowKind::Shared),
             ReceiverMode::Mutable => StorageAccessPurpose::Borrow(BorrowKind::Mutable),
-            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => StorageAccessPurpose::Move,
+            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => StorageAccessPurpose::ValueTransfer,
         }
     }
 
@@ -134,15 +134,19 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         purpose: StorageAccessPurpose,
         subject: Option<bray_symbols::TypeId>,
     ) -> Result<bray_bound_tree::StorageAccessId, PlanError<C::UpstreamError>> {
+        let values = self.request.semantic_values();
+        let given = self.expression_type(expression).ty();
+
         let through_box = subject.is_some_and(|subject| {
-            let values = self.request.semantic_values();
-            let owner = values.unborrowed_type(self.expression_type(expression).ty());
+            let owner = values.unborrowed_type(given);
 
             owner != values.unborrowed_type(subject)
                 && matches!(values.type_data(owner), TypeData::OwnedIndirection { .. })
         });
 
-        if !matches!(purpose, StorageAccessPurpose::Borrow(_)) && occurrence == expression.into() && !through_box {
+        let is_given = subject.is_none_or(|subject| subject == given);
+
+        if !matches!(purpose, StorageAccessPurpose::Borrow(_)) && occurrence == expression.into() && is_given {
             return self.plan_expression(expression, Some(purpose));
         }
 
@@ -187,6 +191,10 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
 
                 self.borrow_access(occurrence, source, kind, result)
             }
+        } else if let Some(subject) = subject
+            && !is_given
+        {
+            self.access_with_reached_type(expression, source, subject)
         } else {
             source
         };

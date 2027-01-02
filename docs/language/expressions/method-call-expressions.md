@@ -74,12 +74,17 @@ The receiver mode requires the following authority:
 | Consuming | Ownership, with or without mutation authority. |
 | Consuming mutable | Mutable ownership. |
 
+A consuming method also accepts a copyable value that the call may only observe, because it receives a copy of that
+value.
+
 These checks use the receiver's access capability. They do not prove that its storage is currently initialized, free of
 conflicting borrows, or otherwise usable. After selection, the call checks those requirements under
 [storage and access paths](../ownership-and-borrowing/storage-and-access-paths.md) and
 [borrow rules](../ownership-and-borrowing/borrow-rules.md).
 
-A consuming receiver method makes the receiver's old access path unavailable after the call unless reinitialized.
+A call of a consuming method passes its receiver like an argument for a parameter of that type. It copies a copyable
+value, and the old value stays usable. Any other value moves, and its old access path is unavailable until
+reinitialized.
 
 ## Method selection and call checking
 

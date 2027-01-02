@@ -1,0 +1,179 @@
+module bray.standard_library_tests.copied_receiver;
+
+@parts(Copyable)
+struct Point
+{
+    x: i32;
+    mut y: i32;
+
+    consume func sum() -> i32
+    {
+        return self.x + self.y;
+    }
+
+    consume mut func raised(pos by: i32) -> Point
+    {
+        self.y += by;
+
+        return self;
+    }
+
+    func sum_twice() -> i32
+    {
+        return self.sum() + self.sum();
+    }
+
+    consume async func later() -> i32
+    {
+        return self.x - self.y;
+    }
+}
+
+trait Doubled
+{
+    consume func doubled() -> Self;
+}
+
+impl i32(Doubled)
+{
+    consume func doubled() -> Self
+    {
+        return self * 2;
+    }
+}
+
+impl string(Doubled)
+{
+    consume func doubled() -> Self
+    {
+        return template"{self}{self}".to_string();
+    }
+}
+
+struct Line
+{
+    start: Point;
+    numbers: [i32; 3];
+    boxed: box Point;
+    name: string;
+}
+
+func line() -> Line
+{
+    return Line {
+        start = Point { x = 1, y = 2 },
+        numbers = [3, 4, 5],
+        boxed = box(Point { x = 6, y = 7 }),
+        name = "ab".to_string(),
+    };
+}
+
+@test
+func a_number_stays_usable_after_a_consuming_call()
+{
+    let speed = 7;
+    let twice = speed.doubled();
+
+    assert(twice == 14);
+    assert(speed == 7);
+    assert(speed.doubled() + speed.doubled() == 28);
+}
+
+@test
+func a_consuming_method_changes_only_its_copy()
+{
+    let point = Point { x = 1, y = 2 };
+    let raised = point.raised(10);
+
+    assert(raised.y == 12);
+    assert(point.y == 2);
+    assert(point.raised(1).raised(1).y == 4);
+    assert(point.sum_twice() == 6);
+}
+
+@test
+func a_copy_comes_from_behind_a_borrow()
+{
+    let number = 5;
+    let borrowed = &number;
+    let again = &borrowed;
+
+    assert(borrowed.doubled() == 10);
+    assert(again.doubled() == 10);
+    assert(borrowed.* == 5);
+
+    let mut point = Point { x = 1, y = 2 };
+    let changing = &mut point;
+
+    assert(changing.raised(5).y == 7);
+
+    changing.y = 3;
+
+    assert(changing.sum() == 4);
+    assert(point.y == 3);
+}
+
+@test
+func a_copy_comes_from_a_field_an_element_or_a_box()
+{
+    let values = line();
+    let borrowed = &values;
+
+    assert(values.start.sum() == 3);
+    assert(borrowed.start.raised(2).y == 4);
+    assert(values.numbers[1].doubled() == 8);
+    assert(borrowed.numbers[2].doubled() == 10);
+    assert(values.boxed.sum() == 13);
+    assert(borrowed.boxed.sum() == 13);
+    assert(borrowed.boxed.raised(1).y == 8);
+    assert(values.start.x == 1);
+    assert(values.boxed.y == 7);
+
+    let mut total = 0;
+
+    for number in &values.numbers
+    {
+        total += number.doubled();
+    }
+
+    assert(total == 24);
+    assert(values.name.doubled() == "abab");
+}
+
+func doubled_twice<T: Doubled + Copyable>(pos value: &T) -> (T, T)
+{
+    return (value.doubled(), value.doubled());
+}
+
+func doubled_once<T: Doubled>(pos value: T) -> T
+{
+    return value.doubled();
+}
+
+@test
+func generic_code_copies_or_moves_its_receiver()
+{
+    let number = 4;
+    let (first, second) = doubled_twice(&number);
+
+    assert(first == 8 && second == 8);
+    assert(doubled_once(number) == 8);
+    assert(number == 4);
+    assert(doubled_once("x".to_string()) == "xx");
+}
+
+@test
+async func an_async_method_runs_on_its_copy()
+{
+    let mut point = Point { x = 9, y = 4 };
+    let future = point.later();
+
+    point.y = 1;
+
+    assert(await future == 5);
+
+    let borrowed = &point;
+
+    assert((await borrowed.later()) == 8);
+    assert((await borrowed.later()) == 8);
+}

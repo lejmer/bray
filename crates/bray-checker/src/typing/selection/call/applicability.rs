@@ -9,6 +9,7 @@ use bray_symbols::{
     CallableTypeData, ImplementationSelection, ReceiverMode, TypeData, TypeId,
 };
 
+use crate::storage::type_is_copyable;
 use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 use super::super::{
@@ -212,7 +213,7 @@ where
             .member(candidate)
             .and_then(bray_bound_tree::MemberTarget::receiver)
             .or_else(|| candidate.declaration_signature().and_then(CallableSignature::receiver)),
-    ) {
+    )? {
         ReceiverApplicability::Incompatible(reason) => {
             return Ok(CandidateApplicability::Incompatible(reason));
         }
@@ -389,19 +390,19 @@ fn select_receiver<C>(
     types: &CheckedExpressionTypes,
     actual: Option<super::super::ReceiverSelection>,
     expected: Option<bray_symbols::ReceiverParameterSignature>,
-) -> ReceiverApplicability
+) -> CheckerQueryResult<ReceiverApplicability, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
     let (Some(actual), Some(expected)) = (actual, expected) else {
-        return if actual.is_none() && expected.is_none() {
+        return Ok(if actual.is_none() && expected.is_none() {
             ReceiverApplicability::Applicable(None)
         } else {
             ReceiverApplicability::Incompatible(SelectionCandidateRejectionReason::ReceiverPresence {
                 provided: actual.is_some(),
                 required: expected.is_some(),
             })
-        };
+        });
     };
 
     let consumes_view = expected.mode().consumes()
@@ -416,29 +417,32 @@ where
     let actual_type = expression_type(types, expression);
 
     if actual_type.is_recovered() {
-        return ReceiverApplicability::Recovered;
+        return Ok(ReceiverApplicability::Recovered);
     }
 
     let Some(borrow) = request.semantic_values().implicit_projection(actual_type.ty(), expected.ty()) else {
-        return ReceiverApplicability::Incompatible(SelectionCandidateRejectionReason::ReceiverType {
-            provided: actual_type.ty(),
-            required: expected.ty(),
-        });
+        return Ok(ReceiverApplicability::Incompatible(
+            SelectionCandidateRejectionReason::ReceiverType { provided: actual_type.ty(), required: expected.ty() },
+        ));
     };
 
-    // A borrow lends the value it reaches, so a method that consumes that value can't be called through it.
+    // A borrow lends the value it reaches, so a method that consumes that value can only be called with a copy of it.
     let capability = match borrow {
         Some(BorrowKind::Shared) => ReceiverCapability::Shared,
         Some(BorrowKind::Mutable) => ReceiverCapability::Mutable,
         None => actual.capability(),
     };
 
-    if !receiver_capability_supports(capability, expected.mode()) {
-        return ReceiverApplicability::Incompatible(SelectionCandidateRejectionReason::ReceiverCapability {
-            provided: capability,
-            required: expected.mode(),
-            is_fixed_by_field: borrow.is_none() && actual.is_fixed_by_field(),
-        });
+    if !receiver_capability_supports(capability, expected.mode())
+        && !(expected.mode().consumes() && *type_is_copyable(request, expected.ty()).into_query_result()?.value())
+    {
+        return Ok(ReceiverApplicability::Incompatible(
+            SelectionCandidateRejectionReason::ReceiverCapability {
+                provided: capability,
+                required: expected.mode(),
+                is_fixed_by_field: borrow.is_none() && actual.is_fixed_by_field(),
+            },
+        ));
     }
 
     // No storage can hold the value of a trait view on its own, so the whole box that owns it moves into the call.
@@ -448,13 +452,13 @@ where
         expected.ty()
     };
 
-    ReceiverApplicability::Applicable(Some(SelectedReceiver::new(
+    Ok(ReceiverApplicability::Applicable(Some(SelectedReceiver::new(
         expression,
         expected.parameter(),
         expected.mode(),
         actual_type.ty(),
         target,
-    )))
+    ))))
 }
 
 /// Returns the expression that gives the box of a consumed trait view. In `job.*.run()` that is `job`, because `job.*`
