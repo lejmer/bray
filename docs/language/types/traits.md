@@ -714,9 +714,11 @@ A mutable receiver method requires mutation authority over the receiver access p
 
 `consume func` declares an instance method that consumes the receiver.
 
-A consuming receiver method requires ownership of the receiver value when called.
+A consuming receiver method requires ownership of the receiver value when called, unless the value is copyable.
 
-After a consuming receiver method call, the old receiver access path is unavailable until reinitialized.
+A call of a consuming method passes its receiver like an argument for a parameter of that type. It copies a copyable
+value, and the old value stays usable. Any other value moves, and its old access path is unavailable until
+reinitialized.
 
 `consume mut func` declares an instance method that consumes the receiver and gives the method body mutable local
 authority over `self`.

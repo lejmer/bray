@@ -92,7 +92,7 @@ func call_modes(pos mut parcel: Parcel, pos replacement: Contents) -> Contents
 }
 ```
 
-A plain parameter receives ownership. `&T` observes reached storage, `&mut T` grants temporary exclusive mutation authority, and a consuming receiver ends ordinary use through the old receiver path. `mut` before an owned parameter or binding grants local mutation authority. `mut` after `&` belongs to that borrow layer. Field mutation also requires every reached declaration and type-form layer to permit it.
+A plain parameter receives ownership. `&T` observes reached storage, `&mut T` grants temporary exclusive mutation authority, and a consuming receiver ends ordinary use through the old receiver path. A copyable receiver is copied instead, also from behind a borrow, and stays usable. `mut` before an owned parameter or binding grants local mutation authority. `mut` after `&` belongs to that borrow layer. Field mutation also requires every reached declaration and type-form layer to permit it.
 
 ### Explicit consuming contexts
 

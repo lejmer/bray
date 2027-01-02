@@ -65,6 +65,7 @@ mod contract_assertions;
 mod contract_conditions;
 mod control_transfer_targets;
 mod conversion_types;
+mod copied_receivers;
 mod copy_contracts;
 mod counted_iteration;
 mod covered_operations;
