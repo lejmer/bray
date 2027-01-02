@@ -50,6 +50,19 @@ impl string(Doubled)
     }
 }
 
+trait Counted
+{
+    consume func counted() -> usize;
+}
+
+impl std.collection.List<i32>(Counted)
+{
+    consume func counted() -> usize
+    {
+        return self.length();
+    }
+}
+
 struct Line
 {
     start: Point;
@@ -140,12 +153,14 @@ func a_copy_comes_from_a_field_an_element_or_a_box()
     assert(values.name.doubled() == "abab");
 }
 
-func doubled_twice<T: Doubled + Copyable>(pos value: &T) -> (T, T)
+func doubled_twice<T>(pos value: &T) -> (T, T)
+    with(T: Doubled, T: Copyable)
 {
     return (value.doubled(), value.doubled());
 }
 
-func doubled_once<T: Doubled>(pos value: T) -> T
+func doubled_once<T>(pos value: T) -> T
+    with(T: Doubled)
 {
     return value.doubled();
 }
@@ -160,6 +175,7 @@ func generic_code_copies_or_moves_its_receiver()
     assert(doubled_once(number) == 8);
     assert(number == 4);
     assert(doubled_once("x".to_string()) == "xx");
+    assert(std.collection.List<i32>.from([1, 2, 3]).counted() == 3);
 }
 
 @test

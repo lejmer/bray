@@ -59,8 +59,8 @@ fn a_consuming_method_copies_a_copyable_receiver() {
         "func run(pos point: box Point) -> i32 { return point.taken() ^ point.taken(); }",
         "func run(pos pair: &Pair) -> i32 { return pair.point.taken() ^ pair.point.taken(); }",
         "func run(pos points: &[Point; 2]) -> i32 { return points[0].taken() ^ points[0].taken(); }",
-        "func run<T: Taken + Copyable>(pos value: &T) -> i32 { return value.value() ^ value.value(); }",
-        "func run<T: Taken + Copyable>(pos value: T) -> i32 { return value.value() ^ value.value(); }",
+        "func run<T>(pos value: &T) -> i32 with(T: Taken, T: Copyable) { return value.value() ^ value.value(); }",
+        "func run<T>(pos value: T) -> i32 with(T: Taken, T: Copyable) { return value.value() ^ value.value(); }",
     ] {
         assert_eq!(kinds(function), [], "{function}");
     }
@@ -76,7 +76,7 @@ fn a_consuming_method_moves_every_other_receiver() {
             CheckingUseOfMovedStorage,
         ),
         (
-            "func run<T: Taken>(pos value: T) -> i32 { let first = value.value(); return first ^ value.value(); }",
+            "func run<T>(pos value: T) -> i32 with(T: Taken) { let first = value.value(); return first ^ value.value(); }",
             CheckingUseOfMovedStorage,
         ),
         (
@@ -92,7 +92,7 @@ fn a_consuming_method_moves_every_other_receiver() {
             CheckingNoApplicableCandidate,
         ),
         (
-            "func run<T: Taken>(pos value: &T) -> i32 { return value.value(); }",
+            "func run<T>(pos value: &T) -> i32 with(T: Taken) { return value.value(); }",
             CheckingNoApplicableCandidate,
         ),
     ] {
