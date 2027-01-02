@@ -113,7 +113,7 @@ internal func write_escape<Destination>(
     {
         let escape: bytes<2> = [b"\\"[0], letter];
 
-        return destination.write(&escape[..]);
+        return write_valid<Destination>(destination, &escape[..]);
     }
 
     let digits: bytes = b"0123456789abcdef";
@@ -130,7 +130,7 @@ internal func write_escape<Destination>(
 
     escape[3 + count] = b"}"[0];
 
-    return destination.write(&escape[..count + 4]);
+    return write_valid<Destination>(destination, &escape[..count + 4]);
 }
 
 /// Returns the number of characters of a text.
@@ -188,9 +188,9 @@ internal func write_quoted<Destination>(
 
     try destination.prepare(additional = length.saturating_add(padding));
     try write_padding<Destination>(&mut destination.*, count = left);
-    try destination.write(&mark[..]);
+    try write_valid<Destination>(&mut destination.*, &mark[..]);
     try write_escaped<Destination>(&mut destination.*, content, quote = quote);
-    try destination.write(&mark[..]);
+    try write_valid<Destination>(&mut destination.*, &mark[..]);
     try write_padding<Destination>(&mut destination.*, count = padding - left);
 
     return Ok(unit);
@@ -219,7 +219,7 @@ internal func write_escaped<Destination>(
         {
             if segment_start < index
             {
-                try destination.write(&content[segment_start..index]);
+                try write_valid<Destination>(&mut destination.*, &content[segment_start..index]);
             }
 
             try write_escape<Destination>(&mut destination.*, &content[index..index + escaped]);
@@ -231,7 +231,7 @@ internal func write_escaped<Destination>(
 
     if segment_start < count
     {
-        try destination.write(&content[segment_start..count]);
+        try write_valid<Destination>(&mut destination.*, &content[segment_start..count]);
     }
 
     return Ok(unit);

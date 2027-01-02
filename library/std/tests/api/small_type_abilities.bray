@@ -60,8 +60,8 @@ func a_fixed_sink_tells_its_length_between_two_writes()
     let mut storage: bytes<8> = [0; 8];
     let mut sink = core.format.FixedSink(&mut storage[..]);
 
-    std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_text(&"ab"));
+    std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_text(&"ab".as_slice()));
     std.testing.assert_equal(&sink.length(), &2);
-    std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_text(&"cde"));
+    std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_text(&"cde".as_slice()));
     std.testing.assert_equal(&sink.length(), &5);
 }

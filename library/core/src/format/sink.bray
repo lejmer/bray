@@ -2,6 +2,9 @@ trusted module core.format;
 
 using core.memory;
 using internal core.memory;
+using internal core.runtime.text;
+using core.string;
+using internal core.string;
 
 /// Receives formatted bytes through bulk operations with a typed failure.
 trait Sink
@@ -19,7 +22,7 @@ trait Sink
     mut func write(pos source: &[u8]) -> Result<unit, Failure>;
 
     /// Writes a text.
-    mut func write_text(pos text: &string) -> Result<unit, Failure>
+    mut func write_text(pos text: &core.string.TextSlice) -> Result<unit, Failure>
     {
         return self.write(text.as_bytes());
     }
@@ -223,12 +226,16 @@ struct TextSink
 {
     internal mut bytes: core.memory.ByteBuffer;
 
+    /// Where the first bytes begin that didn't come from a text, so they can be invalid UTF-8.
+    internal mut unchecked_from: usize?;
+
     /// Creates an empty destination with room for `capacity` bytes.
     construct(capacity: usize = 0) -> Self
     {
         return
         {
             bytes = internal core.memory.ByteBuffer(capacity = capacity),
+            unchecked_from = none,
         };
     }
 
@@ -237,10 +244,24 @@ struct TextSink
     /// Panics when a value wrote bytes that aren't valid UTF-8.
     func to_string() -> string
     {
-        match string.from_utf8(self.bytes.as_slice())
+        let bytes: &[u8] = self.bytes.as_slice();
+
+        if let ?start = self.unchecked_from
         {
-            case Ok(text) { return text; }
-            case Error(_) { panic("the text of a value must be valid UTF-8"); }
+            if internal core.runtime.text.invalid_utf8_offset(&bytes[start..]) matches ?_
+            {
+                panic("the text of a value must be valid UTF-8");
+            }
+        }
+
+        return internal core.string.text_of(bytes);
+    }
+
+    internal mut func note_unchecked_bytes()
+    {
+        if self.unchecked_from matches none
+        {
+            self.unchecked_from = self.bytes.length();
         }
     }
 }
@@ -258,13 +279,26 @@ impl TextSinkFormatting = TextSink(Sink)
 
     mut func write(pos source: &[u8]) -> Result<unit, never>
     {
+        self.note_unchecked_bytes();
         self.bytes.append(source);
+
+        return Ok(unit);
+    }
+
+    mut func write_text(pos text: &core.string.TextSlice) -> Result<unit, never>
+    {
+        self.bytes.append(text.as_bytes());
 
         return Ok(unit);
     }
 
     mut func write_repeated(value: u8, count: usize) -> Result<unit, never>
     {
+        if value >= 0x80
+        {
+            self.note_unchecked_bytes();
+        }
+
         self.bytes.append_repeated(value, count = count);
 
         return Ok(unit);

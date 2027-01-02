@@ -20,8 +20,8 @@ pub use cpu::{BuildTarget, TargetCpu};
 pub use identity::TargetIdentity;
 pub use layout::{TargetLayoutContract, TargetValueLayout, allocation_count_limit};
 pub use machine::{
-    CodeModel, Endianness, LLVM_UNROLLING_OPTION, ObjectFormat, RelocationModel, TargetArchitecture,
-    TargetMachineProperties, TargetMachinePropertiesError,
+    CodeModel, Endianness, LLVM_IMPORT_OPTION, LLVM_UNROLLING_OPTION, ObjectFormat, RelocationModel,
+    TargetArchitecture, TargetMachineProperties, TargetMachinePropertiesError,
 };
 pub use native::NativeTarget;
 pub use output::{

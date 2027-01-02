@@ -621,7 +621,7 @@ trusted func a_list_of_bytes_collects_text_behind_its_elements()
 
     bytes.push(b">"[0]);
 
-    try bytes.write_text(&"bray");
+    try bytes.write_text(&"bray".as_slice());
     try bytes.write_repeated(value = b"!"[0], count = 3);
 
     std.testing.assert_equal(&bytes.capacity(), &8);
@@ -633,11 +633,11 @@ trusted func a_text_sink_keeps_its_text_after_a_copy()
 {
     let mut sink: core.format.TextSink = core.format.TextSink();
 
-    try sink.write_text(&"br");
+    try sink.write_text(&"br".as_slice());
 
     std.testing.assert_equal(&sink.to_string(), &"br");
 
-    try sink.write_text(&"ay");
+    try sink.write_text(&"ay".as_slice());
 
     std.testing.assert_equal(&sink.to_string(), &"bray");
 }
@@ -649,6 +649,22 @@ func a_text_sink_rejects_bytes_that_are_not_text()
 
     _ = sink.write_repeated(value = 255, count = 1);
     _ = std.testing.assert_error<string, PanicReport>(catch sink.to_string());
+}
+
+@test
+trusted func a_text_sink_checks_bytes_behind_a_text()
+{
+    let mut sink: core.format.TextSink = core.format.TextSink();
+
+    try sink.write_text(&"a".as_slice());
+    try sink.write(&b"\xC3"[..]);
+
+    _ = std.testing.assert_error<string, PanicReport>(catch sink.to_string());
+
+    // The next byte completes the character.
+    try sink.write(&b"\xA9"[..]);
+
+    std.testing.assert_equal(&sink.to_string(), &"aé");
 }
 
 @test

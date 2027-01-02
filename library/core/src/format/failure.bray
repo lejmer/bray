@@ -43,7 +43,7 @@ internal func render_failure(
 {
     let mut sink: FixedSink = FixedSink(storage);
 
-    try sink.write_text(&description);
+    try sink.write_text(&description.as_slice());
 
     if let ?text = cause
     {

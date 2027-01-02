@@ -127,11 +127,6 @@ internal func equals(pos left: &[u8], pos right: &[u8]) -> bool
         return first_difference | last_difference == 0;
     }
 
-    if count < 2 * BLOCK_BYTES
-    {
-        return internal equal_block_pairs(left, right, first = 0, second = count - BLOCK_BYTES);
-    }
-
     let mut index: usize = 0;
 
     while count - index > 2 * BLOCK_BYTES
@@ -144,7 +139,16 @@ internal func equals(pos left: &[u8], pos right: &[u8]) -> bool
         index += 2 * BLOCK_BYTES;
     }
 
-    return internal equal_block_pairs(left, right, first = count - 2 * BLOCK_BYTES, second = count - BLOCK_BYTES);
+    let first: usize = if count < 2 * BLOCK_BYTES
+    {
+        yield 0;
+    }
+    else
+    {
+        yield count - 2 * BLOCK_BYTES;
+    };
+
+    return internal equal_block_pairs(left, right, first = first, second = count - BLOCK_BYTES);
 }
 
 /// Reports whether two slices with the same number of bytes, at most seven, have the same bytes.

@@ -35,7 +35,7 @@ impl RangeFormat = Range<T>(Format<Destination>)
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
         try self.start.format(&mut destination.*, options);
-        try destination.write(&b".."[..]);
+        try write_valid<Destination>(&mut destination.*, &b".."[..]);
 
         return self.end.format(destination, options);
     }

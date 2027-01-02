@@ -301,3 +301,14 @@ internal func is_visible_ascii(pos byte: u8) -> bool
 {
     return byte > b" "[0] && byte < 0x7f;
 }
+
+/// Views bytes that are valid UTF-8 as a text.
+internal func slice_of_valid(pos bytes: &[u8]) -> TextSlice
+    borrows(bytes)
+    executes(pure, total)
+{
+    return
+    {
+        bytes = bytes,
+    };
+}

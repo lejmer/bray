@@ -309,7 +309,7 @@ internal func write_real_text<Destination>(
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
-    try destination.write(&storage[text.start..text.split]);
+    try write_valid<Destination>(&mut destination.*, &storage[text.start..text.split]);
 
     if text.zeroes != 0
     {
@@ -318,7 +318,7 @@ internal func write_real_text<Destination>(
 
     if text.split != text.end
     {
-        try destination.write(&storage[text.split..text.end]);
+        try write_valid<Destination>(&mut destination.*, &storage[text.split..text.end]);
     }
 
     return Ok(unit);

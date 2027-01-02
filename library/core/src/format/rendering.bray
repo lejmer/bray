@@ -1,6 +1,7 @@
 trusted module core.format;
 
 using core.character;
+using internal core.string;
 
 internal func write_padding<Destination>(
     pos destination: &mut Destination,
@@ -20,6 +21,17 @@ internal func write_leading_zeroes<Destination>(
     return destination.write_repeated(value = b"0"[0], count = count);
 }
 
+// Writes bytes that are valid UTF-8, such as digits or a name. The destination trusts them.
+internal func write_valid<Destination>(
+    pos destination: &mut Destination,
+    pos content: &[u8],
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
+{
+    return destination.write_text(&internal core.string.slice_of_valid(content));
+}
+
+// Writes bytes that are valid UTF-8 and fills them up to the requested width.
 internal func write_aligned<Destination>(
     pos destination: &mut Destination,
     pos content: &[u8],
@@ -29,14 +41,14 @@ internal func write_aligned<Destination>(
 {
     if options.width == 0
     {
-        return destination.write(content);
+        return write_valid<Destination>(destination, content);
     }
 
     let padding: usize = padding_count(options.width, content_length = character_count(content));
 
     if padding == 0
     {
-        return destination.write(content);
+        return write_valid<Destination>(destination, content);
     }
 
     return write_padded<Destination>(destination, content, padding = padding, options = options);
@@ -55,7 +67,7 @@ internal func write_padded<Destination>(
 
     try destination.prepare(additional = content.length().saturating_add(padding));
     try write_padding<Destination>(&mut destination.*, count = left);
-    try destination.write(content);
+    try write_valid<Destination>(&mut destination.*, content);
     try write_padding<Destination>(&mut destination.*, count = padding - left);
 
     return Ok(unit);
@@ -195,7 +207,7 @@ internal func write_requested_sign<Destination>(
     {
         let content: bytes<1> = [sign];
 
-        return destination.write(&content[..]);
+        return write_valid<Destination>(destination, &content[..]);
     }
 
     return Ok(unit);
@@ -250,7 +262,7 @@ internal func write_extended_digits<Destination>(
     try write_padding<Destination>(&mut destination.*, count = left);
     try write_requested_sign<Destination>(&mut destination.*, negative = negative, options = options);
     try write_leading_zeroes<Destination>(&mut destination.*, count = minimum - digits.length());
-    try destination.write(digits);
+    try write_valid<Destination>(&mut destination.*, digits);
 
     return write_padding<Destination>(destination, count = padding - left);
 }
@@ -336,7 +348,7 @@ internal func write_text_value<Destination>(
     // A text without options needs none of the code that applies them.
     if options.width == 0 && options.escaping matches Raw
     {
-        return destination.write(content);
+        return write_valid<Destination>(destination, content);
     }
 
     return write_text_with_options<Destination>(destination, content, options = options);
@@ -386,7 +398,7 @@ internal func write_character_value<Destination>(
     {
         let content: bytes<1> = [scalar.truncate_to<u8>()];
 
-        return destination.write(&content[..]);
+        return write_valid<Destination>(destination, &content[..]);
     }
 
     return write_character_with_options<Destination>(destination, value, options = options);

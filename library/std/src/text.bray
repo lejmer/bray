@@ -2,6 +2,7 @@ internal module std.text;
 
 using core.format;
 using internal core.format;
+using internal core.string;
 
 /// Enough room for the longest text, a date and time with a year far outside the calendar and the name of a time zone.
 internal const ASCII_CAPACITY: usize = 128;
@@ -21,8 +22,11 @@ internal struct AsciiText
         };
     }
 
+    // Formatting trusts these bytes as a text, so a byte that could make it invalid must never get in.
     mut func append_byte(pos value: u8)
     {
+        assert(value < 0x80);
+
         self.storage[self.length] = value;
         self.length += 1;
     }
@@ -58,11 +62,7 @@ internal struct AsciiText
 
     func to_string() -> string
     {
-        match string.from_utf8(&self.storage[..self.length])
-        {
-            case Ok(text) { return text; }
-            case Error(_) { panic("the collected text is ASCII"); }
-        }
+        return internal core.string.text_of(&self.storage[..self.length]);
     }
 
     func write<Destination>(

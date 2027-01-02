@@ -77,7 +77,7 @@ impl PrintSinkFormatting = PrintSink(core.format.Sink)
 
 internal func write_to_output(pos sink: &mut PrintSink, line_ending: string) -> Result<unit, IoError>
 {
-    _ = sink.write_text(&line_ending);
+    _ = sink.write_text(&line_ending.as_slice());
 
     let text: &[u8] = sink.text();
     let lock: StandardOutputLock = try acquire_standard_output();

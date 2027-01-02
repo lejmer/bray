@@ -19,7 +19,7 @@ internal struct PartWriter<Destination>
             return Ok(unit);
         }
 
-        return self.destination.write(&b", "[..]);
+        return write_valid<Destination>(&mut self.destination.*, &b", "[..]);
     }
 
     mut func write<Value>(pos value: &Value) -> Result<unit, Destination(Sink).Failure>
@@ -38,8 +38,8 @@ internal struct PartWriter<Destination>
 
         if let ?text = name
         {
-            try self.destination.write(text.as_bytes());
-            try self.destination.write(&b" = "[..]);
+            try write_valid<Destination>(&mut self.destination.*, text.as_bytes());
+            try write_valid<Destination>(&mut self.destination.*, &b" = "[..]);
         }
 
         return value.format(&mut self.destination.*, &self.options);
@@ -49,14 +49,14 @@ internal struct PartWriter<Destination>
         with(Key: Format<Destination>, Value: Format<Destination>)
     {
         try self.write(key);
-        try self.destination.write(&b": "[..]);
+        try write_valid<Destination>(&mut self.destination.*, &b": "[..]);
 
         return value.format(&mut self.destination.*, &self.options);
     }
 
     mut func write_bracket(pos bracket: &[u8]) -> Result<unit, Destination(Sink).Failure>
     {
-        return self.destination.write(bracket);
+        return write_valid<Destination>(&mut self.destination.*, bracket);
     }
 }
 
