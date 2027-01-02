@@ -3,16 +3,11 @@ trusted internal module bray.runtime.test_host.outcome;
 using internal bray.runtime.test_host.command;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap;
 using internal core.bytes;
+using core.format;
 using std.collection;
 
 // The numbers of the protocol's fields that a bound can name.
 internal const FIELD_SUPPRESSED_OUTCOMES: u8 = 12;
-
-internal const FIELD_PANIC_MESSAGE: u8 = 18;
-
-internal const FIELD_FAILURE_MESSAGE: u8 = 19;
-
-internal const FIELD_ASSERTION_MESSAGE: u8 = 20;
 
 internal const FIELD_CAPTURED_BYTES: u8 = 31;
 
@@ -44,13 +39,12 @@ internal const CAUSE_EXPLICIT_FAILURE: u32 = 2;
 
 internal const CAUSE_WORKER: u32 = 6;
 
-/// A bound of the protocol that a part of the result exceeds.
-@parts(Copyable)
-internal struct Excess
-{
-    field: u8;
-    length: usize;
-}
+/// Enough room for the note that ends a cut message.
+internal const CUT_NOTE_CAPACITY: usize = 64;
+
+/// How many bytes of a message the result keeps. The program decides how long a message is, so without a bound one
+/// failed comparison of large values could fill the memory of the runner.
+internal const MESSAGE_LIMIT: usize = bray.runtime.test_host.command.TEXT_LIMIT - CUT_NOTE_CAPACITY;
 
 /// Encoded bytes that grow as long as memory is available. Bytes that don't fit are left out and `complete` stays
 /// false from then on.
@@ -162,23 +156,52 @@ internal func encode_returned_error(pos output: &mut Encoding, pos error_type: &
     output.byte(0);
 }
 
-/// Encodes a panic, a failed assertion or an explicit failure. Returns the bound that the message exceeds, and leaves
-/// the message out then.
-internal func encode_report(pos output: &mut Encoding, pos report: &Report, pos message: &[u8]) -> Excess?
+/// Ends the first part of a message of `length` bytes with a note about the missing rest. Returns whether memory was
+/// available for it.
+internal func end_cut_message(pos message: &mut std.collection.List<u8>, length: usize) -> bool
 {
-    let mut field = FIELD_PANIC_MESSAGE;
+    // The cut can be inside a character, so one of several bytes is left out. Its first byte is at least 192, and its
+    // other bytes are between 128 and 191.
+    while let ?last = message.pop()
+    {
+        if last < 128
+        {
+            message.push(last);
 
+            break;
+        }
+
+        if last >= 192
+        {
+            break;
+        }
+    }
+
+    let missing = length - message.length();
+    let mut storage: bytes<CUT_NOTE_CAPACITY> = [0; CUT_NOTE_CAPACITY];
+    let mut sink = core.format.FixedSink(&mut storage[..]);
+
+    if sink.write_value(&f" … ({missing} more bytes)") matches Error(_)
+    {
+        panic("the note about a cut message needs more room");
+    }
+
+    let written = sink.length();
+
+    return internal message.try_append(&storage[0..written]) matches ?_;
+}
+
+/// Encodes a panic, a failed assertion or an explicit failure.
+internal func encode_report(pos output: &mut Encoding, pos report: &Report, pos message: &[u8])
+{
     if report.cause == CAUSE_EXPLICIT_FAILURE
     {
-        field = FIELD_FAILURE_MESSAGE;
         output.byte(2);
         encode_source(output, &report.source);
     }
     else if report.cause == CAUSE_ASSERTION && report.source matches ?_
     {
         // A failed assertion always has a source, so nothing marks its presence.
-        field = FIELD_ASSERTION_MESSAGE;
-
         output.byte(3);
 
         if let ?source = report.source
@@ -190,7 +213,7 @@ internal func encode_report(pos output: &mut Encoding, pos report: &Report, pos 
         {
             output.byte(0);
 
-            return none;
+            return;
         }
 
         output.byte(1);
@@ -210,18 +233,7 @@ internal func encode_report(pos output: &mut Encoding, pos report: &Report, pos 
         encode_source(output, &report.source);
     }
 
-    if message.length() > bray.runtime.test_host.command.TEXT_LIMIT
-    {
-        return Excess
-        {
-            field = field,
-            length = message.length()
-        };
-    }
-
     output.field(message);
-
-    return none;
 }
 
 internal func encode_source(

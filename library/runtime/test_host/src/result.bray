@@ -11,10 +11,6 @@ internal const ITEM_LIMIT: usize = 1000000;
 // The parts of a result that a bound can concern.
 internal const PART_RECORD: u8 = 0;
 
-internal const PART_OUTCOME: u8 = 3;
-
-internal const PART_SUPPRESSED: u8 = 4;
-
 internal const PART_OUTPUT: u8 = 5;
 
 internal const PART_ERROR: u8 = 6;
@@ -38,7 +34,6 @@ internal struct Stream
 internal struct Limit
 {
     part: u8;
-    index: usize;
     kind: u8;
     field: u8;
     actual: usize;
@@ -227,50 +222,16 @@ internal func exceeded(
     pos error: &Stream
 ) -> Limit?
 {
-    if let ?outcome = &record.outcome
-    {
-        if let ?excess = outcome.excess
-        {
-            // A failure to keep an outcome takes the first place, so this one is the first of the others.
-            let part = if record.failure matches ?_
-            {
-                yield PART_SUPPRESSED;
-            }
-            else
-            {
-                yield PART_OUTCOME;
-            };
-
-            return text_limit(part, 0, &excess);
-        }
-    }
-
     if suppressed_count(record) > ITEM_LIMIT
     {
         return Limit
         {
             part = PART_RECORD,
-            index = 0,
             kind = LIMIT_ITEMS,
             field = bray.runtime.test_host.outcome.FIELD_SUPPRESSED_OUTCOMES,
             actual = suppressed_count(record),
             maximum = ITEM_LIMIT
         };
-    }
-
-    let leading = leading_count(record);
-
-    if let ?displaced = &record.displaced
-    {
-        if let ?excess = displaced.excess
-        {
-            return text_limit(PART_SUPPRESSED, leading - 1, &excess);
-        }
-    }
-
-    if let ?(position, excess) = record.other_excess
-    {
-        return text_limit(PART_SUPPRESSED, leading + position, &excess);
     }
 
     for (part, stream) in [(PART_OUTPUT, output), (PART_ERROR, error)]
@@ -280,7 +241,6 @@ internal func exceeded(
             return Limit
             {
                 part = part,
-                index = 0,
                 kind = LIMIT_BYTES,
                 field = bray.runtime.test_host.outcome.FIELD_CAPTURED_BYTES,
                 actual = stream.bytes.length(),
@@ -292,25 +252,11 @@ internal func exceeded(
     return none;
 }
 
-internal func text_limit(pos part: u8, pos index: usize, pos excess: &bray.runtime.test_host.outcome.Excess) -> Limit
-{
-    return
-    {
-        part = part,
-        index = index,
-        kind = LIMIT_BYTES,
-        field = excess.field,
-        actual = excess.length,
-        maximum = bray.runtime.test_host.command.TEXT_LIMIT
-    };
-}
-
 internal func record_limit(pos length: usize) -> Limit
 {
     return
     {
         part = PART_RECORD,
-        index = 0,
         kind = LIMIT_RECORD,
         field = 0,
         actual = length,
@@ -324,12 +270,6 @@ internal func encode_limit(pos frame: &mut bray.runtime.test_host.outcome.Encodi
     frame.byte(7);
     frame.byte(bray.runtime.test_host.outcome.RESULT_LIMIT);
     frame.byte(limit.part);
-
-    if limit.part == PART_SUPPRESSED
-    {
-        frame.long(limit.index as u64);
-    }
-
     frame.byte(limit.kind);
 
     if limit.kind != LIMIT_RECORD

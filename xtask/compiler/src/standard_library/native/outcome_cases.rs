@@ -285,7 +285,10 @@ pub(super) const OUTCOME_CASES: &[OutcomeCase] = &[
     OutcomeCase::new(
         "failure-message-over-the-bound",
         "failure_message_over_the_bound",
-        OutcomeExpectation::ResultLimit,
+        OutcomeExpectation::CutFailure {
+            length: 1_048_511,
+            note: " … (90 more bytes)",
+        },
     ),
     OutcomeCase::new("recoverable-error", "recoverable_error", OutcomeExpectation::ReturnedError),
     OutcomeCase::timed(
@@ -366,8 +369,12 @@ pub(super) enum OutcomeExpectation {
         source_available: bool,
     },
     ReturnedError,
-    /// A part of the result was longer than the protocol allows.
-    ResultLimit,
+    /// The test failed with a message that is longer than the result of a test keeps.
+    CutFailure {
+        /// How many bytes of the message are left.
+        length: usize,
+        note: &'static str,
+    },
     TimedOut,
     ForcedAfterTimeout,
 }
@@ -397,10 +404,9 @@ impl OutcomeExpectation {
                 is_lowercase_sha256(error_type) && formatted_value.is_none()
             }
             (Self::TimedOut, NativeOutcome::TimedOut { nanoseconds }) => *nanoseconds == 100_000_000,
-            (
-                Self::ResultLimit,
-                NativeOutcome::InfrastructureFailed { failure, detail_code: None, host_termination: None },
-            ) => failure == "result_resource_limit",
+            (Self::CutFailure { length, note }, NativeOutcome::ExplicitFailure { message, .. }) => {
+                message.get(length..) == Some(note)
+            }
             // The runner's cancellation grace period is one second, and the failure reports it in milliseconds.
             (
                 Self::ForcedAfterTimeout,

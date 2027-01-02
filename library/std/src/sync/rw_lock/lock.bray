@@ -41,7 +41,7 @@ struct RwLock<T>
             {
                 if state & std.sync.rw_lock.READER_COUNT_MASK == std.sync.rw_lock.READER_COUNT_MASK
                 {
-                    panic("reader-writer lock reader count exceeded the target range");
+                    panic("a reader-writer lock has more than 65535 readers");
                 }
 
                 let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(

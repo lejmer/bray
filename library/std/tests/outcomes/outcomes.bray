@@ -607,12 +607,15 @@ func write_blocks()
 @test
 func failure_message_over_the_bound()
 {
-    // The bound is 1048576 bytes.
+    // The result keeps 1048512 bytes, which ends inside one of the letters with two bytes.
     let mut text = std.collection.List<u8>();
 
-    let letter: u8 = 120;
+    text.push(120);
 
-    _ = text.append(letter, count = 1048577);
+    for _ in 0..524300
+    {
+        text.append("é".as_bytes());
+    }
 
     let message = std.testing.assert_ok<string, core.string.Utf8Error>(string.from_utf8(text.as_slice()));
 

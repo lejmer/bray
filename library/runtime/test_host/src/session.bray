@@ -35,7 +35,6 @@ internal struct Session
         return self.record.observe(
             {
                 encoded = encoded,
-                excess = none,
                 passed = false
             }
         );
@@ -239,7 +238,6 @@ internal func record_outcome(pos state: u32, pos payload: usize)
                 session.record.cancel(
                     {
                         encoded = encoded,
-                        excess = none,
                         passed = false
                     }
                 );
@@ -305,10 +303,16 @@ trusted internal func record_report(
     {
         let mut part: bytes<512> = [0; 512];
         let capacity = part.length();
+        let mut kept = primary.message_length;
 
-        while message.length() < primary.message_length
+        if kept > bray.runtime.test_host.outcome.MESSAGE_LIMIT
         {
-            let mut length = primary.message_length - message.length();
+            kept = bray.runtime.test_host.outcome.MESSAGE_LIMIT;
+        }
+
+        while message.length() < kept
+        {
+            let mut length = kept - message.length();
 
             if length > capacity
             {
@@ -333,6 +337,16 @@ trusted internal func record_report(
                 return bray_runtime_bootstrap.bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
             }
         }
+
+        if kept < primary.message_length && !bray.runtime.test_host.outcome.end_cut_message(
+            &mut message,
+            length = primary.message_length
+        )
+        {
+            keep_failure(bray.runtime.test_host.outcome.MESSAGE_STORAGE, none);
+
+            return bray_runtime_bootstrap.bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
+        }
     }
 
     let report: bray.runtime.test_host.outcome.Report =
@@ -345,7 +359,9 @@ trusted internal func record_report(
     };
 
     let mut encoded = bray.runtime.test_host.outcome.encoding();
-    let excess = bray.runtime.test_host.outcome.encode_report(&mut encoded, &report, message.as_slice());
+
+    bray.runtime.test_host.outcome.encode_report(&mut encoded, &report, message.as_slice());
+
     let mut guard = session_lock().lock();
 
     if let ?mut session = guard.get_mut()
@@ -353,7 +369,6 @@ trusted internal func record_report(
         if !session.record.observe(
             {
                 encoded = encoded,
-                excess = excess,
                 passed = false
             }
         )

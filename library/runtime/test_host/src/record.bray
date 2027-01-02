@@ -3,11 +3,10 @@ internal module bray.runtime.test_host.record;
 using core.memory;
 using internal bray.runtime.test_host.outcome;
 
-/// One encoded outcome, and the bound that its message exceeds.
+/// One encoded outcome.
 internal struct Outcome
 {
     encoded: bray.runtime.test_host.outcome.Encoding;
-    excess: bray.runtime.test_host.outcome.Excess?;
     passed: bool;
 }
 
@@ -20,7 +19,6 @@ internal struct Record
     mut displaced: Outcome?;
     mut others: bray.runtime.test_host.outcome.Encoding;
     mut other_count: usize;
-    mut other_excess: (usize, bray.runtime.test_host.outcome.Excess)?;
     // The first failure to keep an outcome. It becomes the result.
     mut failure: bray.runtime.test_host.outcome.Failure?;
 
@@ -45,14 +43,6 @@ internal struct Record
             self.outcome = outcome;
 
             return true;
-        }
-
-        if self.other_excess matches none
-        {
-            if let ?excess = outcome.excess
-            {
-                self.other_excess = (self.other_count, excess);
-            }
         }
 
         self.others.append(outcome.encoded.bytes.as_slice());
@@ -125,7 +115,6 @@ internal func record() -> Record
         displaced = none,
         others = bray.runtime.test_host.outcome.encoding(),
         other_count = 0,
-        other_excess = none,
         failure = none
     };
 }
@@ -139,7 +128,6 @@ internal func passed() -> Outcome
     return
     {
         encoded = encoded,
-        excess = none,
         passed = true
     };
 }

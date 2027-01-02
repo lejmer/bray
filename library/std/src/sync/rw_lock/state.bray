@@ -2,6 +2,10 @@ trusted module std.sync.rw_lock;
 
 using core.atomic;
 
+// A thread that waits for a change of the state lets the operating system compare it, and Linux compares 32 bits. Two of
+// them are flags. That leaves room to count 16,383 waiting writers and 65,535 readers, far more than the threads of a
+// program that uses them well. One more of either panics.
+
 internal const WRITE_LOCKED: u32 = 2_147_483_648;
 
 internal const WRITER_PENDING_ONE: u32 = 65_536;
@@ -29,7 +33,7 @@ trusted internal func register_writer(pos word: &core.atomic.Atomic<u32>)
 
         if state & WRITER_PENDING_MASK == WRITER_PENDING_MASK
         {
-            panic("reader-writer lock pending writer count exceeded the target range");
+            panic("more than 16383 threads wait to change the value of a reader-writer lock");
         }
 
         let (_, registered) = core.atomic.compare_exchange<u32, 1, 0>(
