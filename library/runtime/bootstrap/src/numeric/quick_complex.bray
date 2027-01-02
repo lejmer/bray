@@ -109,11 +109,6 @@ internal func bits_of(pos value: r64) -> u64
     return internal core.memory.same_bits<u64, r64>(value);
 }
 
-internal func magnitude(pos value: r64) -> r64
-{
-    return internal core.memory.same_bits<r64, u64>(bits_of(value) & 0x7fffffffffffffff);
-}
-
 /// Returns two components whose products and quotients stay far from the largest and the smallest numbers.
 internal func operands<const WIDTH: u32>(pos bits: [u128; 2]) -> [r64; 2]?
 {
@@ -224,7 +219,7 @@ internal func sum(pos left: Pair, pos right: Pair) -> Estimate
             high = high.high,
             low = low
         },
-        error = (magnitude(high.low) + magnitude(left.low) + magnitude(right.low)) * SUM_ERROR
+        error = (high.low.abs() + left.low.abs() + right.low.abs()) * SUM_ERROR
     };
 }
 
@@ -249,7 +244,7 @@ internal func quotient(pos dividend: Estimate, pos divisor: Estimate) -> Estimat
             high = high,
             low = rest / factor
         },
-        error = magnitude(high) * QUOTIENT_ERROR + (dividend.error + magnitude(high) * divisor.error) / factor * 2.0
+        error = high.abs() * QUOTIENT_ERROR + (dividend.error + high.abs() * divisor.error) / factor * 2.0
     };
 }
 
@@ -265,7 +260,7 @@ internal func rounded<const WIDTH: u32>(pos estimate: Estimate) -> u128?
     }
 
     let result: r64 = value.high + (value.low - error);
-    let size: r64 = magnitude(result);
+    let size: r64 = result.abs();
 
     if result != value.high + (value.low + error)
     {
@@ -393,7 +388,7 @@ internal func integer_power<const WIDTH: u32>(pos real: r64, pos imaginary: r64,
         }
     }
 
-    let size: r64 = magnitude(result.real.high) + magnitude(result.imaginary.high);
+    let size: r64 = result.real.high.abs() + result.imaginary.high.abs();
 
     // The square of the size has to be a number of the format too, and the errors have to be ones.
     if !(size >= 1.0e-140 && size <= 1.0e140)
@@ -459,7 +454,7 @@ internal func square_root<const WIDTH: u32>(pos real: r64, pos imaginary: r64) -
     let doubled: Pair = pair_sum(
         radius,
         {
-            high = magnitude(real),
+            high = real.abs(),
             low = 0.0
         }
     );

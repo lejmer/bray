@@ -2,6 +2,7 @@ trusted internal module bray.runtime.bootstrap.numeric.math;
 
 using internal bray.runtime.bootstrap.numeric.number;
 using internal bray.runtime.bootstrap.numeric.integer;
+using core.order;
 
 trusted internal func atanh_series(
     pos value: &bray.runtime.bootstrap.numeric.number.Number,
@@ -93,15 +94,7 @@ trusted internal func logarithm(
     if bray.runtime.bootstrap.numeric.number.magnitude_order(&normalized, &one) == 0
     {
         let mut factor = bray.runtime.bootstrap.numeric.number.integer(
-            (if binary_exponent < 0
-            {
-                yield -binary_exponent;
-            }
-            else
-            {
-                yield binary_exponent;
-            }
-            ).truncate_to<u64>()
+            binary_exponent.abs().truncate_to<u64>()
         );
 
         factor.negative = binary_exponent < 0;
@@ -161,15 +154,7 @@ trusted internal func logarithm(
     if binary_exponent != 0
     {
         let mut factor = bray.runtime.bootstrap.numeric.number.integer(
-            (if binary_exponent < 0
-            {
-                yield -binary_exponent;
-            }
-            else
-            {
-                yield binary_exponent;
-            }
-            ).truncate_to<u64>()
+            binary_exponent.abs().truncate_to<u64>()
         );
 
         factor.negative = binary_exponent < 0;
@@ -310,15 +295,7 @@ trusted internal func exponential(
     }
 
     let mut factor = bray.runtime.bootstrap.numeric.number.integer(
-        (if binary_exponent < 0
-        {
-            yield -binary_exponent;
-        }
-        else
-        {
-            yield binary_exponent;
-        }
-        ).truncate_to<u64>()
+        binary_exponent.abs().truncate_to<u64>()
     );
 
     factor.negative = binary_exponent < 0;
@@ -343,10 +320,7 @@ trusted internal func exponential(
         {
             bits *= 2;
 
-            if bits > work
-            {
-                bits = work;
-            }
+            bits = bits.min(work);
 
             let logarithm_value = logarithm(&result, precision = bits + 32, ln2 = ln2, pi = pi);
 

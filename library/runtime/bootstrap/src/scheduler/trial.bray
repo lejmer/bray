@@ -1,7 +1,8 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
-using std.order;
+using core.order;
+
 
 // This many turns are enough to compare how much several workers get done with what one does.
 const ENOUGH_TURNS: u64 = 64;
@@ -91,7 +92,7 @@ internal func judge(pos trial: &mut Trial, turns: u64, waits: u64, processors: u
     let alone = trial.alone.turns * trial.together.looks;
 
     // Workers that hardly get on need no more time to show it.
-    if std.order.maximum<u64>(together, alone) < ENOUGH_TURNS * trial.alone.looks
+    if together.max(alone) < ENOUGH_TURNS * trial.alone.looks
     {
         return true;
     }
@@ -118,7 +119,7 @@ internal func judge(pos trial: &mut Trial, turns: u64, waits: u64, processors: u
     // Less than a quarter more isn't worth the processors.
     if together < alone + alone / 4
     {
-        let pause = std.order.clamp<u32>(trial.last_pause * 2, minimum = FIRST_PAUSE, maximum = LONGEST_PAUSE);
+        let pause = (trial.last_pause * 2).clamp(min = FIRST_PAUSE, max = LONGEST_PAUSE);
 
         trial.last_pause = pause;
         stop(trial, pause);

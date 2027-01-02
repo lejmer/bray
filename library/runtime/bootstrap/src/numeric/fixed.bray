@@ -2,6 +2,7 @@ internal module bray.runtime.bootstrap.numeric.fixed;
 
 using internal bray.runtime.bootstrap.numeric.format;
 using internal bray.runtime.bootstrap.numeric.integer;
+using core.order;
 
 @parts(Copyable)
 internal struct Product
@@ -95,15 +96,9 @@ internal func sum(pos left: &Product, pos right: &Product) -> Sum
     let mut scale: i64 = left.scale;
     let mut top: i64 = a_top;
 
-    if right.scale < scale
-    {
-        scale = right.scale;
-    }
+    scale = scale.min(right.scale);
 
-    if b_top > top
-    {
-        top = b_top;
-    }
+    top = top.max(b_top);
 
     if a_bits == 0
     {

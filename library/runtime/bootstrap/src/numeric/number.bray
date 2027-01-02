@@ -1,6 +1,7 @@
 trusted internal module bray.runtime.bootstrap.numeric.number;
 
 using internal bray.runtime.bootstrap.numeric.integer;
+using core.order;
 using std.clone;
 
 // Finite values are an unsigned integer times a power of two. Classification
@@ -302,10 +303,7 @@ trusted internal func sum(pos left: &Number, pos right: &Number, precision: usiz
 
     let mut scale: i64 = left.scale;
 
-    if right.scale < scale
-    {
-        scale = right.scale;
-    }
+    scale = scale.min(right.scale);
 
     if precision != 0
     {
@@ -323,15 +321,7 @@ trusted internal func sum(pos left: &Number, pos right: &Number, precision: usiz
 
         if gap > precision.truncate_to<i64>() + 4
         {
-            scale = if a > b
-            {
-                yield a;
-            }
-            else
-            {
-                yield b;
-            }
-            - precision.truncate_to<i64>() - 4;
+            scale = a.max(b) - precision.truncate_to<i64>() - 4;
         }
     }
 

@@ -1,11 +1,11 @@
 @target(target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin")
 trusted internal module std.net.names;
 
+using core.order;
 using std.collection;
 using std.io;
 using std.net;
 using internal std.net;
-using std.order;
 
 /// A group of addresses from RFC 6724. Two with the same label belong together, and a higher rank is better.
 @parts(Copyable)
@@ -186,7 +186,7 @@ internal func place_of(pos ip: std.net.IpAddress, source: std.net.IpAddress?) ->
     // The last half of an IPv6 address only names a machine within its network. Networks say nothing about IPv4.
     let same_bits: u32 = if ip matches V6(_)
     {
-        yield std.order.minimum((bits ^ own).count_leading_zeros().truncate_to<u32>(), 64);
+        yield (bits ^ own).count_leading_zeros().truncate_to<u32>().min(64);
     }
     else
     {

@@ -214,7 +214,7 @@ pub(super) use crate::test_support::{native_library, source_constant_value};
 pub(super) const LIST_SOURCES: [&str; 9] = [
     include_str!("../../../../../../../library/std/src/collection/list.bray"),
     include_str!("../../../../../../../library/std/src/collection/slice.bray"),
-    include_str!("../../../../../../../library/std/src/order/ordering.bray"),
+    include_str!("../../../../../../../library/core/src/order.bray"),
     include_str!("../../../../../../../library/std/src/order/sequence.bray"),
     include_str!("../../../../../../../library/std/src/order/slice.bray"),
     include_str!("../../../../../../../library/std/src/order/places/short_parts.bray"),

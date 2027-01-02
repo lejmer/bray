@@ -3,8 +3,8 @@ trusted internal module std.net.system;
 
 using core.memory;
 using internal core.memory;
+using core.order;
 using core.target;
-using std.order;
 using std.os.darwin;
 using internal std.os.unix;
 using internal std.platform;
@@ -252,7 +252,7 @@ trusted internal func receive_datagram(
 
     let received: usize = count.truncate_to<usize>();
 
-    return (std.order.minimum(received, length), received > length);
+    return (received.min(length), received > length);
 }
 
 /// Sends one datagram to an address. Returns false when it failed.

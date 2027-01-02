@@ -1,6 +1,7 @@
 trusted module core.format;
 
 using core.numeric;
+using core.order;
 
 // The decimal digits that every integer of 64 bits can hold, and those that every integer of 128 bits can hold.
 internal const NATIVE_REAL_DIGITS: usize = 19;
@@ -256,7 +257,7 @@ internal func read_real_digits<const NATIVE: bool>(
     {
         let (word, end): (u64, usize) = append_digits(
             numeral.coefficient.truncate_to<u64>(),
-            &bytes[..lesser(count, position + NATIVE_REAL_DIGITS - numeral.digits)],
+            &bytes[..count.min(position + NATIVE_REAL_DIGITS - numeral.digits)],
             start = position
         );
 
@@ -379,7 +380,7 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
     let bias: i32 = (infinity >> (FRACTION_BITS + 1) as u128).truncate_to<i32>();
 
     let fraction_bits: i32 = FRACTION_BITS.truncate_to<i32>();
-    let last: i32 = greater(scale + 126, 1 - bias) - fraction_bits;
+    let last: i32 = (scale + 126).max(1 - bias) - fraction_bits;
     let dropped: i32 = last - scale;
 
     if dropped > 128
@@ -574,16 +575,6 @@ internal func normalized_real(
         above = above,
         below = below,
     };
-}
-
-internal func greater(pos left: i32, pos right: i32) -> i32
-{
-    if left >= right
-    {
-        return left;
-    }
-
-    return right;
 }
 
 /// Returns the position of the point behind the first digit that isn't zero.

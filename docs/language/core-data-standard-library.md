@@ -181,6 +181,18 @@ of a map contributes its key and then its value. Arrays and tuples contribute on
 gives their number. A nullable value contributes `true` and then its value, or only `false` for `none`. An `Ordering`
 contributes `0` for `Less`, `1` for `Equal` and `2` for `Greater`.
 
+Every type that implements `Comparable` for itself has these functions of `core.order`:
+
+| Function | Result |
+| --- | --- |
+| `min(other)` | the smaller value, or the receiver when both are equal |
+| `max(other)` | the larger value, or the receiver when both are equal |
+| `clamp(min = ..., max = ...)` | the receiver, or the nearest limit when it lies outside of them |
+
+They consume their receiver and their arguments, so a copyable value stays usable. `clamp` has the asserted requirement
+`min <= max`. A value such as NaN has no order, not even with itself. Between such a value and another one, `min` and
+`max` return the one without an order, and `clamp` returns such a receiver unchanged.
+
 Stable and unstable sorting are distinct policies. Comparisons must use one consistent ordering with transitive results.
 Reversing a comparison must reverse `Less` and `Greater` and preserve `Equal`. Algorithms do not repair inconsistent
 callbacks. Formatting or tests cannot assume stable order for an unordered container.
@@ -379,7 +391,8 @@ Reals also have these functions:
 | `round()` | the nearest whole number, where a half gives the even neighbor |
 
 The result of each has the type of the number. `round(rule = ...)` selects another
-[rounding rule](built-ins-and-standard-library/recognized-standard-library-operations.md), as for `round_to`. Whole numbers, infinities and NaN stay as they are, and a result of zero keeps the sign of the number.
+[rounding rule](built-ins-and-standard-library/recognized-standard-library-operations.md), as for `round_to`. Whole
+numbers, infinities and NaN stay as they are, and a result of zero keeps the sign of the number.
 
 ## Vectors
 

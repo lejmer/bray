@@ -1,5 +1,7 @@
 module std.iteration;
 
+using core.order;
+
 /// Gives the first elements of an iterator. `take` creates it.
 struct Take<I, E>
 {
@@ -59,14 +61,7 @@ impl TakeIterator = Take<I, E>(Iterator)
     mut func advance(count: usize) -> usize
         with(disposable<Element>())
     {
-        let wanted: usize = if count < self.remaining
-        {
-            yield count;
-        }
-        else
-        {
-            yield self.remaining;
-        };
+        let wanted: usize = count.min(self.remaining);
 
         let passed: usize = self.source(Iterator).advance(count = wanted);
 

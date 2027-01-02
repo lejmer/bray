@@ -3,8 +3,8 @@ trusted module std.collection;
 using core.format;
 using core.memory;
 using internal core.memory;
+using core.order;
 using std.hash;
-using std.order;
 
 /// The number of items that every node except the root holds at least.
 internal const ORDERED_TREE_NODE_MINIMUM: usize = 5;
@@ -180,10 +180,7 @@ internal func ordered_tree_capacity<Item>(pos tree: &OrderedTree<Item>) -> usize
         return 0;
     }
 
-    return std.order.maximum<usize>(
-        tree.count,
-        std.order.maximum<usize>(node_capacity * ORDERED_TREE_NODE_MINIMUM, ORDERED_TREE_NODE_CAPACITY),
-    );
+    return tree.count.max(node_capacity * ORDERED_TREE_NODE_MINIMUM).max(ORDERED_TREE_NODE_CAPACITY);
 }
 
 internal func ordered_tree_is_empty<Item>(pos tree: &OrderedTree<Item>) -> bool

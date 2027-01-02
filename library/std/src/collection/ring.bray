@@ -2,7 +2,7 @@ trusted internal module std.collection.ring;
 
 using core.memory;
 using internal core.memory;
-using std.order;
+using core.order;
 
 /// The occupied slots of a ring, which begin at `head` and continue at the first slot after the last one.
 internal struct Ring
@@ -244,7 +244,7 @@ trusted internal func reallocate<T>(pos storage: &mut core.memory.SlotBuffer<T, 
     let mut replacement: core.memory.RawBuffer<T> = core.memory.RawBuffer<T>.with_capacity(new_capacity);
     let head: usize = storage.occupancy.head;
     let count: usize = storage.occupancy.count;
-    let contiguous: usize = std.order.minimum<usize>(count, storage.slots.capacity - head);
+    let contiguous: usize = count.min(storage.slots.capacity - head);
 
     internal core.memory.move_slots<T>(
         source = &mut storage.slots,

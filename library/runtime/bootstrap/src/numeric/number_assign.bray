@@ -1,6 +1,7 @@
 trusted internal module bray.runtime.bootstrap.numeric.number;
 
 using internal bray.runtime.bootstrap.numeric.integer;
+using core.order;
 
 // Reuse initialized mantissa storage in iterative arithmetic. Common guarded
 // precisions need no owned temporary or cleanup transition for each series term.
@@ -273,14 +274,7 @@ trusted internal func combine_assign(pos value: &mut Number, pos right: &Number,
     let a_top: i64 = exponent(&value.*);
     let b_top: i64 = exponent(right);
 
-    let top: i64 = if a_top > b_top
-    {
-        yield a_top;
-    }
-    else
-    {
-        yield b_top;
-    };
+    let top: i64 = a_top.max(b_top);
 
     let gap: i64 = if a_top > b_top
     {
@@ -291,14 +285,7 @@ trusted internal func combine_assign(pos value: &mut Number, pos right: &Number,
         yield b_top - a_top;
     };
 
-    let mut scale: i64 = if value.scale < right.scale
-    {
-        yield value.scale;
-    }
-    else
-    {
-        yield right.scale;
-    };
+    let mut scale: i64 = value.scale.min(right.scale);
 
     if gap > precision.truncate_to<i64>() + 4
     {

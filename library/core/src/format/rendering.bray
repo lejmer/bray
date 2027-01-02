@@ -139,16 +139,6 @@ internal func integer_content_length(pos sign: usize, digits: usize) -> usize
     return sign.saturating_add(digits);
 }
 
-internal func maximum(pos left: usize, pos right: usize) -> usize
-{
-    if left >= right
-    {
-        return left;
-    }
-
-    return right;
-}
-
 internal func padding_count(pos width: usize, content_length: usize) -> usize
 {
     if width > content_length

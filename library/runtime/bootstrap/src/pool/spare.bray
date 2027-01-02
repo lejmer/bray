@@ -2,6 +2,7 @@
 trusted internal module bray.runtime.bootstrap.pool.spare;
 
 using core.atomic;
+using core.order;
 using core.target;
 using core.memory;
 
@@ -140,14 +141,7 @@ internal func settle(pos spare: &Spare, pos count: usize)
 {
     let owed = core.atomic.load<usize, 0>(&spare.owed);
 
-    let settled = if owed < count
-    {
-        yield owed;
-    }
-    else
-    {
-        yield count;
-    };
+    let settled = owed.min(count);
 
     core.atomic.store<usize, 0>(&spare.owed, owed - settled);
     add(spare, count - settled);

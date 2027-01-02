@@ -3,6 +3,7 @@ internal module bray.runtime.test_host.capture;
 using core.atomic;
 using core.memory;
 using internal core.memory;
+using core.order;
 using internal std.sync;
 using internal std.thread;
 using internal std.platform;
@@ -29,15 +30,9 @@ internal struct Output
         let index = (stream - STREAM_OUTPUT) as usize;
         let mut kept = bytes.length() as u64;
 
-        if kept > self.left[index]
-        {
-            kept = self.left[index];
-        }
+        kept = kept.min(self.left[index]);
 
-        if kept > self.shared_left
-        {
-            kept = self.shared_left;
-        }
+        kept = kept.min(self.shared_left);
 
         let destination = &mut self.streams[index];
 

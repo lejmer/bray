@@ -2,6 +2,7 @@
 trusted internal module bray.runtime.bootstrap.storage;
 
 using core.memory;
+using core.order;
 using core.target;
 using internal bray.runtime.bootstrap.pool.growth;
 using internal core.memory;
@@ -21,10 +22,7 @@ internal func class_index(pos descriptor: &Descriptor) -> usize
 {
     let mut bytes = SMALLEST_BLOCK;
 
-    if descriptor.bytes > bytes
-    {
-        bytes = descriptor.bytes;
-    }
+    bytes = bytes.max(descriptor.bytes);
 
     if descriptor.align > bytes / STEPS
     {
@@ -72,10 +70,7 @@ trusted internal func reserve_blocks(
     let padding = (size & ~(size - 1)) - 1;
     let mut additional = count - class.available;
 
-    if class.total > additional
-    {
-        additional = class.total;
-    }
+    additional = additional.max(class.total);
 
     let maximum: usize = usize.MAX >> 1;
 

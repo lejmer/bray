@@ -1,5 +1,7 @@
 trusted module core.format;
 
+using core.order;
+
 internal func write_complex_bits<Destination, const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(
     pos destination: &mut Destination,
     real: u128,
@@ -107,7 +109,7 @@ internal func write_stored_complex<
     let padding: usize = padding_count(options.width, content_length = length);
     let left: usize = left_padding(padding, options);
 
-    try destination.prepare(additional = maximum(length, options.width));
+    try destination.prepare(additional = length.max(options.width));
     try write_padding<Destination>(&mut destination.*, count = left);
     try write_real_text<Destination>(&mut destination.*, storage = &real_storage[..], text = &real_part);
     try write_real_text<Destination>(&mut destination.*, storage = &imaginary_storage[..], text = &suffixed_part);

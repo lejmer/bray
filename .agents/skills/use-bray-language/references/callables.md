@@ -92,18 +92,18 @@ trusted module callable_example;
 using core.memory;
 using core.ffi.c;
 
-const func clamp(pos value: i32, minimum: i32, maximum: i32) -> i32
-    requires(minimum <= maximum)
-    ensures(result >= minimum, result <= maximum)
+const func bounded(pos value: i32, min: i32, max: i32) -> i32
+    requires(min <= max)
+    ensures(result >= min, result <= max)
 {
-    if value < minimum
+    if value < min
     {
-        return minimum;
+        return min;
     }
 
-    if value > maximum
+    if value > max
     {
-        return maximum;
+        return max;
     }
 
     return value;

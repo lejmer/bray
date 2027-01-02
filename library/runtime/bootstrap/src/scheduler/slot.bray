@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 
 using core.atomic;
 using core.memory;
-using std.order;
+using core.order;
 using std.sync;
 
 // A worker looks at the queues of the state and at a stalled slot once in this many turns, so the tasks there get their
@@ -197,7 +197,7 @@ internal func steal_from(pos value: &Domain, pos number: usize, own: usize) -> u
         }
         else
         {
-            yield std.order.minimum<usize>((rows.length + 1) / 2, MOST_TAKEN);
+            yield ((rows.length + 1) / 2).min(MOST_TAKEN);
         };
 
         while taken.length < wanted && rows.head != 0

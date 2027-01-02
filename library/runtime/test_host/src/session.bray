@@ -16,6 +16,7 @@ using core.atomic;
 using core.bytes;
 using core.memory;
 using internal core.memory;
+using core.order;
 using std.collection;
 using std.fs;
 using std.path;
@@ -310,10 +311,7 @@ trusted internal func record_report(
         {
             let mut length = primary.message_length - message.length();
 
-            if length > capacity
-            {
-                length = capacity;
-            }
+            length = length.min(capacity);
 
             let offset = message.length();
             let destination = internal core.memory.slice_pointer_mut<u8>(&mut part[..], count = length);
@@ -539,10 +537,7 @@ internal func read_command() -> bray.runtime.test_host.command.Command
     {
         let mut count = length - payload.length();
 
-        if count > part.length()
-        {
-            count = part.length();
-        }
+        count = count.min(part.length());
 
         if !read_exactly(&mut part[0..count]) || internal payload.try_append(&part[0..count]) matches none
         {

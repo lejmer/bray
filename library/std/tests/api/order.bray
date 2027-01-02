@@ -1,5 +1,6 @@
 module bray.standard_library_tests.order;
 
+using core.order;
 using std.order;
 using std.testing;
 
@@ -77,13 +78,63 @@ func then_replaces_only_an_equal_result()
 }
 
 @test
-func ordering_helpers()
+func each_ordered_value_finds_the_smaller_and_the_larger_one()
 {
-    std.testing.assert_equal(&std.order.minimum(3, 7), &3);
-    std.testing.assert_equal(&std.order.maximum(3, 7), &7);
-    std.testing.assert_equal(&std.order.clamp(8, minimum = 2, maximum = 5), &5);
-    std.testing.assert_equal(&std.order.clamp(1, minimum = 2, maximum = 5), &2);
-    std.testing.assert_equal(&std.order.clamp(4, minimum = 2, maximum = 5), &4);
+    let speed: i32 = 7;
+
+    std.testing.assert_equal(&speed.min(3), &3);
+    std.testing.assert_equal(&speed.max(3), &7);
+    std.testing.assert_equal(&speed.min(9).max(4), &7);
+    std.testing.assert_equal(&speed, &7);
+
+    let borrowed = &speed;
+
+    std.testing.assert_equal(&borrowed.min(5), &5);
+    std.testing.assert_equal(&'a'.max('b'), &'b');
+    std.testing.assert_equal(&(2.5 as r64).min(1.5), &1.5);
+    std.testing.assert_equal(&(&"pear").min(&"apple"), &&"apple");
+}
+
+@test
+func a_value_stays_within_its_limits()
+{
+    std.testing.assert_equal(&(8 as i32).clamp(min = 2, max = 5), &5);
+    std.testing.assert_equal(&(1 as i32).clamp(min = 2, max = 5), &2);
+    std.testing.assert_equal(&(4 as i32).clamp(min = 2, max = 5), &4);
+    std.testing.assert_equal(&(4 as i32).clamp(min = 3, max = 3), &3);
+    assert((catch { yield (4 as i32).clamp(min = 5, max = 2); }) matches .Error(_));
+}
+
+@test
+func equal_values_leave_the_first_one()
+{
+    let first = Ranked { rank = 1, name = "first" };
+    let second = Ranked { rank = 1, name = "second" };
+
+    std.testing.assert_equal(&first.min(second).name, &"first");
+    std.testing.assert_equal(&first.max(second).name, &"first");
+}
+
+@test
+func owned_values_move_into_the_choice()
+{
+    let apple = "apple".to_string();
+    let pear = "pear".to_string();
+
+    std.testing.assert_equal(&apple.max(pear), &"pear");
+    std.testing.assert_equal(&"b".to_string().clamp(min = "c".to_string(), max = "d".to_string()), &"c");
+}
+
+@test
+func a_number_that_has_no_order_stays_visible()
+{
+    let not_a_number: r64 = divide(0.0, 0.0);
+
+    assert(is_not_a_number(not_a_number.min(1.0)));
+    assert(is_not_a_number((1.0 as r64).min(not_a_number)));
+    assert(is_not_a_number(not_a_number.max(1.0)));
+    assert(is_not_a_number((1.0 as r64).max(not_a_number)));
+    assert(is_not_a_number(not_a_number.clamp(min = 0.0, max = 1.0)));
 }
 
 @test
@@ -159,12 +210,31 @@ func divide(pos left: r64, pos right: r64) -> r64
     return left / right;
 }
 
+func is_not_a_number(pos value: r64) -> bool
+{
+    return value != value;
+}
+
+@parts(Copyable)
+struct Ranked
+{
+    rank: i32;
+    name: &string;
+}
+
+impl Ranked(Comparable<Ranked>)
+{
+    func compare(pos rhs: &Ranked) -> Ordering?
+    {
+        return self.rank.compare(&rhs.rank);
+    }
+}
+
 @test
 func reals_compare_through_their_trait_bound()
 {
     let not_a_number: r64 = divide(0.0, 0.0);
 
-    std.testing.assert_equal(&std.order.minimum(2.5, 1.5), &1.5);
     assert(compare_values<r64>(1.0, 2.0) matches ?Ordering.Less);
     assert(compare_values<r64>(not_a_number, 1.0) matches none);
     assert(!same_values<r64>(not_a_number, not_a_number));
@@ -175,7 +245,6 @@ func reals_compare_through_their_trait_bound()
 @test
 func strings_compare_by_code_point_through_their_trait_bound()
 {
-    std.testing.assert_equal(&std.order.maximum("apple", "banana"), &"banana");
     assert(compare_values<string>("ab", "abc") matches ?Ordering.Less);
     assert(compare_values<string>("b", "abc") matches ?Ordering.Greater);
     assert(compare_values<string>("bray", "bray") matches ?Ordering.Equal);

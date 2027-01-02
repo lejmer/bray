@@ -5,8 +5,8 @@ using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.readiness;
 using core.atomic;
 using core.memory;
+using core.order;
 using core.target;
-using std.order;
 
 // The watcher sleeps until a worker gets a task again after it has found no active worker this often.
 internal const QUIET_LOOKS: u32 = 16;
@@ -470,5 +470,5 @@ internal func count_movable(pos value: &Domain, pos state: &State, at_most: usiz
         row = links(row).next;
     }
 
-    return std.order.minimum<usize>(count, at_most);
+    return count.min(at_most);
 }

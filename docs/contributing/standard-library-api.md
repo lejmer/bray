@@ -6,6 +6,11 @@ guide](bray-style-guide.md) covers spelling, parameters and constructors.
 
 An exception needs a reason, and the documentation of the declaration states it.
 
+## Names
+
+Use the abbreviation when it is the name that programmers expect, such as `len`, `min`, `abs` or `sqrt`. Write everything
+else out. So it is `max` and not `maximum`, but `checked_subtract`, `arguments` and `create_directory`.
+
 ## Bugs and failures
 
 A state that can't occur in a correct program is a bug, so it is a panic. An index that is out of range is an example.

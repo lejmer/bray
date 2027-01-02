@@ -1,10 +1,10 @@
 trusted internal module std.net.names;
 
 using core.memory;
+using core.order;
 using std.collection;
 using std.net;
 using internal std.net.system;
-using std.order;
 
 /// Reads a field of an object that the system has written and aligned.
 trusted func read_field<T>(pos start: DataPointer<u8>, offset: usize) -> T
@@ -38,7 +38,7 @@ trusted func add_address(
 
     address.length = length.truncate_to<u32>();
 
-    for index in 0..std.order.minimum(length / 4, address.words.length())
+    for index in 0..(length / 4).min(address.words.length())
     {
         address.words[index] = read_field<u32>(source, offset = index * 4);
     }

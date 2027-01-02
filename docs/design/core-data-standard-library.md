@@ -12,6 +12,7 @@ library declaration compiler-known.
 | `core.bytes`                    | Byte storage, search, and encoding support                                |
 | `core.format`                   | Typed formatting requests and sinks                                       |
 | `core.numeric`                  | Number limits, conversions, integer arithmetic and numbers read from text |
+| `core.order`                    | Picking a value by its order                                              |
 | `core.simd`                     | Operations on several numbers at once                                     |
 | `std.iteration`                 | Lazy adapters and traversal algorithms                                    |
 | `std.collection`                | Owning containers and their borrowed views                                |

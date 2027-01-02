@@ -2,6 +2,7 @@ module core.numeric;
 
 using core.format;
 using core.memory;
+using core.order;
 using core.string;
 
 /// Why a text isn't a number of the requested type.
@@ -68,14 +69,7 @@ internal func parse_integer<T>(pos bytes: &[u8], radix: u8) -> Result<T, ParseEr
     let mut value: T = (0 as u8).wrap_to<T>();
     let fitting_end: usize = start + always_fitting_digits<T>(radix);
 
-    let unchecked_end: usize = if fitting_end < count
-    {
-        yield fitting_end;
-    }
-    else
-    {
-        yield count;
-    };
+    let unchecked_end: usize = fitting_end.min(count);
 
     for byte in bytes[start..unchecked_end]
     {

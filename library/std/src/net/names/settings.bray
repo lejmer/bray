@@ -1,10 +1,10 @@
 @target(target.identity.SYSTEM == "linux")
 trusted internal module std.net.names;
 
+using core.order;
 using std.collection;
 using std.net;
 using internal std.net;
-using std.order;
 using std.time;
 
 const NAME_SERVER_PORT: u16 = 53;
@@ -144,11 +144,11 @@ internal struct Settings
             }
             else if is_word(name, &b"timeout"[..])
             {
-                self.limit = std.time.Duration(std.order.maximum(number, 1).truncate_to<i64>());
+                self.limit = std.time.Duration(number.max(1).truncate_to<i64>());
             }
             else if is_word(name, &b"attempts"[..])
             {
-                self.attempts = std.order.maximum(number, 1);
+                self.attempts = number.max(1);
             }
             else
             {

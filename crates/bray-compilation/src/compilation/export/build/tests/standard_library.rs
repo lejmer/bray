@@ -2095,7 +2095,7 @@ fn names_the_overflowing_index(condition: &bray_diagnostics::DiagnosticCondition
 #[test]
 fn standard_unstable_sort_specializes_for_fixed_arrays() {
     let compilation = standard_library_compilation([
-        include_str!("../../../../../../../library/std/src/order/ordering.bray"),
+        include_str!("../../../../../../../library/core/src/order.bray"),
         include_str!("../../../../../../../library/std/src/order/sequence.bray"),
         r#"
         module std.order;
@@ -2723,16 +2723,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 }
             }
 
-            internal func smaller(pos left: usize, pos right: usize) -> usize
-            {
-                if left < right
-                {
-                    return left;
-                }
-
-                return right;
-            }
-
             internal func prefixed_error(pos error: IoError, prefix: usize) -> IoError
             {
                 return
@@ -2742,6 +2732,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 };
             }
         "#,
+        include_str!("../../../../../../../library/core/src/order.bray"),
         include_str!("../../../../../../../library/std/src/io/formatting.bray"),
     ]);
 
@@ -3409,7 +3400,7 @@ fn production_path_view_preserves_its_borrowed_storage() {
         include_str!("../../../../../../../library/core/src/bytes.bray"),
         include_str!("../../../../../../../library/std/src/collection/byte_list.bray"),
         include_str!("../../../../../../../library/std/src/collection/list.bray"),
-        include_str!("../../../../../../../library/std/src/order/ordering.bray"),
+        include_str!("../../../../../../../library/core/src/order.bray"),
         include_str!("../../../../../../../library/std/src/order/sequence.bray"),
         include_str!("../../../../../../../library/std/src/iteration/count.bray"),
         include_str!("../../../../../../../library/std/src/path/native_text.bray"),

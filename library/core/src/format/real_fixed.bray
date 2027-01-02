@@ -1,5 +1,7 @@
 trusted module core.format;
 
+using core.order;
+
 // The number of 64-bit words that hold the fraction of every finite value. The integer part needs fewer. One word would
 // hold the fraction of an `r16`, but its integer part follows in the next words.
 internal const REAL_16_WORDS: usize = 3;
@@ -188,7 +190,7 @@ internal func fixed_real_text<const WORDS: usize>(
 
     if precision != 0
     {
-        end = position + lesser(precision, fraction_bits);
+        end = position + precision.min(fraction_bits);
     }
 
     // Low words turn into zero, because every product with a power of ten also moves the fraction up.
@@ -199,7 +201,7 @@ internal func fixed_real_text<const WORDS: usize>(
 
     while position < end && count - first > 1
     {
-        let digits: usize = lesser(end - position, DECIMAL_CHUNK_DIGITS);
+        let digits: usize = (end - position).min(DECIMAL_CHUNK_DIGITS);
         let chunk: u64 = multiply_real_fraction(&mut words[first..count], factor = POWERS_OF_TEN[digits]);
 
         position += digits;
@@ -223,7 +225,7 @@ internal func fixed_real_text<const WORDS: usize>(
     // The digits have the same parity as their characters.
     if rest > half || rest == half && (first < count - 1 || storage[end - 1] % 2 != 0)
     {
-        start = lesser(start, increment_real_text(storage, end = end, point = point));
+        start = start.min(increment_real_text(storage, end = end, point = point));
     }
 
     return finish_fixed_real_text(storage, start = start, point = point, precision = precision);
@@ -260,7 +262,7 @@ internal func finish_fixed_real_text(pos storage: &mut [u8], start: usize, point
     }
 
     // One byte stays free for the suffix of a complex number.
-    let digits: usize = lesser(precision, storage.length() - point - 2);
+    let digits: usize = precision.min(storage.length() - point - 2);
 
     let end: usize = point + 1 + digits;
 

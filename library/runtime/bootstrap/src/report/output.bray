@@ -2,6 +2,7 @@
 trusted internal module bray.runtime.bootstrap.report.output;
 
 using core.memory;
+using core.order;
 using core.target;
 using internal core.memory;
 using internal std.io;
@@ -132,10 +133,7 @@ trusted internal func cause_text(
         {
             let mut length = value.message_length - offset;
 
-            if length > capacity
-            {
-                length = capacity;
-            }
+            length = length.min(capacity);
 
             let destination = internal core.memory.slice_pointer_mut<u8>(&mut buffer[..], count = length);
             let copied = trusted callback(value.message, offset, destination, length);

@@ -12,7 +12,7 @@ use crate::{progress, workspace};
 /// The measured documents, from small to large, beneath the standard library workspace. Each has the longest time in
 /// milliseconds that the median of its diagnostics may take.
 const DOCUMENTS: [(&str, f64); 3] = [
-    ("std/src/order/ordering.bray", 250.0),
+    ("core/src/order.bray", 250.0),
     ("std/src/path/path.bray", 500.0),
     ("std/src/collection/hash_map.bray", 500.0),
 ];

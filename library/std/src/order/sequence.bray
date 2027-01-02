@@ -1,5 +1,7 @@
 module std.order;
 
+using core.order;
+
 /// Searches and sorts a sequence whose elements have a total order and can be reached by index.
 trait OrderedSequence
 {
@@ -230,14 +232,7 @@ internal func merge_split<S>(pos sequence: &S, start: usize, middle: usize, end:
         yield start;
     };
 
-    let mut upper: usize = if middle < center
-    {
-        yield middle;
-    }
-    else
-    {
-        yield center;
-    };
+    let mut upper: usize = middle.min(center);
 
     while lower < upper
     {

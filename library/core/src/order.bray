@@ -1,0 +1,69 @@
+module core.order;
+
+/// Picks one of several values by their order. Each type with an order has these functions.
+///
+/// Some values can't be compared with any value, not even with themselves, such as the real number NaN. Between such a
+/// value and another one, `min` and `max` return the one that can't be compared, so that it doesn't get lost.
+trait Ordered
+    with(Self: Comparable<Self>, disposable<Self>())
+{
+    /// Returns the smaller of two values, and this one when they are equal.
+    consume func min(pos other: Self) -> Self
+    {
+        match self.compare(&other)
+        {
+            case ?Greater { return other; }
+            case none { return incomparable(self, other); }
+            case _ { return self; }
+        }
+    }
+
+    /// Returns the larger of two values, and this one when they are equal.
+    consume func max(pos other: Self) -> Self
+    {
+        match self.compare(&other)
+        {
+            case ?Less { return other; }
+            case none { return incomparable(self, other); }
+            case _ { return self; }
+        }
+    }
+
+    /// Returns this value, or the nearest limit when it lies outside of `min` and `max`. A value that can't be compared
+    /// with the limits stays as it is.
+    consume func clamp(min: Self, max: Self) -> Self
+        requires(assert(min <= max, "the smallest allowed value is larger than the largest one"))
+    {
+        if self < min
+        {
+            return min;
+        }
+
+        if self > max
+        {
+            return max;
+        }
+
+        return self;
+    }
+}
+
+impl OrderedValue = T(Ordered)
+    with(T: Comparable<T>, disposable<T>()) {}
+
+/// Returns the one of two values that can't be compared with itself. When both can, it's the first one.
+func incomparable<T>(pos left: T, pos right: T) -> T
+    with(T: Comparable<T>, disposable<T>())
+{
+    if left.compare(&left) matches none
+    {
+        return left;
+    }
+
+    if right.compare(&right) matches none
+    {
+        return right;
+    }
+
+    return left;
+}

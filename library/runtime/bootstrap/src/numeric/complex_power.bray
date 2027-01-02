@@ -3,6 +3,7 @@ trusted internal module bray.runtime.bootstrap.numeric.power;
 using internal bray.runtime.bootstrap.numeric.number;
 using internal bray.runtime.bootstrap.numeric.format;
 using internal bray.runtime.bootstrap.numeric.math;
+using core.order;
 
 trusted internal func multiply_guarded(
     pos left: &[bray.runtime.bootstrap.numeric.number.Number; 2],
@@ -109,20 +110,11 @@ trusted internal func evaluate(
             yield bray.runtime.bootstrap.numeric.number.exponent(&base[1]);
         };
 
-        if a < 0
-        {
-            a = -a;
-        }
+        a = a.abs();
 
-        if b < 0
-        {
-            b = -b;
-        }
+        b = b.abs();
 
-        if b > a
-        {
-            a = b;
-        }
+        a = a.max(b);
 
         let mut count: u64 = bounded_exponent(&exponent[0], factor_exponent = a);
 
@@ -298,10 +290,7 @@ trusted internal func complex_power(
     {
         let extra: i64 = bray.runtime.bootstrap.numeric.number.exponent(&b[1]);
 
-        if extra > growth
-        {
-            growth = extra;
-        }
+        growth = growth.max(extra);
     }
 
     let precision: usize = working_precision(format, growth = growth);

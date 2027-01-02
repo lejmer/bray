@@ -3,8 +3,8 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 
 using internal bray.runtime.bootstrap.host.product;
 using core.atomic;
+using core.order;
 using core.target;
-using std.order;
 
 // A nested wait passes the registration of its task as `within`. It then takes only the tasks that this task
 // depends on. Any other task would run on top of the waiting one, which couldn't continue until that task pauses.
@@ -98,7 +98,7 @@ internal func take_more(pos value: &Domain, pos state: &mut State, slot: usize)
         return;
     }
 
-    let wanted = std.order.minimum<usize>(queue_at(links(first).queue).rows.length / 2, MOST_TAKEN);
+    let wanted = (queue_at(links(first).queue).rows.length / 2).min(MOST_TAKEN);
     let destination = slot_at(value, slot);
     let mut guard = destination.queue.lock();
     let rows = guard.get_mut();

@@ -1,5 +1,6 @@
 module bray.standard_library_tests.io_print;
 
+using core.order;
 using std.io;
 using std.testing;
 
@@ -29,7 +30,7 @@ impl CountingWriterIo = CountingWriter(std.io.Writer)
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
     {
         let requested: usize = source.length();
-        let accepted: usize = internal std.io.smaller(requested, self.limit);
+        let accepted: usize = requested.min(self.limit);
 
         self.calls += 1;
         self.total += accepted;
@@ -190,8 +191,8 @@ impl CountingReaderIo = CountingReader(std.io.Reader)
     mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
     {
         let requested: usize = destination.length();
-        let available: usize = internal std.io.smaller(self.remaining, self.limit);
-        let transferred: usize = internal std.io.smaller(requested, available);
+        let available: usize = self.remaining.min(self.limit);
+        let transferred: usize = requested.min(available);
 
         for index in 0..transferred
         {

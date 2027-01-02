@@ -1,5 +1,6 @@
 trusted internal module bray.runtime.bootstrap.numeric.integer;
 
+using core.order;
 using std.clone;
 
 trusted internal func shift_left(pos value: &Natural, count: usize) -> Natural
@@ -65,10 +66,7 @@ trusted internal func add(pos left: &Natural, pos right: &Natural) -> Natural
     let b = read_words(right);
     let mut count: usize = a.length();
 
-    if b.length() > count
-    {
-        count = b.length();
-    }
+    count = count.max(b.length());
 
     let mut result = zeroed(count + 1);
     let destination = write_words(&mut result);

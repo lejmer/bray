@@ -2,6 +2,7 @@ trusted module core.format;
 
 using core.memory;
 using internal core.memory;
+using core.order;
 
 /// Receives formatted bytes through bulk operations with a typed failure.
 trait Sink
@@ -41,14 +42,7 @@ trait Sink
         {
             let remaining: usize = count - written;
 
-            let chunk_length: usize = if remaining < 64
-            {
-                yield remaining;
-            }
-            else
-            {
-                yield 64;
-            };
+            let chunk_length: usize = remaining.min(64);
 
             try self.write(&chunk[..chunk_length]);
 

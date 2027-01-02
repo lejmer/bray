@@ -4,6 +4,7 @@ using internal bray.runtime.bootstrap.numeric.integer;
 using internal bray.runtime.bootstrap.numeric.number;
 using internal bray.runtime.bootstrap.numeric.format;
 using internal bray.runtime.bootstrap.numeric.math;
+using core.order;
 
 trusted internal func integer_modulo_four(pos value: &bray.runtime.bootstrap.numeric.number.Number) -> i64
 {
@@ -88,19 +89,9 @@ trusted internal func bounded_exponent(
 
     let count: u64 = bray.runtime.bootstrap.numeric.integer.word(&whole, 0);
 
-    let mut magnitude: i64 = if factor_exponent < 0
-    {
-        yield -factor_exponent;
-    }
-    else
-    {
-        yield factor_exponent;
-    };
+    let mut magnitude: i64 = factor_exponent.abs();
 
-    if magnitude < 1
-    {
-        magnitude = 1;
-    }
+    magnitude = magnitude.max(1);
 
     if count > 536870911 / magnitude.truncate_to<u64>()
     {
@@ -123,10 +114,7 @@ internal func working_precision(pos format: &bray.runtime.bootstrap.numeric.form
 
     let mut precision: usize = format.fraction_bits + 1 + 128 + extra;
 
-    if precision < 256
-    {
-        precision = 256;
-    }
+    precision = precision.max(256);
 
     return (precision + 63) / 64 * 64;
 }

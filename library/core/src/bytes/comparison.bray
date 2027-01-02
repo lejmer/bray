@@ -1,5 +1,6 @@
 module core.bytes;
 
+using core.order;
 using core.simd;
 using internal core.simd;
 
@@ -229,14 +230,7 @@ internal func compare(pos left: &[u8], pos right: &[u8]) -> Ordering
     let left_count: usize = left.length();
     let right_count: usize = right.length();
 
-    let common: usize = if left_count < right_count
-    {
-        yield left_count;
-    }
-    else
-    {
-        yield right_count;
-    };
+    let common: usize = left_count.min(right_count);
 
     return internal compare_same_length(
         &left[..common],

@@ -1,6 +1,7 @@
 trusted module std.io;
 
 using core.format;
+using core.order;
 
 /// Adapts a blocking byte writer for direct formatted output.
 struct FormattingSink<Destination>
@@ -35,7 +36,7 @@ impl WriterFormattingSink = FormattingSink<Destination>(core.format.Sink)
         while written < count
         {
             let remaining_count: usize = count - written;
-            let chunk_length: usize = smaller(remaining_count, 64);
+            let chunk_length: usize = remaining_count.min(64);
 
             let result: Result<unit, std.io.IoError> = self.destination.write_all(&chunk[..chunk_length]);
 

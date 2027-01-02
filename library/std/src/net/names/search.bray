@@ -1,12 +1,12 @@
 @target(target.identity.SYSTEM == "linux")
 trusted internal module std.net.names;
 
+using core.order;
 using std.collection;
 using std.io;
 using std.net;
 using internal std.net;
 using internal std.net.system;
-using std.order;
 using std.random;
 using std.time;
 using internal std.time;
@@ -114,7 +114,7 @@ internal struct Search
                 return Error(std.io.IoError(TimedOut));
             }
 
-            self.turn_end = std.order.minimum(self.turn_end, end);
+            self.turn_end = self.turn_end.min(end);
         }
 
         ask_again(&mut self.ipv4);

@@ -1,5 +1,7 @@
 trusted module core.format;
 
+using core.order;
+
 /// The text of a number within its storage.
 ///
 /// The text has no room for a long run of zeroes, so the run is counted and belongs between `split` and the rest.
@@ -25,16 +27,6 @@ internal const REAL_TEXT_DIGITS_END: usize = 118;
 internal func fixed_real_format(pos options: &Options) -> bool
 {
     return options.radix matches Decimal && options.precision matches ?_;
-}
-
-internal func lesser(pos left: usize, pos right: usize) -> usize
-{
-    if left <= right
-    {
-        return left;
-    }
-
-    return right;
 }
 
 /// Writes a marker and an exponent from `start` on and returns the end of the text.
@@ -409,7 +401,7 @@ internal func write_stored_real<
     let padding: usize = padding_count(options.width, content_length = length);
     let left: usize = left_padding(padding, options);
 
-    try destination.prepare(additional = maximum(length, options.width));
+    try destination.prepare(additional = length.max(options.width));
     try write_padding<Destination>(&mut destination.*, count = left);
     try write_real_text<Destination>(&mut destination.*, storage = &storage[..], text = &text);
 

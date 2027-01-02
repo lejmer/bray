@@ -146,8 +146,8 @@ name such as `Sink`, `Element`, or `Error` when several generic roles appear tog
 Parameters are named by default, and `pos` needs a reason. Use it only where a reader of the call can't mistake which
 argument is which:
 
-- The value that a function works on, such as the only argument of a conversion or the first argument of `clamp`.
-- The operands of one operation, such as `minimum(left, right)`.
+- The value that a function works on, such as the only argument of a conversion or the text that a function reads.
+- The operands of one operation, such as `lock_order(left, right)`.
 - A pair with an order that everyone expects, such as a key and its value, or the start and the end of a range.
 
 Leave the other parameters named, even if their types differ. This applies most to sizes, offsets, flags, options, and
@@ -155,7 +155,7 @@ two values of the same type whose exchange would go unnoticed, such as a source 
 
 ```bray
 trusted copy<u8>(source = input, destination = output, count = length);
-let bounded: i32 = clamp(value, minimum = 0, maximum = limit);
+let bounded: i32 = value.clamp(min = 0, max = limit);
 ```
 
 A foreign declaration follows the same rules, because its parameter names aren't part of the ABI.

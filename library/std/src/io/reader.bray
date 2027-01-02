@@ -1,5 +1,6 @@
 trusted module std.io;
 
+using core.order;
 using std.collection;
 using core.memory;
 
@@ -185,7 +186,7 @@ internal func copy_buffered_bytes<Source>(pos reader: &mut BufferedReader<Source
     let destination_length: usize = destination.length();
 
     let available: usize = reader.length - reader.start;
-    let copied: usize = smaller(destination_length, available);
+    let copied: usize = destination_length.min(available);
 
     if copied > 0
     {

@@ -162,13 +162,3 @@ internal func advance_transfer(
         }
     }
 }
-
-internal func smaller(pos left: usize, pos right: usize) -> usize
-{
-    if left < right
-    {
-        return left;
-    }
-
-    return right;
-}
