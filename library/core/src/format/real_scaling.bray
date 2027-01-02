@@ -40,14 +40,14 @@ internal const func native_real_powers() -> [u128; NATIVE_REAL_POWER_COUNT]
 internal const func next_real_power(pos power: &[u64; 4]) -> [u64; 4]
 {
     let mut product: [u64; 5] = [0; 5];
-    let mut carry: u128 = 0;
+    let mut carry: u64 = 0;
 
     for index in 0..power.length()
     {
-        let part: u128 = power[index] as u128 * 5 + carry;
+        let part: u128 = power[index] as u128 * 5 + carry as u128;
 
         product[index] = part.truncate_to<u64>();
-        carry = part >> 64;
+        carry = (part >> 64).truncate_to<u64>();
     }
 
     let mut shift: u64 = 2;
@@ -63,10 +63,10 @@ internal const func next_real_power(pos power: &[u64; 4]) -> [u64; 4]
 
     for index in 0..result.length()
     {
-        let part: u128 = (product[index] >> shift | product[index + 1] << 64 - shift) as u128 + carry;
+        let part: u128 = (product[index] >> shift | product[index + 1] << 64 - shift) as u128 + carry as u128;
 
         result[index] = part.truncate_to<u64>();
-        carry = part >> 64;
+        carry = (part >> 64).truncate_to<u64>();
     }
 
     return result;

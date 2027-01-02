@@ -232,6 +232,49 @@ fn an_operation_that_can_fail_needs_a_proof_in_a_total_body() {
 }
 
 #[test]
+fn a_constant_body_proves_that_each_result_fits_its_type() {
+    assert_broken(
+        r#"
+            const func next(pos value: i8) -> i8 { return value + 1; }
+            const func previous(pos value: u8) -> u8 { return value - 1; }
+            const func double(pos value: i64) -> i64 { return value * 2; }
+            const func squared(pos value: i32) -> i32 { return value ** 2; }
+            const func opposite(pos value: i16) -> i16 { return -value; }
+
+            const func magnitude(pos value: i16) -> i16
+                requires(assert(value != -32768))
+            {
+                if value < 0 { return -value; }
+
+                return value;
+            }
+
+            const func inside(pos value: i8) -> i8
+            {
+                if value < 5 || value > 10 { return 0; }
+
+                return -(value + 1) * 11 - value ** 2 / 20;
+            }
+
+            const func scaled(pos count: i64) -> i64
+                requires(assert(count >= -9223372036854775808 / 3600 && count <= 9223372036854775807 / 3600))
+            {
+                return count * 3600;
+            }
+
+            const func reals(pos value: r64) -> r64 { return -(value + 1.0) * 2.0 - value ** 2.0; }
+        "#,
+        &[
+            ("const func next(pos value: i8) -> i8 { return value + 1; }", "value + 1"),
+            ("const func previous(pos value: u8) -> u8 { return value - 1; }", "value - 1"),
+            ("const func double(pos value: i64) -> i64 { return value * 2; }", "value * 2"),
+            ("const func squared(pos value: i32) -> i32 { return value ** 2; }", "value ** 2"),
+            ("const func opposite(pos value: i16) -> i16 { return -value; }", "-value"),
+        ],
+    );
+}
+
+#[test]
 fn a_loop_over_a_range_proves_that_its_items_lie_in_the_range() {
     assert_broken(
         r#"

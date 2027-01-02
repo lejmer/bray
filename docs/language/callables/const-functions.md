@@ -24,6 +24,24 @@ contexts when its arguments are valid in that context and its ordinary callable 
 
 A const function must be confined, deterministic, total for valid inputs, observational, and allocation-free.
 
+[Integer arithmetic](../expressions/unary-and-binary-expressions.md#integer-arithmetic) in a const function is total too.
+Each result has to fit its type for every input that the contract admits. A result that depends on the number of steps of
+a loop has no such bound, so a const function that adds up in a loop says what happens beyond the limits of the type:
+
+```bray
+const func total_weight(pos weights: &[u32]) -> u32
+{
+    let mut total: u32 = 0;
+
+    for weight in weights.*
+    {
+        total = total.saturating_add(weight.*);
+    }
+
+    return total;
+}
+```
+
 A const function can create an owner that requires
 [cleanup capacity](../async-and-concurrency/async-representation-and-storage.md#cleanup-capacity) only when every path
 that creates the owner returns it as the result or as part of the result. In a static initializer, the static owner

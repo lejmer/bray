@@ -169,7 +169,7 @@ fn an_unproven_requirement_shows_the_call_as_it_was_written() {
         messages,
         [
             "cannot establish call requirement `app.is_below(value)`",
-            "cannot establish call requirement `((value < 5) && app.between(value, ..., 5))`",
+            "cannot establish call requirement `(value < 5 && app.between(value, ..., 5))`",
             "cannot establish call requirement `(high > value)`",
         ]
     );

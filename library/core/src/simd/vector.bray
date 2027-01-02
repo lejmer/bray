@@ -218,7 +218,7 @@ impl Simd<T, N>
         executes(pure, total)
     {
         let counts: [u64; N] = elements_convert<u64, T, N>(elements_splat<T, N>(count));
-        let width: u64 = core.memory.size_of<T>() as u64 * 8;
+        let width: u64 = (core.memory.size_of<T>() as u64).saturating_multiply(8);
 
         return mask_all<N>(elements_less<u64, N>(counts, [width; N]));
     }

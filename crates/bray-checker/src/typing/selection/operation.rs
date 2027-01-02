@@ -7,6 +7,7 @@ mod role;
 mod select;
 mod validation;
 
+pub(crate) use arithmetic::{OperandLimits, integer_operand_limits};
 pub use arithmetic::{integer_input_limits, integer_operator_requirements};
 pub(crate) use built_in::representation_supports_operator;
 pub use built_in::{built_in_operator_supported, is_built_in_conversion};

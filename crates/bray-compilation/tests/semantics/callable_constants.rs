@@ -5,9 +5,9 @@ use super::support::fixtures::source_errors;
 const DECLARATIONS: &str = "
     module app;
 
-    const func add(pos value: usize) -> usize { return value + 1; }
+    const func add(pos value: usize) -> usize { return value % 100 + 1; }
 
-    const func double(pos value: usize) -> usize { return value * 2; }
+    const func double(pos value: usize) -> usize { return value % 100 * 2; }
 
     const func unchanged<T>(pos value: T) -> T with(T: Copyable) { return value; }
 
@@ -60,16 +60,16 @@ const DECLARATIONS: &str = "
 
     impl TriplerStepper = Tripler(Stepper)
     {
-        const STEP: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value * 3; };
+        const STEP: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value % 100 * 3; };
     }
 
     const func step_with<T>(pos value: usize) -> usize with(T: Stepper) { return T.STEP(value); }
 
     const STEP: const func(pos value: usize) -> usize = add;
 
-    const LAMBDA: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value + 1; };
+    const LAMBDA: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value % 100 + 1; };
 
-    const STEPS: Steps = { first = STEP, second = const lambda(pos value: usize) -> usize { return value * 3; } };
+    const STEPS: Steps = { first = STEP, second = const lambda(pos value: usize) -> usize { return value % 100 * 3; } };
 
     const TABLE: [const func(pos value: usize) -> usize; 2] = [add, double];
 ";
@@ -95,7 +95,7 @@ fn calling_a_callable_in_a_constant_runs_what_it_stands_for() {
         "let choice: (const func(pos value: usize) -> usize)? = double;
          match choice { case ?change { return change(3); } case none { return 0; } }",
         "let mut value: usize = 3; shift(&mut value, double); return value;",
-        "let grow = const lambda(pos target: &mut usize) { target.* += 5; };
+        "let grow = const lambda(pos target: &mut usize) { target.* = target.* % 100 + 5; };
          let mut value: usize = 1; let other = grow; other(&mut value); return value;",
         "return twice<usize>(4, add);",
         "return changed(5);",
@@ -170,7 +170,7 @@ fn a_callable_in_a_constant_of_a_trait_runs_with_the_implementation() {
 
             static const func doubled() -> usize
             {
-                const RUN: const func() -> usize = const lambda() -> usize { return SIZE * 2; };
+                const RUN: const func() -> usize = const lambda() -> usize { return SIZE % 100 * 2; };
 
                 return RUN();
             }

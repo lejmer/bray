@@ -30,6 +30,7 @@ mod losses;
 mod moves;
 mod needs;
 mod obligations;
+mod operator_diagnostic;
 mod operators;
 mod part_ends;
 mod parts;
@@ -98,6 +99,7 @@ pub use needs::{
     transfers_values, uses_raw_memory,
 };
 pub use obligations::{BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition};
+pub use operator_diagnostic::operator_requirement;
 pub use part_ends::{PartEnds, borrowed_ended_parts};
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{

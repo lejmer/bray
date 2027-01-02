@@ -151,20 +151,24 @@ fn requirements_and_bodies_of_total_declarations_can_assert() {
 #[test]
 fn an_implementation_can_assert_more_than_its_trait_unless_the_trait_promises_total() {
     // The check runs before the body, so the promise of the member itself covers it.
-    for (promise, expected) in [
-        ("", vec![]),
-        ("executes(total)", vec![DiagnosticKind::CheckingExecutionGuaranteeNotProven]),
-        ("requires(n < 3) executes(total)", vec![]),
+    for (modifier, promise, expected) in [
+        ("", "", vec![]),
+        ("", "executes(total)", vec![DiagnosticKind::CheckingExecutionGuaranteeNotProven]),
+        ("", "requires(n < 3) executes(total)", vec![]),
+        // Each call of a `const` member ends normally too.
+        ("const", "", vec![DiagnosticKind::CheckingExecutionGuaranteeNotProven]),
+        ("const", "requires(n < 3)", vec![]),
+        ("const", "requires(assert(n < 3))", vec![]),
     ] {
         let declarations = format!(
             r#"
-            trait Source {{ func at(pos n: i32) -> i32 {promise}; }}
+            trait Source {{ {modifier} func at(pos n: i32) -> i32 {promise}; }}
 
             struct Table {{}}
 
             impl Table(Source)
             {{
-                func at(pos n: i32) -> i32
+                {modifier} func at(pos n: i32) -> i32
                     requires(assert(n < 3))
                     ensures(result < 3)
                     executes(total)
@@ -177,6 +181,6 @@ fn an_implementation_can_assert_more_than_its_trait_unless_the_trait_promises_to
 
         let kinds = errors(&declarations).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
 
-        assert_eq!(kinds, expected, "{promise}");
+        assert_eq!(kinds, expected, "{modifier} {promise}");
     }
 }

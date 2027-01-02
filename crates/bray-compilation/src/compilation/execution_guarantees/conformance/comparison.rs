@@ -8,7 +8,7 @@ use bray_checker::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AccessClauses, AccessPath, AnySymbolId, CallableDefinitionId, CallableSignatureQuery, CallableSymbolId,
-    CheckedConstraintKind, GenericSubstitutionId, ProofOutcome, SymbolQueryRequest, TypeId,
+    CheckedConstraintKind, ExecutionProperty, GenericSubstitutionId, ProofOutcome, SymbolQueryRequest, TypeId,
 };
 
 use crate::compilation::Compilation;
@@ -47,8 +47,21 @@ impl Compilation {
     ) -> Result<DiagnosticResult<bool>, FactQueryError> {
         let compares_clauses = comparison.stated.is_some();
 
-        let required =
-            self.conformance_execution_domains(requirement, comparison.member, false, compares_clauses, cancellation)?;
+        // Each call of a `const` member ends normally, without a word about it in the clauses of the member.
+        let member_ends = match CallableDefinitionId::try_new(requirement) {
+            Some(requirement) => self
+                .implied_execution_properties(requirement, cancellation)?
+                .contains(&ExecutionProperty::Total),
+            None => false,
+        };
+
+        let required = self.conformance_execution_domains(
+            requirement,
+            comparison.member,
+            false,
+            compares_clauses || member_ends,
+            cancellation,
+        )?;
 
         let inputs = self.execution_contract_input_mapping(fulfillment, requirement, cancellation)?;
 
@@ -89,7 +102,7 @@ impl Compilation {
             fulfillment,
             comparison.instance,
             comparison.restated,
-            compares_clauses || !is_for_body,
+            compares_clauses || member_ends || !is_for_body,
             cancellation,
         )?;
 
@@ -101,11 +114,13 @@ impl Compilation {
 
         let mut valid = !diagnostics.has_errors();
 
-        if is_for_body && !compares_clauses {
+        let compares_results = compares_clauses || !is_for_body;
+
+        if !compares_results && !member_ends {
             return Ok(DiagnosticResult::new(valid, diagnostics));
         }
 
-        let present_result = if comparison.needs_present_result {
+        let present_result = if compares_results && comparison.needs_present_result {
             let arguments = comparison.instance.map(FulfilledMember::arguments);
 
             let ty = self
@@ -159,11 +174,16 @@ impl Compilation {
                 valid = false;
             }
 
+            // A `const` declaration ends normally only for the calls that meet its requirements.
+            let missing_end = (member_ends && applicable.is_empty())
+                .then_some(ExecutionObligation::Property(ExecutionProperty::Total, None));
+
             let missing_properties = domain
                 .properties
                 .iter()
                 .filter(|property| !implied.iter().chain(&properties).any(|provided| provided.implies(**property)))
-                .map(|property| ExecutionObligation::Property(*property, None));
+                .map(|property| ExecutionObligation::Property(*property, None))
+                .chain(missing_end);
 
             if !self.conditions_are_implied(
                 present_result.as_slice(),
@@ -177,7 +197,7 @@ impl Compilation {
 
             let mut missing_posts = Vec::new();
 
-            for (condition, clause) in &domain.postconditions {
+            for (condition, clause) in domain.postconditions.iter().filter(|_| compares_results) {
                 if !self.conditions_are_implied(
                     std::slice::from_ref(condition),
                     &postconditions,
@@ -201,7 +221,9 @@ impl Compilation {
                             source,
                             cause: bray_diagnostics::DiagnosticExecutionProofFailure::ContractMismatch,
                         },
-                        Some(bray_diagnostics::DiagnosticNoteKind::PromiseWhatTraitPromises),
+                        Some(bray_diagnostics::DiagnosticNote::new(
+                            bray_diagnostics::DiagnosticNoteKind::PromiseWhatTraitPromises,
+                        )),
                     ));
                 }
             }

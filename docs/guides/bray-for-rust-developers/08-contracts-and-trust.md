@@ -64,7 +64,7 @@ The compiler checks both sides. It proves the `ensures` conditions from the body
 Now ask for too much. Change `count = 4` to `count = 8` and run `bray check`:
 
 ```text
-error E7149: cannot establish call requirement `(8 <= (10 - oats))`
+error E7149: cannot establish call requirement `(8 <= 10 - oats)`
 ```
 
 Nothing has run yet. There's no `assert!` in the program that could fail, because a call that isn't proven doesn't compile. A proven one needs no check at run time. Change the count back to `4`.
@@ -90,7 +90,7 @@ let more: usize = reserve(0, count = waiting, capacity = 10);
 Run `bray check`. It reports:
 
 ```text
-error E7149: cannot establish call requirement `(waiting <= (10 - 0))`
+error E7149: cannot establish call requirement `(waiting <= 10 - 0)`
 ```
 
 We can see that 12 is too many. The compiler only sees a function that returns a `usize` and promises nothing about it. The call would be rejected even if the function returned `2`. "Can't prove it" is enough.

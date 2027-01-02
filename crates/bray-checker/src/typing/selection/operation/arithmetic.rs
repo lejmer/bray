@@ -159,17 +159,45 @@ pub fn integer_input_limits(
         IntegerRepresentation::TargetSigned => (None, None),
     };
 
-    let terms = Terms { values, ty };
-    let input = terms.argument(position)?;
+    Terms { values, ty }.limits(position, minimum, maximum)
+}
 
-    [
-        (ConstantBinaryOperation::GreaterOrEqual, minimum),
-        (ConstantBinaryOperation::LessOrEqual, maximum),
-    ]
-    .into_iter()
-    .filter_map(|(operation, limit)| Some((operation, limit?)))
-    .map(|(operation, limit)| terms.binary(operation, input, terms.integer(limit)?))
-    .collect()
+/// What is known about the operands of an integer operator.
+pub(crate) struct OperandLimits {
+    pub(crate) minimum: BigInt,
+    pub(crate) maximum: BigInt,
+    /// What every value of the operands satisfies, as conditions over them in order.
+    pub(crate) terms: Vec<ConstantTermId>,
+}
+
+/// Returns the limits of `count` operands of type `ty` on the selected target. A type that isn't an integer has none.
+pub(crate) fn integer_operand_limits<C>(
+    request: &C,
+    ty: TypeId,
+    count: u32,
+) -> Result<Option<OperandLimits>, SemanticValueStoreError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let pointer_bits = request.selected_target().machine().pointer_width_bits().get();
+
+    let Some(range) = type_representation_for_context(request, ty)
+        .filter(|representation| representation.integer_representation().is_some())
+        .and_then(|representation| representation_range(representation, pointer_bits))
+    else {
+        return Ok(None);
+    };
+
+    let minimum = range.minimum.expect("an integer type has a minimum");
+    let maximum = range.maximum.expect("an integer type has a maximum");
+    let operands = Terms { values: request.semantic_values(), ty };
+    let mut terms = Vec::new();
+
+    for position in 0..count {
+        terms.extend(operands.limits(position, Some(minimum.clone()), Some(maximum.clone()))?);
+    }
+
+    Ok(Some(OperandLimits { minimum, maximum, terms }))
 }
 
 /// Interns the parts of conditions over integer operands of one type.
@@ -179,6 +207,25 @@ struct Terms<'values> {
 }
 
 impl Terms<'_> {
+    /// Returns the limits that are known of the input at `position`.
+    fn limits(
+        &self,
+        position: u32,
+        minimum: Option<BigInt>,
+        maximum: Option<BigInt>,
+    ) -> Result<Vec<ConstantTermId>, SemanticValueStoreError> {
+        let input = self.argument(position)?;
+
+        [
+            (ConstantBinaryOperation::GreaterOrEqual, minimum),
+            (ConstantBinaryOperation::LessOrEqual, maximum),
+        ]
+        .into_iter()
+        .filter_map(|(operation, limit)| Some((operation, limit?)))
+        .map(|(operation, limit)| self.binary(operation, input, self.integer(limit)?))
+        .collect()
+    }
+
     fn argument(&self, position: u32) -> Result<ConstantTermId, SemanticValueStoreError> {
         self.values
             .intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(position)))

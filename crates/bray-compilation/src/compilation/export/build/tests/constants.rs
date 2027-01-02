@@ -132,7 +132,7 @@ fn an_imported_constant_function_changes_what_its_caller_owns() {
             chosen.* = 2;
             let mut holder: example.package.api.Holder = { item = &mut values[1] };
             example.package.api.through(&mut holder, 1);
-            return values[0] + values[1] + last + example.package.api.kept();
+            return values[0] % 10 + values[1] % 10 + last % 10 + example.package.api.kept() % 10;
         }
         func main() -> i32 { let bytes: [u8; six()] = [0; 6]; return 0; }
     ",
@@ -147,27 +147,27 @@ fn an_imported_constant_can_stand_for_a_callable() {
     let provider = compilation(
         "
         module api;
-        const func add(pos value: usize) -> usize { return value + 1; }
+        const func add(pos value: usize) -> usize { return value % 100 + 1; }
         const func pick<T>(pos other: &T) -> const func(pos value: T) -> T with(T: Copyable)
         {
             return const lambda(pos value: T) -> T { return value; };
         }
         const func changed(
             pos value: usize,
-            pos change: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value * 2; }
+            pos change: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value % 100 * 2; }
         ) -> usize
         {
             return change(value);
         }
         const ADD: const func(pos value: usize) -> usize = add;
-        const TRIPLE: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value * 3; };
+        const TRIPLE: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value % 100 * 3; };
         trait Stepper
         {
             static const func base(pos value: usize) -> usize;
-            static const func next(pos value: usize) -> usize { return value + 1; }
+            static const func next(pos value: usize) -> usize { return value % 100 + 1; }
         }
         struct Doubler {}
-        impl DoublerStepper = Doubler(Stepper) { static const func base(pos value: usize) -> usize { return value * 2; } }
+        impl DoublerStepper = Doubler(Stepper) { static const func base(pos value: usize) -> usize { return value % 100 * 2; } }
         const func through<T>(pos value: usize) -> usize with(T: Stepper)
         {
             let base: const func(pos value: usize) -> usize = T.base;
@@ -196,7 +196,7 @@ fn an_imported_constant_can_stand_for_a_callable() {
         ("", "example.package.api.NEXT(5)", 0),
         (
             implementation,
-            "example.package.api.through<example.package.api.Doubler>(2) + 1",
+            "example.package.api.through<example.package.api.Doubler>(2) % 100 + 1",
             0,
         ),
         (implementation, "example.package.api.through<example.package.api.Doubler>(2)", 1),
@@ -231,10 +231,10 @@ fn imported_constant_code_runs_with_the_arguments_of_its_user() {
         {
             items: [u8; { let mut total: usize = 0; for index in total..N { total += index; } yield total; }];
         }
-        const func build<const N: usize>() -> usize
+        const func build<const N: usize>() -> usize with(N < 100)
         {
             const TOTAL: usize = { let mut total: usize = 0; for index in total..N { total += index; } yield total; };
-            const ADD: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value + N; };
+            const ADD: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value % 100 + N; };
             return ADD(TOTAL);
         }
         trait Size
@@ -244,7 +244,7 @@ fn imported_constant_code_runs_with_the_arguments_of_its_user() {
             {
                 const TOTAL: usize = { let mut total: usize = 0; for index in total..SIZE { total += 1; } yield total; };
                 const ADD: const func(pos value: usize) -> usize =
-                    const lambda(pos value: usize) -> usize { return value + SIZE; };
+                    const lambda(pos value: usize) -> usize { return value % 100 + SIZE % 100; };
                 return ADD(TOTAL);
             }
         }
@@ -1033,7 +1033,7 @@ fn constant_invocations_keep_saved_provider_proofs_after_import() {
 
             static const func read_default(pos extra: usize = VALUE) -> usize executes(pure, total)
             {
-                return VALUE + extra;
+                return VALUE % 100 + extra % 100;
             }
         }
 
@@ -1052,7 +1052,7 @@ fn constant_invocations_keep_saved_provider_proofs_after_import() {
 
             static const func read(pos extra: usize) -> usize executes(pure, total)
             {
-                return VALUE + extra;
+                return VALUE % 100 + extra % 100;
             }
         }
 
@@ -1068,7 +1068,7 @@ fn constant_invocations_keep_saved_provider_proofs_after_import() {
 
         const func sum<T>() -> usize with(T: First, T: Second)
         {
-            return T(First).VALUE + T(Second).VALUE;
+            return T(First).VALUE % 100 + T(Second).VALUE % 100;
         }
 
         const func generated<T>() -> [usize; T(First).VALUE]
@@ -1166,7 +1166,7 @@ fn constant_invocations_keep_saved_provider_proofs_after_import() {
 
             static const func read(pos extra: usize) -> usize executes(pure, total)
             {
-                return 5 + extra;
+                return 5 + extra % 100;
             }
         }
 
@@ -1241,7 +1241,7 @@ fn a_constant_checks_a_requirement_on_a_parameter_of_the_enclosing_type() {
             }
 
             const func above(pos index: usize) -> usize
-                requires(index > N)
+                requires(index > N, self.count + index <= 100)
             {
                 return self.count + index;
             }

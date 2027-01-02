@@ -13,8 +13,8 @@ internal const func decimal_digit_pairs() -> bytes<200>
 
     for number in 0..count
     {
-        digits[number * 2] = b"0"[0] + (number / 10).truncate_to<u8>();
-        digits[number * 2 + 1] = b"0"[0] + (number % 10).truncate_to<u8>();
+        digits[number * 2] = (b"0"[0] as usize + number / 10).truncate_to<u8>();
+        digits[number * 2 + 1] = (b"0"[0] as usize + number % 10).truncate_to<u8>();
     }
 
     return digits;

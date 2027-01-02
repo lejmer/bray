@@ -172,6 +172,8 @@ pub(in crate::flow) enum Excuse {
     InWrittenParts(Vec<OpenChange>),
     /// The operands there are in the range that the operation is defined for.
     InRange,
+    /// The exact result of the operator there fits the type of its operands.
+    Fits,
     /// The cycle that starts there ends.
     Ends(Cycle),
 }

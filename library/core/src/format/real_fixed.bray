@@ -24,7 +24,7 @@ internal const func powers_of_ten() -> [u64; DECIMAL_CHUNK_DIGITS + 1]
 
     for index in 0..DECIMAL_CHUNK_DIGITS
     {
-        powers[index + 1] = powers[index] * 10;
+        powers[index + 1] = powers[index].saturating_multiply(10);
     }
 
     return powers;

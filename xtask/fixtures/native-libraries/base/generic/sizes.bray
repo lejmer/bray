@@ -25,6 +25,7 @@ const func size_of_type<T>() -> usize
 
 const func both_sizes<First, Second>() -> usize
     with(First: Measured, Second: Measured)
+    requires(assert(size_of_type<First>() * 1000 + size_of_type<Second>() <= usize.MAX))
 {
     return size_of_type<First>() * 1000 + size_of_type<Second>();
 }
@@ -205,6 +206,7 @@ impl TextCounted = Text(Counted) {}
 
 const func count_through<T>() -> usize
     with(T: Counted, T: Measured)
+    requires(assert(T(Counted).count() + T(Counted).count_in_steps() <= usize.MAX))
 {
     return T(Counted).count() + T(Counted).count_in_steps();
 }

@@ -2,17 +2,17 @@ module sync_constant_callables;
 
 struct Steps
 {
-    first: const func(pos value: i32) -> i32;
-    second: const func(pos value: i32) -> i32;
+    first: const func(pos value: r64) -> r64;
+    second: const func(pos value: r64) -> r64;
 }
 
 trait Stepper
 {
-    const STEP: const func(pos value: i32) -> i32;
+    const STEP: const func(pos value: r64) -> r64;
 
-    static func step_twice(pos value: i32) -> i32
+    static func step_twice(pos value: r64) -> r64
     {
-        const TWICE: const func(pos value: i32) -> i32 = const lambda(pos value: i32) -> i32
+        const TWICE: const func(pos value: r64) -> r64 = const lambda(pos value: r64) -> r64
         {
             return STEP(STEP(value));
         };
@@ -25,7 +25,7 @@ struct Adder {}
 
 impl AdderStepper = Adder(Stepper)
 {
-    const STEP: const func(pos value: i32) -> i32 = add_one;
+    const STEP: const func(pos value: r64) -> r64 = add_one;
 }
 
 struct Sums<const N: usize>
@@ -48,15 +48,15 @@ struct Doubler {}
 
 impl DoublerStepper = Doubler(Stepper)
 {
-    const STEP: const func(pos value: i32) -> i32 = const lambda(pos value: i32) -> i32
+    const STEP: const func(pos value: r64) -> r64 = const lambda(pos value: r64) -> r64
     {
-        return value * 2;
+        return value * 2.0;
     };
 }
 
-const func add_one(pos value: i32) -> i32
+const func add_one(pos value: r64) -> r64
 {
-    return value + 1;
+    return value + 1.0;
 }
 
 const func unchanged<T>(pos value: T) -> T
@@ -65,22 +65,22 @@ const func unchanged<T>(pos value: T) -> T
     return value;
 }
 
-const func pick(pos large: bool) -> const func(pos value: i32) -> i32
+const func pick(pos large: bool) -> const func(pos value: r64) -> r64
 {
     if large
     {
-        return const lambda(pos value: i32) -> i32
+        return const lambda(pos value: r64) -> r64
         {
-            return value * 3;
+            return value * 3.0;
         };
     }
 
-    return unchanged<i32>;
+    return unchanged<r64>;
 }
 
-const STEP: const func(pos value: i32) -> i32 = pick(true);
+const STEP: const func(pos value: r64) -> r64 = pick(true);
 
-const TABLE: [const func(pos value: i32) -> i32; 3] = [add_one, STEP, pick(false)];
+const TABLE: [const func(pos value: r64) -> r64; 3] = [add_one, STEP, pick(false)];
 
 static STEPS: Steps =
 {
@@ -88,15 +88,15 @@ static STEPS: Steps =
     second = add_one
 };
 
-func step_with<T>(pos value: i32) -> i32
+func step_with<T>(pos value: r64) -> r64
     with(T: Stepper)
 {
     return T.STEP(value);
 }
 
-func step_times<const N: usize>(pos value: i32) -> i32
+func step_times<const N: usize>(pos value: r64) -> r64
 {
-    const LAST: const func(pos value: i32) -> i32 =
+    const LAST: const func(pos value: r64) -> r64 =
     {
         let mut chosen: usize = 0;
 
@@ -113,7 +113,7 @@ func step_times<const N: usize>(pos value: i32) -> i32
 
 func main() -> i32
 {
-    let mut value: i32 = 1;
+    let mut value: r64 = 1.0;
 
     for step in TABLE
     {
@@ -137,8 +137,10 @@ func main() -> i32
 
     for item in sums.items
     {
-        value -= 1;
+        value -= 1.0;
     }
 
-    return value - 120;
+    assert(value == 120.0);
+
+    return 0;
 }

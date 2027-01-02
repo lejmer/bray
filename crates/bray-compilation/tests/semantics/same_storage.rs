@@ -418,7 +418,7 @@ fn constant_evaluation_keeps_storage_requirements() {
                 const func count_of(pos left: &State, pos right: &State) -> u32
                     requires(same(left.*, right.*))
                 {{
-                    return left.count + right.count;
+                    return left.count % 100 + right.count % 100;
                 }}
 
                 const func twice() -> u32

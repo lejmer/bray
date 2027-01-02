@@ -658,7 +658,7 @@ fn constant_invocations_preserve_generic_proofs_and_default_dispatch() {
             static const func read<T>(extra: usize = Wrapper<Self>.VALUE) -> usize
                 with(T: First, T: Second)
             {
-                return VALUE + extra + T(First).VALUE + T(Second).VALUE;
+                return VALUE % 100 + extra % 100 + T(First).VALUE % 100 + T(Second).VALUE % 100;
             }
         }
 

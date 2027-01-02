@@ -230,7 +230,7 @@ func total(pos square: &app.shapes.Square) -> i32
     return sum;
 }
 
-const func add(pos value: usize) -> usize { return value + 1; }
+const func add(pos value: usize) -> usize { return value % 100 + 1; }
 
 const STEP: const func(pos value: usize) -> usize = <step>;
 const STEPPED: usize = <stepped>;
@@ -308,9 +308,9 @@ async func all() -> i32
             name: "step",
             texts: &[
                 "add",
-                "const lambda(pos value: usize) -> usize { return value * 2; }",
+                "const lambda(pos value: usize) -> usize { return value % 100 * 2; }",
                 "const lambda(pos value: usize) -> usize requires(value > 9) { return value - 9; }",
-                "const lambda(pos value: usize) -> usize { let twice = const lambda(pos inner: usize) -> usize { return inner * 2; }; return twice(value); }",
+                "const lambda(pos value: usize) -> usize { let twice = const lambda(pos inner: usize) -> usize { return inner % 100 * 2; }; return twice(value); }",
                 "absent",
             ],
         },

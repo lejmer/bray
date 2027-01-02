@@ -27,13 +27,13 @@ fn code_in_a_constant_runs_with_the_generic_arguments_around_it() {
          {
              let mut total: usize = 0;
              for index in total..N { total += 1; }
-             yield const lambda(pos value: usize) -> usize { return value + N; };
+             yield const lambda(pos value: usize) -> usize { return value % 100 + N % 100; };
          };
          return ADD(2);",
         "const COUNT: usize = SUM;
          let values: [usize; COUNT] = [1; COUNT];
          let mut sum: usize = 0;
-         for value in values { sum += 1; }
+         for value in values { sum = sum % 100 + 1; }
          return sum;",
     ] {
         let found = errors(&format!(

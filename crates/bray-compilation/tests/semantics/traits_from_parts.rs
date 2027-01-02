@@ -625,7 +625,7 @@ fn a_constant_uses_a_marked_implementation() {
 
                 for part in parts self
                 {
-                    total = total * 2 + part.size();
+                    total = total % 1000 * 2 + part.size() % 1000;
                 }
 
                 return total;
@@ -1120,7 +1120,7 @@ fn a_constant_is_constructed_from_its_parts() {
 
         trait Next { const func next() -> Self; }
 
-        impl NumberNext = u32(Next) { const func next() -> u32 { return self + 1; } }
+        impl NumberNext = u32(Next) { const func next() -> u32 { return self % 1000 + 1; } }
 
         @parts
         impl NextParts = T(Next)
@@ -1141,7 +1141,7 @@ fn a_constant_is_constructed_from_its_parts() {
             return match choice
             {
                 case Empty { yield 0; }
-                case Filled(pair, rest) { yield rest + pair.left; }
+                case Filled(pair, rest) { yield rest % 1000 + pair.left % 1000; }
             };
         }
 

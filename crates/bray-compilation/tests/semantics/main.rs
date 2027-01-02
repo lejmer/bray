@@ -122,6 +122,7 @@ mod nullable_equality;
 mod old_values;
 mod omitted_arguments;
 mod open_generic_types;
+mod operation_requirements;
 mod operators;
 mod overload_conflicts;
 mod overload_defaults;

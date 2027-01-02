@@ -2394,8 +2394,16 @@ const NOTE_IMPLEMENT_TRAIT_OF_VIEW: &[MessageTemplatePart] = &[MessageTemplatePa
     "implement the trait for this type, or use a value of a type that implements it. An implementation of another package needs a `using` declaration for its module here, and an implementation with a `with(...)` clause only applies where its conditions hold",
 )];
 
+const NOTE_REQUIRE_INTEGER_OPERATION: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("Add `requires(assert("),
+    MessageTemplatePart::Arg(DiagnosticArgName::AssertedCondition),
+    MessageTemplatePart::Text(
+        "))` to this declaration, so that a call with other values fails where it is made. You can also calculate with a wider type, or use a method of the number that checks, wraps or saturates, such as `checked_add`.",
+    ),
+];
+
 const NOTE_GUARD_INTEGER_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Compare the operands with a bound first, for example in a requirement or an `if`, or use a method of the number that checks, wraps or saturates, such as `checked_add`.",
+    "Compare the operands with a bound first, for example in a requirement or an `if`, calculate with a wider type, or use a method of the number that says what happens when the result doesn't fit, such as `saturating_add` or `checked_add`. A sum that grows in a loop needs such a method.",
 )];
 
 const NOTE_IMPORT_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2451,7 +2459,7 @@ const NOTE_ESTABLISH_POSTCONDITION: &[MessageTemplatePart] = &[MessageTemplatePa
 )];
 
 const NOTE_PROMISE_WHAT_TRAIT_PROMISES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "An implementation promises at least what its trait member promises. Add the missing `executes(...)` property or `ensures(...)` condition to this declaration.",
+    "An implementation promises at least what its trait member promises. Add the missing `executes(...)` property or `ensures(...)` condition to this declaration. Remove a requirement that the trait member doesn't have.",
 )];
 
 const NOTE_REMOVE_ASSERTION_UNDER_TOTAL: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -4086,10 +4094,11 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplatePart::Text("`."),
         ]),
         DiagnosticNoteKind::MeetGenericCondition => MessageTemplate::new(&[
-            MessageTemplatePart::Text("This call has to meet "),
+            MessageTemplatePart::Text("This call has to meet `"),
             MessageTemplatePart::Arg(DiagnosticArgName::AssertedCondition),
-            MessageTemplatePart::Text(", a condition in the `with(...)` clause of the function."),
+            MessageTemplatePart::Text("`, a condition in the `with(...)` clause of the function."),
         ]),
+        DiagnosticNoteKind::RequireIntegerOperation => MessageTemplate::new(NOTE_REQUIRE_INTEGER_OPERATION),
         DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(NOTE_GUARD_INTEGER_OPERATION),
         DiagnosticNoteKind::ShrinkRecursiveArgument
         | DiagnosticNoteKind::BoundLoopCounter
@@ -4761,9 +4770,9 @@ const fn requirement_note_template(kind: DiagnosticNoteKind) -> MessageTemplate 
             "Remove the requirement, assert it with `requires(assert(...))`, or make it follow from the trait member's requirements.",
         )]),
         DiagnosticNoteKind::FalseAssertedCondition => MessageTemplate::new(&[
-            MessageTemplatePart::Text("the asserted condition "),
+            MessageTemplatePart::Text("the asserted condition `"),
             MessageTemplatePart::Arg(DiagnosticArgName::AssertedCondition),
-            MessageTemplatePart::Text(" is false"),
+            MessageTemplatePart::Text("` is false"),
         ]),
         _ => panic!("only a note about requirements has a template here"),
     }

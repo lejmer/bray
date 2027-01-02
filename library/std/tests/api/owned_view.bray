@@ -333,7 +333,7 @@ trait Gauge
     const func limit(level: usize = self.start()) -> usize
         executes(total, pure);
 
-    const func reach(pos from: usize, by: usize = from + 1, times: usize = by * 2) -> usize
+    const func reach(pos from: usize, by: usize = from % 100 + 1, times: usize = by % 100 * 2) -> usize
         executes(total, pure);
 
     func measure(pos from: usize) -> usize

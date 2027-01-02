@@ -259,7 +259,7 @@ fn a_constant_can_call_a_function_that_requires_a_refinement() {
         const func count<S>(pos shape: &S) -> usize
             with(S: SmallShape)
         {
-            return shape.sides() + shape.corners();
+            return shape.sides() + shape.corners() % 100;
         }
 
         const COUNT: usize = count(&Line {});

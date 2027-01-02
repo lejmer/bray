@@ -351,6 +351,9 @@ define_diagnostic_categories! {
     MeetGenericCondition,
     /// Require a trait refinement that promises a present result of a trait member, or handle the absent one.
     RequirePresentTraitResult,
+    /// Require that the result of an integer operation exists, calculate with a wider type or use an explicit arithmetic
+    /// policy.
+    RequireIntegerOperation,
     /// Compare the operands of an integer operation with a bound first, or use an explicit arithmetic policy.
     GuardIntegerOperation,
     /// Remove a source implementation with the key of a built-in one and use the built-in implementation.

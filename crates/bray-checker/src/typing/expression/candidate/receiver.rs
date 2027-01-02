@@ -115,7 +115,8 @@ const fn borrow_receiver_capability(kind: bray_symbols::BorrowKind) -> crate::Re
     }
 }
 
-fn name_receiver_capability<C>(
+/// Returns the authority that a name has over the value that it stands for.
+pub(crate) fn name_receiver_capability<C>(
     request: CheckerUnitView<'_, C>,
     target: BoundReferenceTarget,
 ) -> CheckerQueryResult<crate::ReceiverCapability, C::UpstreamError>

@@ -183,6 +183,7 @@ impl DiagnosticNoteKind {
             Self::GiveRequiredType => "give_required_type",
             Self::MeetGenericCondition => "meet_generic_condition",
             Self::RequirePresentTraitResult => "require_present_trait_result",
+            Self::RequireIntegerOperation => "require_integer_operation",
             Self::GuardIntegerOperation => "guard_integer_operation",
             Self::UseBuiltInImplementation => "use_built_in_implementation",
             Self::ResolveFinalization => "resolve_finalization",

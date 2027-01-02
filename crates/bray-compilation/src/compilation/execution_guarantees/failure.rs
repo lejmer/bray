@@ -13,7 +13,7 @@ pub(in crate::compilation) fn guarantee_diagnostic(
     source: SourceSpan,
     failure: ExecutionVerificationFailure<SourceSpan>,
 ) -> Diagnostic {
-    let hint = guarantee_hint(obligation, failure.cause);
+    let hint = guarantee_hint(obligation, failure.cause).map(DiagnosticNote::new);
 
     hinted_guarantee_diagnostic(obligation, source, failure, hint)
 }
@@ -47,7 +47,7 @@ pub(in crate::compilation) fn hinted_guarantee_diagnostic(
     obligation: ExecutionObligation,
     source: SourceSpan,
     failure: ExecutionVerificationFailure<SourceSpan>,
-    hint: Option<DiagnosticNoteKind>,
+    hint: Option<DiagnosticNote>,
 ) -> Diagnostic {
     let kind = if matches!(obligation, ExecutionObligation::Postcondition(_)) {
         DiagnosticKind::CheckingPostconditionNotProven
@@ -84,11 +84,9 @@ pub(in crate::compilation) fn hinted_guarantee_diagnostic(
         ))
     });
 
-    if let Some(hint) = hint {
-        let mut note = DiagnosticNote::new(hint);
-
+    if let Some(mut note) = hint {
         // The note names the promise that a called function has to make.
-        if hint == DiagnosticNoteKind::CallPromisingDeclaration {
+        if note.kind() == DiagnosticNoteKind::CallPromisingDeclaration {
             note = note.with_arg(property.clone().expect("only an execution property names a promise to call"));
         }
 

@@ -885,8 +885,9 @@ const func bounded_count(pos limit: u32) -> u32
     return index;
 }
 
-const func wrapped_power(pos value: i32, pos exponent: i32) -> i32
+const func power(pos value: i32, pos exponent: i32) -> i32
     requires(exponent >= 0)
+    requires(assert(value ** exponent >= i32.MIN && value ** exponent <= i32.MAX))
 {
     return value ** exponent;
 }
@@ -954,9 +955,16 @@ trusted func audit_predicate_computation()
 
     let value: i32 = trusted native_read_exported_value();
 
-    assert(wrapped_power(value, 0) == 1);
-    assert(wrapped_power(value, 1) == value);
-    assert(wrapped_power(runtime_integer(2), 32) == 0);
+    assert(power(value, 0) == 1);
+    assert(power(value, 1) == value);
+    assert(power(runtime_integer(2), 30) == 1073741824);
+
+    let too_large: Result<i32, PanicReport> = catch
+    {
+        yield power(runtime_integer(2), 32);
+    };
+
+    _ = std.testing.assert_error<i32, PanicReport>(too_large);
 
     require_flags(Flags { count = 0, value = false });
     require_flags(Flags { count = 7, value = true });

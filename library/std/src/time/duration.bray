@@ -203,9 +203,10 @@ internal func duration_of_nanoseconds(pos count: u64) -> Duration
 }
 
 internal const func duration_of_parts<const PER_SECOND: i64>(pos count: i64) -> Duration
-    with(PER_SECOND > 0)
+    with(PER_SECOND > 1)
 {
-    let part: i64 = floor_remainder<PER_SECOND>(count) * (NANOSECONDS_PER_SECOND as i64 / PER_SECOND);
+    let length: i64 = NANOSECONDS_PER_SECOND as i64 / PER_SECOND;
+    let part: i128 = floor_remainder<PER_SECOND>(count) as i128 * length as i128;
 
     return
     {

@@ -342,11 +342,11 @@ fn a_borrow_in_an_element_outlives_the_collection() {
 #[test]
 fn constant_evaluation_iterates_over_arrays_and_slices() {
     for body in [
-        "for value in values { total += value.*; }",
-        "for value in move values { total += value; }",
-        "for value in values[1..] { total += value.*; }
+        "for value in values { total = total % 100 + value.* % 100; }",
+        "for value in move values { total = total % 100 + value % 100; }",
+        "for value in values[1..] { total = total % 100 + value.* % 100; }
 
-         total += values[0];",
+         total = total % 100 + values[0] % 100;",
         "if all({ each value in values { yield value.* > 0; } }) { total = 6; }",
     ] {
         assert_outcome(

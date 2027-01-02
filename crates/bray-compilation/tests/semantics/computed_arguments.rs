@@ -101,7 +101,7 @@ fn a_call_is_a_constant_argument_wherever_a_type_is_written() {
 
             const func count() -> usize { return 3; }
             const func unchanged<const N: usize>() -> usize { return N; }
-            const func larger(pos value: usize) -> usize { return value + 1; }
+            const func larger(pos value: usize) -> usize { return value % 100 + 1; }
             const func pair() -> Pair { return { left = 1, right = 2 }; }
             const SIZES: [usize; 2] = [3, 4];
 
@@ -207,7 +207,7 @@ fn an_implementation_header_can_compute_with_members() {
             struct Sized<const N: usize> { value: u32; }
             struct Pair { left: usize; right: usize; }
 
-            impl Pair { const func twice() -> usize { return self.left + self.left; } }
+            impl Pair { const func twice() -> usize { return self.left % 100 + self.left % 100; } }
 
             const func pair(pos left: usize) -> Pair { return { left = left, right = 7 }; }
 

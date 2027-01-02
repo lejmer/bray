@@ -266,7 +266,7 @@ On the cart: 9 sacks
 Now change `cart.load(5)` to `cart.load(7)` and run `bray check`:
 
 ```text
-error E7149: cannot establish call requirement `(7 <= (10 - cart.loaded))`
+error E7149: cannot establish call requirement `(7 <= 10 - cart.loaded)`
 ```
 
 Bray has kept count. It knows that four sacks are on the cart, so seven more are one too many. Even `cart.loaded = 50;` in the middle of `main` wouldn't get past it, because the promise belongs to the cart and not to one careful function. Change the number back to `5`.

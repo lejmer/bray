@@ -29,7 +29,7 @@ pub use place::{ExecutionPlace, PlaceRoot, ValueName, ValueOrigin};
 
 pub(crate) use portable::{
     ConditionEncoder, OwnerInputs, TrustedArguments, before_call, decode as decode_condition, decode_body_facts,
-    decode_completion, decode_trusted,
+    decode_completion, decode_references, decode_trusted,
 };
 pub use portable::{execution_condition_from_term, execution_condition_from_type_term, execution_condition_term};
 

@@ -13,10 +13,10 @@ const DECLARATIONS: &str = r#"
 
     impl Counter
     {
-        const mut func add(pos amount: usize) { self.value += amount; }
+        const mut func add(pos amount: usize) { self.value = self.value % 100 + amount % 100; }
     }
 
-    const func double(pos value: usize) -> usize { return value * 2; }
+    const func double(pos value: usize) -> usize { return value % 100 * 2; }
 
     func runtime() -> usize { return 6; }
 "#;

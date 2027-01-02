@@ -19,4 +19,5 @@ pub use constraints::{
 pub(super) use converge::{converge, final_selections};
 pub use missing_implementation::lacked_operator_trait_diagnostic;
 pub(super) use prepare::{PreparedExpressions, SelectedExpressions, prepare_calls};
+pub(crate) use receiver::name_receiver_capability;
 pub use surrounding::active_constraint_evidence;

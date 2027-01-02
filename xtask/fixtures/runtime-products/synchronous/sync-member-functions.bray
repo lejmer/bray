@@ -2,30 +2,30 @@ module sync_member_functions;
 
 struct Steps
 {
-    first: const func(pos value: i32) -> i32;
-    second: const func(pos value: i32) -> i32;
+    first: const func(pos value: r64) -> r64;
+    second: const func(pos value: r64) -> r64;
 }
 
 trait Stepper
 {
-    static const func step(pos value: i32) -> i32;
+    static const func step(pos value: r64) -> r64;
 
-    static const func amount() -> i32
+    static const func amount() -> r64
     {
-        return 7;
+        return 7.0;
     }
 
-    static const func skip(pos value: i32) -> i32
+    static const func skip(pos value: r64) -> r64
     {
-        return value + 10;
+        return value + 10.0;
     }
 }
 
 struct Adder
 {
-    static func add_two(pos value: i32) -> i32
+    static func add_two(pos value: r64) -> r64
     {
-        return value + 2;
+        return value + 2.0;
     }
 
     static func pick<T>(pos first: T, pos second: T) -> T
@@ -37,9 +37,9 @@ struct Adder
 
 impl AdderStepper = Adder(Stepper)
 {
-    static const func step(pos value: i32) -> i32
+    static const func step(pos value: r64) -> r64
     {
-        return value + 1;
+        return value + 1.0;
     }
 }
 
@@ -51,15 +51,15 @@ struct Pair<T>
 
 impl PairStepper = Pair<T>(Stepper)
 {
-    static const func step(pos value: i32) -> i32
+    static const func step(pos value: r64) -> r64
     {
-        return value * 2;
+        return value * 2.0;
     }
 }
 
-const SKIP: const func(pos value: i32) -> i32 = Pair<i32>.skip;
+const SKIP: const func(pos value: r64) -> r64 = Pair<r64>.skip;
 
-const STEP: const func(pos value: i32) -> i32 = Adder(Stepper).step;
+const STEP: const func(pos value: r64) -> r64 = Adder(Stepper).step;
 
 static STEPS: Steps =
 {
@@ -67,28 +67,28 @@ static STEPS: Steps =
     second = Pair<u8>(Stepper).skip
 };
 
-func run(pos value: i32, pos change: func(pos value: i32) -> i32) -> i32
+func run(pos value: r64, pos change: func(pos value: r64) -> r64) -> r64
 {
     return change(value);
 }
 
-func run_steps<T>(pos value: i32) -> i32
+func run_steps<T>(pos value: r64) -> r64
     with(T: Stepper)
 {
-    const NEXT: const func(pos value: i32) -> i32 = T.skip;
+    const NEXT: const func(pos value: r64) -> r64 = T.skip;
 
-    let step: const func(pos value: i32) -> i32 = T.step;
-    let amount: const func() -> i32 = T(Stepper).amount;
+    let step: const func(pos value: r64) -> r64 = T.step;
+    let amount: const func() -> r64 = T(Stepper).amount;
 
     return NEXT(step(value)) + amount();
 }
 
 func main() -> i32
 {
-    let pick: func(pos first: i32, pos second: i32) -> i32 = Adder.pick<i32>;
+    let pick: func(pos first: r64, pos second: r64) -> r64 = Adder.pick<r64>;
 
     // 1 + 2, then plus 1, then plus 10, then plus 1.
-    let mut value = run(pick(5, 1), Adder.add_two);
+    let mut value = run(pick(5.0, 1.0), Adder.add_two);
 
     value = STEP(value);
     value = SKIP(value);
@@ -102,5 +102,7 @@ func main() -> i32
 
     value = run_steps<Pair<bool>>(value);
 
-    return value - 133;
+    assert(value == 133.0);
+
+    return 0;
 }

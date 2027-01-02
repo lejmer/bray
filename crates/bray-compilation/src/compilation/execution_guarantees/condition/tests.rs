@@ -2000,7 +2000,7 @@ fn failed_constant_requirements_without_a_message_name_their_condition() {
         notes,
         [
             "Pass values that meet the requirement. The call runs at compile time, so the requirement can't be checked while the program runs.",
-            "the asserted condition `(value > 0)` is false",
+            "the asserted condition `value > 0` is false",
         ]
     );
 }

@@ -116,7 +116,7 @@ func a_default_reads_the_value_behind_a_borrowed_view()
 trait Sized
     with(Self: Copyable)
 {
-    const func is_larger(pos than: usize, limit: usize = core.memory.size_of<Self>() * 2) -> bool
+    const func is_larger(pos than: usize, limit: usize = core.memory.size_of<Self>().saturating_multiply(2)) -> bool
         executes(pure, total)
     {
         return core.memory.size_of<Self>() > than && limit > than;

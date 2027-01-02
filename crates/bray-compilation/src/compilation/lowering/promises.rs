@@ -11,8 +11,8 @@ use bray_checker::flow::{
 use bray_checker::{ExecutionObligation, ExecutionVerificationFailure, constant_eligibility_diagnostic};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticBag, DiagnosticExecutionProofFailure, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExecutionProofFailure, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_ir::{MirCleanupPlan, MirCleanupReport, MirOperationId, MirOperationKind, MirUnit};
 use bray_source::SourceSpan;
@@ -53,21 +53,19 @@ impl PromiseSource {
         }
     }
 
-    /// Returns the error for a broken promise. `at_operator` says whether the check of a built-in operator's
-    /// requirement breaks it.
+    /// Returns the error for a broken promise. `operator_note` says how the source can meet the requirement of a
+    /// built-in operator, when that is what breaks it.
     fn diagnostic(
         self,
         failure: ExecutionVerificationFailure<SourceSpan>,
         unit: &BoundUnit,
-        at_operator: bool,
+        operator_note: Option<DiagnosticNote>,
     ) -> Diagnostic {
-        let operator_hint = DiagnosticNoteKind::GuardIntegerOperation;
-
         match self {
-            Self::Property(obligation, source) if at_operator => {
-                hinted_guarantee_diagnostic(obligation, source, failure, Some(operator_hint))
-            }
-            Self::Property(obligation, source) => guarantee_diagnostic(obligation, source, failure),
+            Self::Property(obligation, source) => match operator_note {
+                Some(_) => hinted_guarantee_diagnostic(obligation, source, failure, operator_note),
+                None => guarantee_diagnostic(obligation, source, failure),
+            },
             Self::WriteSet(source) => exceeded_write_set(source, &failure),
             // A constant has to end like a `const` function, so it gets the same error.
             Self::Constant(source) if failure.cause == DiagnosticExecutionProofFailure::UnboundedLoop => {
@@ -78,10 +76,9 @@ impl PromiseSource {
             Self::Constant(_) => {
                 let diagnostic = constant_eligibility_diagnostic(unit, failure.source);
 
-                if at_operator {
-                    diagnostic.with_note(DiagnosticNote::new(operator_hint))
-                } else {
-                    diagnostic
+                match operator_note {
+                    Some(note) => diagnostic.with_note(note),
+                    None => diagnostic,
                 }
             }
         }
@@ -374,7 +371,9 @@ impl Compilation {
 
             // Only the check of a built-in operator's requirement panics at the operator itself.
             let at_operator = broken.cause == DiagnosticExecutionProofFailure::Panic
-                && broken.source.is_some_and(|anchor| is_operator(bound.value(), anchor));
+                && broken
+                    .source
+                    .is_some_and(|source| operators(bound.value()).any(|operator| operator == source));
 
             // The report points at the access and not at the operation that reads the element.
             let access = broken
@@ -419,6 +418,11 @@ impl Compilation {
                 _ => None,
             };
 
+            let operator_note = match broken.source {
+                Some(operator) if at_operator => Some(self.operator_note(key, operator, cancellation)?),
+                _ => None,
+            };
+
             let failure = ExecutionVerificationFailure {
                 condition,
                 source: access
@@ -428,10 +432,30 @@ impl Compilation {
                 cause: broken.cause,
             };
 
-            errors.add(source.diagnostic(failure, bound.value(), at_operator));
+            errors.add(source.diagnostic(failure, bound.value(), operator_note));
         }
 
         Ok(errors)
+    }
+
+    /// Returns how the source can show that the result of the integer operator at `operator` exists.
+    fn operator_note(
+        &self,
+        key: &BoundUnitKey,
+        operator: SyntaxAnchor,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticNote, FactQueryError> {
+        let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+
+        let requirement = self.check_unit(key, cancellation, |request| {
+            bray_checker::flow::operator_requirement(request, expressions.value(), operator)
+        })?;
+
+        Ok(match requirement {
+            Some(requirement) => DiagnosticNote::new(DiagnosticNoteKind::RequireIntegerOperation)
+                .with_arg(DiagnosticArg::asserted_condition(requirement)),
+            None => DiagnosticNote::new(DiagnosticNoteKind::GuardIntegerOperation),
+        })
     }
 
     /// Adds which of the possible promises a default value keeps for every input to what is known about it. The
@@ -606,8 +630,15 @@ impl Compilation {
             self.ending_promise(ty, ending, effect, checked, &known, cancellation)
         };
 
-        let scan = PromiseScan::new(mir, facts, loans, terms, &code)
-            .with_constness(self.unit_requires_constant_evaluation(key, cancellation)?);
+        let is_constant = self.unit_requires_constant_evaluation(key, cancellation)?;
+        let mut scan = PromiseScan::new(mir, facts, loans, terms, &code).with_constness(is_constant);
+
+        // The body of a `const` function checks nothing at run time. A condition calculates with exact integers.
+        if is_constant && key.kind().uses_machine_arithmetic() {
+            let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
+
+            scan = scan.with_unchecked_operators(operators(bound.value()).collect());
+        }
 
         check(&scan, &mut rule)
     }
@@ -665,15 +696,18 @@ fn exceeded_write_set(limit: SourceSpan, failure: &ExecutionVerificationFailure<
         .with_note(DiagnosticNote::new(note))
 }
 
-/// Whether `anchor` is the source of an operator in `unit`, compound assignments included.
-fn is_operator(unit: &BoundUnit, anchor: SyntaxAnchor) -> bool {
-    unit.tree().expressions().any(|(_, expression)| {
+/// Returns the sources of the operators in `unit`, compound assignments included.
+fn operators(unit: &BoundUnit) -> impl Iterator<Item = SyntaxAnchor> {
+    unit.tree().expressions().filter_map(|(_, expression)| {
         let is_operator = match expression {
             BoundExpression::Unary(_) | BoundExpression::Binary(_) => true,
             BoundExpression::Assignment(assignment) => assignment.operator() != BoundAssignmentOperator::Assign,
             _ => false,
         };
 
-        is_operator && expression.origin() == bray_bound_tree::BoundNodeOrigin::Source(anchor)
+        match expression.origin() {
+            bray_bound_tree::BoundNodeOrigin::Source(anchor) if is_operator => Some(anchor),
+            _ => None,
+        }
     })
 }

@@ -148,9 +148,7 @@ pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
         DiagnosticArgValue::UncheckableCondition(condition) => {
             super::condition::format_uncheckable_condition(*condition).to_owned()
         }
-        DiagnosticArgValue::AssertedCondition(condition) => {
-            format!("`{}`", super::condition::format_condition(condition))
-        }
+        DiagnosticArgValue::AssertedCondition(condition) => super::condition::format_separate_condition(condition),
         DiagnosticArgValue::Type(ty) => format_english_type(ty),
         DiagnosticArgValue::SelectionKind(kind) => format_english_selection_kind(*kind).to_owned(),
         DiagnosticArgValue::SelectionCandidates(candidates) => format_english_selection_candidates(candidates),

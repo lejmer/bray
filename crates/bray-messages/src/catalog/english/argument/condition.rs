@@ -76,7 +76,17 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
 
             match operands.as_slice() {
                 [value] => format!("{operator}({})", format_condition(value)),
-                [left, right] => format!("({} {operator} {})", format_operand(left), format_operand(right)),
+                [left, right] => {
+                    let [left, right] = [left, right].map(|operand| {
+                        if needs_no_parentheses(operand, *operation) {
+                            format_separate_condition(operand)
+                        } else {
+                            format_operand(operand)
+                        }
+                    });
+
+                    format!("({left} {operator} {right})")
+                }
                 operands => {
                     let operands = operands.iter().map(format_condition).collect::<Vec<_>>();
 
@@ -141,6 +151,29 @@ pub(crate) fn format_separate_condition(condition: &DiagnosticCondition) -> Stri
     match condition {
         DiagnosticCondition::Operation { operands, .. } if operands.len() == 2 => text[1..text.len() - 1].to_owned(),
         _ => text,
+    }
+}
+
+/// Whether `operand` needs no parentheses in an operation that binds less, as in `a + b < c && d < e`.
+const fn needs_no_parentheses(operand: &DiagnosticCondition, joined: DiagnosticConstantOperation) -> bool {
+    use DiagnosticConstantOperation::{
+        Add, Divide, Equal, Exponentiate, Greater, GreaterEqual, Less, LessEqual, LogicalAnd, LogicalOr, Multiply,
+        NotEqual, Remainder, Subtract,
+    };
+
+    let DiagnosticCondition::Operation { operation, .. } = operand else {
+        return false;
+    };
+
+    match operation {
+        Add | Subtract | Multiply | Divide | Remainder | Exponentiate => {
+            matches!(joined, Equal | NotEqual | Less | LessEqual | Greater | GreaterEqual)
+        }
+        Equal | NotEqual | Less | LessEqual | Greater | GreaterEqual => matches!(joined, LogicalAnd | LogicalOr),
+        // A chain of one operator reads the same in any order.
+        LogicalAnd => matches!(joined, LogicalAnd),
+        LogicalOr => matches!(joined, LogicalOr),
+        _ => false,
     }
 }
 

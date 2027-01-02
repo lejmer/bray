@@ -385,7 +385,7 @@ fn implementations_restate_the_defaults_of_imported_trait_members() {
 
             impl Low(example.package.api.Limit)
             {
-                static const func cap(PARAMETER) -> u32 { return extra + 1; }
+                static const func cap(PARAMETER) -> u32 { return extra % 100 + 1; }
             }
 
             const CAP: u32 = Low.cap(1);

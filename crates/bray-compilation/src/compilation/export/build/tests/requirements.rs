@@ -1636,8 +1636,8 @@ fn imported_const_local_updates_preserve_branch_values_and_snapshots() {
 
             const func selected(pos first: bool, pos second: bool) -> i32
             {
-                let mut value: i32 = 1;
-                let original: i32 = value;
+                let mut value: u8 = 1;
+                let original: u8 = value;
 
                 if first
                 {
@@ -1652,7 +1652,7 @@ fn imported_const_local_updates_preserve_branch_values_and_snapshots() {
                     value = 4;
                 }
 
-                let branch: i32 = value;
+                let branch: u8 = value;
 
                 match first
                 {
@@ -1663,7 +1663,7 @@ fn imported_const_local_updates_preserve_branch_values_and_snapshots() {
                     case false {}
                 }
 
-                return original * 100 + branch * 10 + value;
+                return original as i32 * 100 + branch as i32 * 10 + value as i32;
             }
 
             func require_selected(pos first: bool, pos second: bool)
@@ -1728,12 +1728,13 @@ fn imported_const_local_updates_preserve_branch_values_and_snapshots() {
 }
 
 #[test]
-fn imported_const_machine_updates_wrap_before_later_contract_arithmetic() {
+fn imported_const_machine_updates_reach_later_contract_arithmetic() {
     let provider = compilation(
         r#"
             module api;
 
             const func advance(pos initial: u8) -> u8
+                requires(assert(initial < 255))
             {
                 let mut value: u8 = initial;
                 value += 1;
@@ -1741,12 +1742,13 @@ fn imported_const_machine_updates_wrap_before_later_contract_arithmetic() {
             }
 
             const func power(pos value: u8, pos exponent: u8) -> u8
+                requires(assert(value ** exponent <= 255))
             {
                 return value ** exponent;
             }
 
             func selected(pos value: u8)
-                requires(assert(advance(value) == 0))
+                requires(assert(value < 255 && advance(value) == 255))
             {
             }
         "#,
@@ -1775,13 +1777,19 @@ fn imported_const_machine_updates_wrap_before_later_contract_arithmetic() {
 
             using example.package.api;
 
-            const WRAPPED: u8 = example.package.api.advance(255);
-            const POWER: u8 = example.package.api.power(2, 255);
+            const ADVANCED: u8 = example.package.api.advance(254);
+            const POWER: u8 = example.package.api.power(2, 7);
+
+            // The caller doesn't know its input, so the requirement is checked when it runs.
+            func check(pos value: u8)
+            {
+                example.package.api.selected(value);
+            }
 
             func main()
-                requires(WRAPPED == 0, POWER == 0)
+                requires(ADVANCED == 255, POWER == 128)
             {
-                example.package.api.selected(255);
+                check(254);
             }
         "#,
         [implementation_dependency(bundle)],
@@ -2182,8 +2190,9 @@ fn a_power_requires_a_non_negative_exponent_and_leaves_conditions_exact() {
         r#"
         module api;
 
-        const func wrapped(pos value: i32, pos exponent: i32) -> i32
+        const func power(pos value: i32, pos exponent: i32) -> i32
             requires(exponent >= 0)
+            requires(assert(value ** exponent >= -2147483648 && value ** exponent <= 2147483647))
         {
             return value ** exponent;
         }
@@ -2205,9 +2214,8 @@ fn a_power_requires_a_non_negative_exponent_and_leaves_conditions_exact() {
 
             func caller(pos value: i32, pos exponent: i32) -> i32
                 {requirement}
-                executes(total)
             {{
-                return example.package.api.wrapped(value, exponent);
+                return example.package.api.power(value, exponent);
             }}
         "#
         );

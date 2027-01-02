@@ -5,9 +5,10 @@ const NANOSECONDS_PER_SECOND: u32 = 1_000_000_000;
 
 internal const SECONDS_PER_DAY: i64 = 86_400;
 
-/// Divides and rounds down, also for a negative value.
+/// Divides and rounds down, also for a negative value. The divisor is at least 2, so that the quotient stays far enough
+/// from the limits of `i64` to subtract one.
 internal const func floor_divide<const DIVISOR: i64>(pos value: i64) -> i64
-    with(DIVISOR > 0)
+    with(DIVISOR > 1)
 {
     if value % DIVISOR < 0
     {
@@ -19,7 +20,7 @@ internal const func floor_divide<const DIVISOR: i64>(pos value: i64) -> i64
 
 /// Returns what is left after the division that rounds down. It is never negative.
 internal const func floor_remainder<const DIVISOR: i64>(pos value: i64) -> i64
-    with(DIVISOR > 0)
+    with(DIVISOR > 1)
 {
     let remainder: i64 = value % DIVISOR;
 

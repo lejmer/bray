@@ -7,7 +7,7 @@ use num_bigint::BigInt;
 
 use super::super::super::{ExecutionCondition, ExecutionConditionKind as K};
 use super::super::interned::Interned;
-use super::super::range::Range;
+use super::super::range::{Range, operation_range};
 use super::super::types::{ValueTypes, literal_integer};
 use super::differences::Differences;
 use super::names::NameLevels;
@@ -139,6 +139,20 @@ impl Terms {
     ) -> Term {
         if operator == BoundOperator::Multiply {
             operands.sort_unstable();
+        }
+
+        // An operation on constants is a constant itself.
+        if operands.iter().all(|operand| operand.sum == 0) {
+            let constants = operands
+                .iter()
+                .map(|operand| Range::new(operand.constant.clone(), operand.constant.clone()))
+                .collect::<Vec<_>>();
+
+            if let Some(Range { minimum: Some(result), maximum: Some(largest) }) = operation_range(operator, &constants)
+                && result == largest
+            {
+                return Self::constant(result);
+            }
         }
 
         let (part, new) = self.parts.insert(Part::Operation(operator, operands));

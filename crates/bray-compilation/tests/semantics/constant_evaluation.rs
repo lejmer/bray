@@ -12,6 +12,8 @@ const DECLARATIONS: &str = r#"
 
     func plain(pos value: u32) -> u32 executes(pure, total) { return value; }
     const func unchanged(pos value: u32) -> u32 { return value; }
+    const func both(pos left: u32, pos right: u32) -> u32 { return left ^ right; }
+    const func observed(pos value: &u32) -> u32 { return value.*; }
     const func left(pos pair: &Pair) -> u32 { return pair.left; }
 "#;
 
@@ -97,9 +99,9 @@ fn const_functions_do_only_what_the_compiler_can_evaluate() {
 fn defaults_of_const_functions_are_constant() {
     assert_not_constant(
         r#"
-            const func shifted(pos value: u32, by: u32 = plain(1)) -> u32 { return value + by; }
-            const func counted(pos value: u32, by: u32 = COUNT) -> u32 { return value + by; }
-            const func evaluated(pos value: u32, by: u32 = unchanged(1)) -> u32 { return value + by; }
+            const func shifted(pos value: u32, by: u32 = plain(1)) -> u32 { return value ^ by; }
+            const func counted(pos value: u32, by: u32 = COUNT) -> u32 { return value ^ by; }
+            const func evaluated(pos value: u32, by: u32 = unchanged(1)) -> u32 { return value ^ by; }
             func runtime(pos value: u32, by: u32 = plain(1)) -> u32 { return value + by; }
 
             const SHIFTED: u32 = evaluated(1);
@@ -111,7 +113,7 @@ fn defaults_of_const_functions_are_constant() {
 #[test]
 fn a_default_that_is_not_constant_says_how_to_fix_it() {
     let source =
-        format!("{DECLARATIONS}const func shifted(pos value: u32, by: u32 = plain(1)) -> u32 {{ return value + by; }}");
+        format!("{DECLARATIONS}const func shifted(pos value: u32, by: u32 = plain(1)) -> u32 {{ return value ^ by; }}");
 
     let application = crate::test_support::compilation(&source);
     let diagnostic = bray_testing::single_diagnostic(application.check_diagnostics());
@@ -198,12 +200,17 @@ fn exact_numbers_must_fit_where_a_condition_hands_them_on() {
             func large(pos value: u32) requires(unchanged(value + 1) == 1) {}
             func small(pos value: u32) requires(unchanged(value - 1) == 1) {}
             func chosen(pos value: u32) requires(value < 10) requires(unchanged(value + 1) == 1) {}
+            func held(pos value: u32) requires(both(value * 1000, unchanged(value)) > 0) {}
             func compared(pos value: u32) requires(value + 1 > 0) {}
+            func before(pos value: u32) requires(value * 1000 + unchanged(value) > 0) {}
+            func shown(pos value: u32) requires(observed(&(value + 1)) + unchanged(value) > 0) {}
             func called(pos value: u32) { compared(value); }
         "#,
         &[
             "requires(unchanged(value + 1) == 1)",
             "requires(unchanged(value - 1) == 1)",
+            "requires(both(value * 1000, unchanged(value)) > 0)",
+            "requires(observed(&(value + 1)) + unchanged(value) > 0)",
         ],
     );
 }

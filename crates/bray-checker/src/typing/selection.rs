@@ -28,11 +28,13 @@ pub use model::{
     SelectionFailure, SelectionFailureCandidate, SelectionInaccessibility, SelectionMissingInput,
     SelectionRejectedCandidate,
 };
+pub(crate) use operation::{
+    OperandLimits, callable_shapes_match, integer_operand_limits, representation_supports_operator,
+};
 pub use operation::{
     built_in_conversion_plan, built_in_conversion_plan_for_context, built_in_operator_supported,
     callable_contract_conversion_is_valid, callable_contract_note, compiler_known_operation_role,
     composite_conversion_children, construction_input_expectations, integer_input_limits,
     integer_operator_requirements, is_built_in_conversion,
 };
-pub(crate) use operation::{callable_shapes_match, representation_supports_operator};
 pub(crate) use propagation::{select_propagations, tries_operation};

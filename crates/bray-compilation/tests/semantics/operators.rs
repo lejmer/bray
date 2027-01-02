@@ -341,7 +341,7 @@ fn a_constant_function_can_use_a_compound_assignment_with_an_implementation() {
         impl Meters(Add<u8>)
         {
             type Output = Meters;
-            const func add(pos rhs: &u8) -> Output { return { value = self.value + (rhs.* as usize) }; }
+            const func add(pos rhs: &u8) -> Output { return { value = self.value % 1000 + (rhs.* as usize) }; }
         }
         struct Pair { mut first: Meters; second: Meters; }
         const func sum() -> usize

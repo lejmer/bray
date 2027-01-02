@@ -11,7 +11,7 @@ const DECLARATIONS: &str = "
     {
         static const func base(pos value: usize) -> usize;
 
-        static const func next(pos value: usize) -> usize { return value + 1; }
+        static const func next(pos value: usize) -> usize { return value % 100 + 1; }
 
         func size() -> usize;
     }
@@ -20,7 +20,7 @@ const DECLARATIONS: &str = "
     {
         width: usize;
 
-        static const func triple(pos value: usize) -> usize { return value * 3; }
+        static const func triple(pos value: usize) -> usize { return value % 100 * 3; }
 
         static func plain(pos value: usize) -> usize { return value; }
 
@@ -39,7 +39,7 @@ const DECLARATIONS: &str = "
 
     impl TwoMaker = Two(Maker)
     {
-        static const func base(pos value: usize) -> usize { return value * 2; }
+        static const func base(pos value: usize) -> usize { return value % 100 * 2; }
 
         func size() -> usize { return self.width; }
     }
@@ -55,7 +55,7 @@ const DECLARATIONS: &str = "
 
     impl BoxedMaker = Boxed<T>(Maker)
     {
-        static const func base(pos value: usize) -> usize { return value * 5; }
+        static const func base(pos value: usize) -> usize { return value % 100 * 5; }
 
         func size() -> usize { return 1; }
     }
@@ -280,7 +280,7 @@ fn a_constant_calls_the_member_function_that_it_stands_for() {
         "BASE(3)",
         "NEXT(5)",
         "through<Boxed<u8>>(1)",
-        "through<Two>(1) + 3",
+        "through<Two>(1) % 100 + 3",
     ] {
         assert_eq!(errors(value), [], "{value}");
     }

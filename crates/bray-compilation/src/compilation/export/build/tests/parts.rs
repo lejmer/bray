@@ -34,7 +34,7 @@ const SIZES: &str = r#"
 
             for part in parts self
             {
-                total = total * 10 + part.size();
+                total = total % 100_000 * 10 + part.size() % 100_000;
             }
 
             return total;
@@ -48,7 +48,7 @@ const SIZES: &str = r#"
 
     impl NumberNext = u32(Next)
     {
-        const func next() -> u32 { return self + 1; }
+        const func next() -> u32 { return self % 1000 + 1; }
     }
 
     @parts
@@ -91,7 +91,7 @@ const SIZES: &str = r#"
 
     impl HiddenSize = Hidden(Size)
     {
-        const func size() -> u32 { return self.amount + 1; }
+        const func size() -> u32 { return self.amount % 1000 + 1; }
     }
 
     @parts(Size, Next)
@@ -254,7 +254,7 @@ fn a_type_is_constructed_by_an_implementation_of_another_package() {
             return match entry
             {
                 case Empty { yield 0; }
-                case Sold(ticket, count) { yield ticket.size() * 100 + count; }
+                case Sold(ticket, count) { yield ticket.size() % 100_000 * 100 + count % 100; }
             };
         }
 

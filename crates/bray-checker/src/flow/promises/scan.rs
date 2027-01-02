@@ -2,11 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticExecutionProofFailure as Cause;
 use bray_ir::{
     MirAsyncOperation, MirBinaryOperator, MirBlockId, MirCall, MirCallTarget, MirCleanupReport, MirOperationId,
-    MirOperationKind, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirStorageKind,
-    MirTerminatorKind, MirTextOperationKind, MirUnit, possible_routes,
+    MirOperationKind, MirPlaceEffect, MirProjection, MirProjectionKind, MirSourceAnchor, MirStorageId, MirStorageKind,
+    MirTerminatorKind, MirTextOperationKind, MirUnaryOperator, MirUnit, possible_routes,
 };
 use bray_symbols::{CallFacts, ExecutionProperty};
 
@@ -33,6 +34,8 @@ pub struct PromiseScan<'body> {
     pub(super) routes: BTreeMap<MirBlockId, MirTerminatorKind>,
     /// Whether the body is that of a `const` function.
     pub(super) is_constant: bool,
+    /// The operators in the source whose results nothing checks at run time.
+    pub(super) unchecked_operators: BTreeSet<SyntaxAnchor>,
 }
 
 impl<'body> PromiseScan<'body> {
@@ -54,12 +57,19 @@ impl<'body> PromiseScan<'body> {
             quiet_routes: possible_routes(unit, &|_, _| MirCleanupReport::Nothing),
             routes: taken_routes(unit, terms, code.reporting_ends),
             is_constant: false,
+            unchecked_operators: BTreeSet::new(),
         }
     }
 
     /// Records whether the body is that of a `const` function.
     pub fn with_constness(self, is_constant: bool) -> Self {
         Self { is_constant, ..self }
+    }
+
+    /// Records the operators in the source whose results nothing checks at run time. The proofs have to show that each
+    /// of them fits its type.
+    pub fn with_unchecked_operators(self, unchecked_operators: BTreeSet<SyntaxAnchor>) -> Self {
+        Self { unchecked_operators, ..self }
     }
 
     /// Finds what could break some promises, apart from the ends of values.
@@ -78,6 +88,12 @@ impl<'body> PromiseScan<'body> {
         }
 
         found
+    }
+
+    /// Whether an operation at `source` applies an operator whose result nothing checks. The compiler also counts
+    /// elements, and its counts always fit.
+    fn is_unchecked(&self, source: &MirSourceAnchor) -> bool {
+        matches!(source, MirSourceAnchor::Source(origin) if self.unchecked_operators.contains(&origin.source_anchor()))
     }
 
     fn total(&self, found: &mut Vec<Breach>) {
@@ -106,7 +122,8 @@ impl<'body> PromiseScan<'body> {
             let data = unit.block(*block).expect("a reached block belongs to its body");
 
             for id in data.operations() {
-                let kind = unit.operation(*id).expect("a block lists operations of its body").kind();
+                let operation = unit.operation(*id).expect("a block lists operations of its body");
+                let kind = operation.kind();
 
                 let mut indexes = false;
 
@@ -120,6 +137,10 @@ impl<'body> PromiseScan<'body> {
 
                 if indexes || is_limited {
                     add(BodyLocation::Operation(*id), (out_of_range, Excuse::InRange));
+                }
+
+                if overflows(kind) && self.is_unchecked(operation.source()) {
+                    add(BodyLocation::Operation(*id), (Cause::Panic, Excuse::Fits));
                 }
 
                 if let Some(breach) = self.operation(*id, kind, &PromisedEffect::Total) {
@@ -354,6 +375,20 @@ const fn is_restricted(operator: MirBinaryOperator) -> bool {
             | MirBinaryOperator::Exponentiate
             | MirBinaryOperator::ShiftLeft
             | MirBinaryOperator::ShiftRight
+    )
+}
+
+/// Whether an operation applies an operator whose exact result may not fit the type of its operands.
+const fn overflows(operation: &MirOperationKind) -> bool {
+    matches!(
+        operation,
+        MirOperationKind::Binary {
+            operator: MirBinaryOperator::Add
+                | MirBinaryOperator::Subtract
+                | MirBinaryOperator::Multiply
+                | MirBinaryOperator::Exponentiate,
+            ..
+        } | MirOperationKind::Unary { operator: MirUnaryOperator::Negate, .. }
     )
 }
 

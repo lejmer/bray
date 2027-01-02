@@ -424,7 +424,7 @@ const DEPENDENT: &str = "
     {
         const func size() -> usize { return SIZE; }
 
-        const func add<const MORE: [usize; 2]>() -> usize { return SIZE + MORE[1]; }
+        const func add<const MORE: [usize; 2]>() -> usize { return SIZE % 100 + MORE[1] % 100; }
     }
 
     struct Rows<const N: usize, const VALUES: [usize; N]> { items: [u8; VALUES[N - 1]]; }
@@ -435,7 +435,7 @@ const DEPENDENT: &str = "
     {
         const func pick<const PLACES: [usize; COUNT]>() -> usize with(COUNT > 1) { return PLACES[1]; }
 
-        static const func sum<const PLACES: [usize; COUNT]>() -> usize with(COUNT > 1) { return PLACES[0] + PLACES[1]; }
+        static const func sum<const PLACES: [usize; COUNT]>() -> usize with(COUNT > 1) { return PLACES[0] % 100 + PLACES[1] % 100; }
 
         const func value<const VALUE: E>() -> usize with(E: Copyable) { return 3; }
     }
@@ -476,8 +476,8 @@ const DEPENDENT: &str = "
         let tagged = Tagged<usize, 5> { inner = 1 };
         let holder = Holder<u8, 2> { items = [1, 2] };
 
-        return tagged.size() + tagged.add<[1, 2]>() + tag_of(&tagged) + tagged.tag()
-            + holder.pick<[3, 4]>() + holder.value<200>();
+        return tagged.size() % 100 + tagged.add<[1, 2]>() % 100 + tag_of(&tagged) % 100 + tagged.tag() % 100
+            + holder.pick<[3, 4]>() % 100 + holder.value<200>() % 100;
     }
 
     const func referenced() -> usize
@@ -486,7 +486,7 @@ const DEPENDENT: &str = "
         let sum: const func() -> usize = Holder<u8, 2>.sum<[8, 9]>;
         let first: const func() -> usize = Low.first<4>;
 
-        return read() + sum() + first() + referenced_through<Low>();
+        return read() % 100 + sum() % 100 + first() % 100 + referenced_through<Low>() % 100;
     }
 
     const func referenced_through<T>() -> usize with(T: Reads<usize, 2>)
