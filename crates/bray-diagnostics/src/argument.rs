@@ -24,10 +24,9 @@ pub use document::DiagnosticDocumentParseKind;
 pub use emission::{
     DiagnosticArtifactContentProblem, DiagnosticArtifactRequirement, DiagnosticAssemblySyntaxKind,
     DiagnosticCodegenLimit, DiagnosticCodegenResource, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode,
-    DiagnosticEmissionArtifactOperation, DiagnosticLinkInputProvenanceKind, DiagnosticNativeLinkInputFailure,
-    DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind, DiagnosticNativeResolutionReason,
-    DiagnosticProductKind, DiagnosticRuntimeRoleSourceReason, DiagnosticRuntimeSelectionReason,
-    DiagnosticTargetConstraint,
+    DiagnosticLinkInputProvenanceKind, DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
+    DiagnosticNativeProductFailureKind, DiagnosticNativeResolutionReason, DiagnosticProductKind,
+    DiagnosticRuntimeRoleSourceReason, DiagnosticRuntimeSelectionReason, DiagnosticTargetConstraint,
 };
 pub use external::{DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation, DiagnosticIoErrorKind};
 pub use linking::{

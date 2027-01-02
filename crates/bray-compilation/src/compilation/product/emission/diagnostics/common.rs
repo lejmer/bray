@@ -42,21 +42,6 @@ pub(super) fn codegen_unit_identity(unit: &bray_codegen::CodegenUnitKey) -> Diag
     DiagnosticArtifactDigest::new(DiagnosticArtifactDigestAlgorithm::Blake3, unit.content_identity())
 }
 
-pub(super) fn emission_artifact_diagnostic(
-    kind: DiagnosticKind,
-    artifact: &bray_emitter::ArtifactId,
-    product: &ProductIdentity,
-    target: &TargetIdentity,
-) -> Diagnostic {
-    Diagnostic::new(kind, SeverityKind::Error)
-        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
-            &product,
-        )))
-        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target)))
-        .with_arg(DiagnosticArg::artifact_kind(artifact.kind().diagnostic_kind()))
-        .with_arg(DiagnosticArg::artifact_ordinal(artifact.ordinal()))
-}
-
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure};

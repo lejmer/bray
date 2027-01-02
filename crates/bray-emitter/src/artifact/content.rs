@@ -52,7 +52,15 @@ pub(crate) fn validate_content(
         return Err(ContentValidationError::Cancelled);
     }
 
-    validate_reader(content.bytes(), content.byte_len(), expected, cancellation)
+    if let Some(expected) = expected {
+        match expected.algorithm() {
+            ArtifactDigestAlgorithm::Blake3 => expect_digest(expected, content.digest().bytes())?,
+            ArtifactDigestAlgorithm::Sha256 => expect_digest(expected, &Sha256::digest(content.bytes()))?,
+        }
+    }
+
+    // The digest outlives the borrowed content.
+    Ok(content.digest().clone())
 }
 
 pub(crate) fn validate_staged_content(
@@ -65,20 +73,12 @@ pub(crate) fn validate_staged_content(
         return Err(ContentValidationError::Cancelled);
     }
 
-    let reader = File::open(path).map_err(|error| ContentValidationError::Read(error.kind()))?;
-
-    validate_reader(reader, expected_byte_len, expected_digest, cancellation)
-}
-
-fn validate_reader(
-    mut reader: impl Read,
-    expected_byte_len: u64,
-    expected_digest: Option<&ArtifactDigest>,
-    cancellation: &dyn Cancellation,
-) -> Result<ArtifactDigest, ContentValidationError> {
+    let mut reader = File::open(path).map_err(|error| ContentValidationError::Read(error.kind()))?;
     let mut canonical = blake3::Hasher::new();
 
-    let mut expected_hasher = expected_digest.map(|digest| ExpectedDigestHasher::new(digest.algorithm()));
+    let mut sha256 = expected_digest
+        .is_some_and(|digest| digest.algorithm() == ArtifactDigestAlgorithm::Sha256)
+        .then(Sha256::new);
 
     let mut byte_len = 0_u64;
     let mut buffer = [0_u8; COPY_BUFFER_LEN];
@@ -100,7 +100,7 @@ fn validate_reader(
 
         canonical.update(bytes);
 
-        if let Some(hasher) = &mut expected_hasher {
+        if let Some(hasher) = &mut sha256 {
             hasher.update(bytes);
         }
 
@@ -119,55 +119,32 @@ fn validate_reader(
         return Err(ContentValidationError::LengthMismatch { expected: expected_byte_len, actual: byte_len });
     }
 
-    if let (Some(expected), Some(hasher)) = (expected_digest, expected_hasher) {
-        let actual_bytes = hasher.finish();
+    let canonical = *canonical.finalize().as_bytes();
 
-        if actual_bytes.as_slice() != expected.bytes() {
-            let Some(actual) = ArtifactDigest::try_new(expected.algorithm(), actual_bytes) else {
-                return Err(ContentValidationError::DigestConstruction);
-            };
+    if let Some(expected) = expected_digest {
+        let actual = sha256.map_or(canonical, |hasher| hasher.finalize().into());
 
-            return Err(ContentValidationError::DigestMismatch {
-                // The error must own the declared digest after the contribution borrow ends.
-                expected: expected.clone(),
-                actual,
-            });
-        }
+        expect_digest(expected, &actual)?;
     }
 
-    let bytes = *canonical.finalize().as_bytes();
-
-    ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, bytes).ok_or(ContentValidationError::DigestConstruction)
+    ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, canonical)
+        .ok_or(ContentValidationError::DigestConstruction)
 }
 
-enum ExpectedDigestHasher {
-    Blake3(Box<blake3::Hasher>),
-    Sha256(Sha256),
-}
-
-impl ExpectedDigestHasher {
-    fn new(algorithm: ArtifactDigestAlgorithm) -> Self {
-        match algorithm {
-            ArtifactDigestAlgorithm::Blake3 => Self::Blake3(Box::default()),
-            ArtifactDigestAlgorithm::Sha256 => Self::Sha256(Sha256::new()),
-        }
+fn expect_digest(expected: &ArtifactDigest, actual: &[u8]) -> Result<(), ContentValidationError> {
+    if actual == expected.bytes() {
+        return Ok(());
     }
 
-    fn update(&mut self, bytes: &[u8]) {
-        match self {
-            Self::Blake3(hasher) => {
-                hasher.update(bytes);
-            }
-            Self::Sha256(hasher) => hasher.update(bytes),
-        }
-    }
+    let Some(actual) = ArtifactDigest::try_new(expected.algorithm(), actual) else {
+        return Err(ContentValidationError::DigestConstruction);
+    };
 
-    fn finish(self) -> [u8; 32] {
-        match self {
-            Self::Blake3(hasher) => *hasher.finalize().as_bytes(),
-            Self::Sha256(hasher) => hasher.finalize().into(),
-        }
-    }
+    Err(ContentValidationError::DigestMismatch {
+        // The error must own the declared digest after the contribution borrow ends.
+        expected: expected.clone(),
+        actual,
+    })
 }
 
 #[derive(Debug)]

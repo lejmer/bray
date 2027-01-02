@@ -3,7 +3,7 @@ mod backend;
 mod codegen;
 mod product;
 
-pub use artifact::{DiagnosticArtifactRequirement, DiagnosticEmissionArtifactOperation};
+pub use artifact::DiagnosticArtifactRequirement;
 pub use backend::{DiagnosticAssemblySyntaxKind, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode};
 pub use codegen::{
     DiagnosticArtifactContentProblem, DiagnosticCodegenLimit, DiagnosticCodegenResource, DiagnosticTargetConstraint,

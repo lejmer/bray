@@ -57,7 +57,7 @@
     },
     {
       "name": "staging cancellation",
-      "production": { "path": "crates/bray-emitter/src/link/staging.rs", "item": "stage_input" },
+      "production": { "path": "crates/bray-emitter/src/link/staging.rs", "item": "write_input" },
       "test": "cancellation_after_staging_creation_discards_private_state"
     },
     {

@@ -4,9 +4,8 @@ use super::callable::{
 };
 use super::emission::{
     format_english_artifact_requirement, format_english_assembly_syntax, format_english_debug_information_mode,
-    format_english_debug_output_mode, format_english_emission_artifact_operation, format_english_emission_failure,
-    format_english_link_input_kind, format_english_linked_artifact_kind, format_english_linked_product_kind,
-    format_english_product_kind,
+    format_english_debug_output_mode, format_english_emission_failure, format_english_link_input_kind,
+    format_english_linked_artifact_kind, format_english_linked_product_kind, format_english_product_kind,
 };
 use super::interface::{
     format_english_interface_limit, format_english_interface_section, format_english_interface_semantic_problem,
@@ -80,9 +79,6 @@ pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
         DiagnosticArgValue::EmissionFailure(failure) => format_english_emission_failure(failure),
         DiagnosticArgValue::RetainedGenerationProblem(problem) => format_retained_generation_problem(problem),
         DiagnosticArgValue::StorageOperation(operation) => format_storage_operation(*operation),
-        DiagnosticArgValue::EmissionArtifactOperation(kind) => {
-            format_english_emission_artifact_operation(*kind).to_owned()
-        }
         DiagnosticArgValue::LinkInputKind(kind) => format_english_link_input_kind(*kind).to_owned(),
         DiagnosticArgValue::LinkedArtifactKind(kind) => format_english_linked_artifact_kind(*kind).to_owned(),
         DiagnosticArgValue::LinkedProductKind(kind) => format_english_linked_product_kind(*kind).to_owned(),

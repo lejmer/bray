@@ -862,7 +862,6 @@ define_diagnostic_categories! {
     /// Emission request selects a product outside the loaded compilation.
     EmissionProductMismatch,
     /// An I/O operation failed while staging one exact emission artifact.
-    EmissionArtifactIoFailed,
     /// The selected code generation backend does not list the target.
     CodegenUnsupportedTarget,
     /// The selected code generation backend was built without the target.
@@ -1374,7 +1373,6 @@ impl DiagnosticKind {
             Self::EmissionFailed => 9014,
             Self::EmissionTargetMismatch => 9016,
             Self::EmissionProductMismatch => 9017,
-            Self::EmissionArtifactIoFailed => 9018,
             Self::CodegenUnsupportedTarget => 9051,
             Self::CodegenUnbuiltTarget => 9064,
             Self::CodegenTargetMachineUnavailable => 9063,
@@ -1863,7 +1861,6 @@ impl DiagnosticKind {
             Self::EmissionFailed => "emission_failed",
             Self::EmissionTargetMismatch => "emission_target_mismatch",
             Self::EmissionProductMismatch => "emission_product_mismatch",
-            Self::EmissionArtifactIoFailed => "emission_artifact_io_failed",
             Self::CodegenUnsupportedTarget => "codegen_unsupported_target",
             Self::CodegenUnbuiltTarget => "codegen_unbuilt_target",
             Self::CodegenTargetMachineUnavailable => "codegen_target_machine_unavailable",

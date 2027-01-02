@@ -11,7 +11,6 @@ use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 use tempfile::{Builder, TempDir};
 
 use super::archive::object_archive;
-use crate::artifact::content::validate_staged_content;
 use crate::{
     ArtifactContribution, ArtifactId, ArtifactKind, ArtifactProducer, EmissionPlan, OutputSink, PlannedArtifact,
     PlannedArtifactDestination,
@@ -45,15 +44,10 @@ impl LinkStaging {
         let operation = managed_operation(plan, cancellation)?;
         let contributions = contributions_by_id(contributions)?;
 
-        let transaction_owner = plan.artifacts().first().ok_or(LinkStagingError::MissingArtifacts)?;
-
         let transaction = Builder::new()
             .prefix(LINK_TRANSACTION_PREFIX)
             .tempdir_in(operation.directory())
-            .map_err(|error| LinkStagingError::Create {
-                artifact: transaction_owner.id().clone(),
-                kind: error.kind(),
-            })?;
+            .map_err(|error| storage_failure(operation.directory(), crate::StorageOperation::Create, error))?;
 
         let mut inputs = Vec::new();
 
@@ -68,7 +62,12 @@ impl LinkStaging {
 
             validate_contribution(planned, contribution)?;
 
-            let path = stage_input(contribution, transaction.path(), cancellation)?;
+            let path = write_input(
+                transaction.path(),
+                &transaction_input_name(contribution.id()),
+                contribution.content().bytes(),
+                cancellation,
+            )?;
 
             // The typed staging record outlives this borrow from the immutable plan.
             let staged = StagedArtifact::try_new(planned.id().clone(), path.to_path_buf())
@@ -139,7 +138,7 @@ impl LinkStaging {
             .file_name(&format!("{}-{ordinal}", Self::IMPORTED_UNIT))
             .expect("generated imported unit name must be valid");
 
-        self.write_native_input(&name, bytes, cancellation)
+        write_input(self._transaction.path(), &name, bytes, cancellation)
     }
 
     /// Start of the file stem of a dependency's unit that is staged on its own.
@@ -171,40 +170,7 @@ impl LinkStaging {
             .file_name(name)
             .expect("generated object archive name must be valid");
 
-        self.write_native_input(&name, &object_archive(&objects), cancellation)
-    }
-
-    fn write_native_input(
-        &self,
-        name: &str,
-        contents: &[u8],
-        cancellation: &dyn Cancellation,
-    ) -> Result<PathBuf, LinkStagingError> {
-        let path = self._transaction.path().join(name);
-
-        let mut file = OpenOptions::new().write(true).create_new(true).open(&path).map_err(|error| {
-            LinkStagingError::Storage(Box::new(crate::StorageError::io(&path, crate::StorageOperation::Create, error)))
-        })?;
-
-        for chunk in contents.chunks(64 * 1024) {
-            if cancellation.is_cancelled() {
-                return Err(LinkStagingError::Cancelled);
-            }
-
-            file.write_all(chunk).map_err(|error| {
-                LinkStagingError::Storage(Box::new(crate::StorageError::io(
-                    &path,
-                    crate::StorageOperation::Write,
-                    error,
-                )))
-            })?;
-        }
-
-        file.flush().map_err(|error| {
-            LinkStagingError::Storage(Box::new(crate::StorageError::io(&path, crate::StorageOperation::Flush, error)))
-        })?;
-
-        Ok(path)
+        write_input(self._transaction.path(), &name, &object_archive(&objects), cancellation)
     }
 
     /// Returns completed staged inputs in deterministic plan order.
@@ -247,23 +213,6 @@ pub enum LinkStagingError {
     UnsupportedOutput(ArtifactId),
     /// A private staging path could not be represented by the typed link contract.
     InvalidStagingPath(ArtifactId),
-    /// The emission plan contains no artifact that can own a private link transaction.
-    MissingArtifacts,
-    /// Private staging storage could not be created.
-    Create {
-        artifact: ArtifactId,
-        kind: io::ErrorKind,
-    },
-    /// Private staging content could not be written.
-    Write {
-        artifact: ArtifactId,
-        kind: io::ErrorKind,
-    },
-    /// Private staging content could not be flushed.
-    Flush {
-        artifact: ArtifactId,
-        kind: io::ErrorKind,
-    },
 }
 
 fn contributions_by_id(
@@ -294,62 +243,38 @@ fn validate_contribution(
     Ok(())
 }
 
-fn stage_input(
-    contribution: &ArtifactContribution,
+/// Writes one complete input of the linker into a link transaction.
+fn write_input(
     transaction: &Path,
+    name: &str,
+    contents: &[u8],
     cancellation: &dyn Cancellation,
 ) -> Result<PathBuf, LinkStagingError> {
-    if cancellation.is_cancelled() {
-        return Err(LinkStagingError::Cancelled);
-    }
+    let path = transaction.join(name);
 
-    let artifact = contribution.id().clone();
-
-    let path = transaction.join(transaction_input_name(&artifact));
-
-    let mut staging = OpenOptions::new()
+    let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&path)
-        .map_err(|error| LinkStagingError::Create { artifact: artifact.clone(), kind: error.kind() })?;
+        .map_err(|error| storage_failure(&path, crate::StorageOperation::Create, error))?;
 
-    if cancellation.is_cancelled() {
-        return Err(LinkStagingError::Cancelled);
-    }
-
-    let mut reader = contribution.content().bytes();
-
-    crate::artifact::content::copy_reader(&mut reader, &mut staging, cancellation).map_err(|error| {
-        use crate::artifact::content::ContentCopyError;
-
-        match error {
-            ContentCopyError::Cancelled => LinkStagingError::Cancelled,
-            ContentCopyError::Read(kind) => panic!("reading contribution {artifact:?} from memory failed: {kind:?}"),
-            ContentCopyError::Write(kind) => LinkStagingError::Write { artifact: artifact.clone(), kind },
+    for chunk in contents.chunks(64 * 1024) {
+        if cancellation.is_cancelled() {
+            return Err(LinkStagingError::Cancelled);
         }
-    })?;
 
-    if cancellation.is_cancelled() {
-        return Err(LinkStagingError::Cancelled);
+        file.write_all(chunk)
+            .map_err(|error| storage_failure(&path, crate::StorageOperation::Write, error))?;
     }
 
-    staging
-        .flush()
-        .map_err(|error| LinkStagingError::Flush { artifact, kind: error.kind() })?;
-
-    validate_staged_content(&path, contribution.content().byte_len(), contribution.digest(), cancellation).map_err(
-        |error| {
-            let error = crate::StorageError::content(&path, error);
-
-            if matches!(error.kind(), crate::StorageErrorKind::Cancelled) {
-                LinkStagingError::Cancelled
-            } else {
-                LinkStagingError::Storage(Box::new(error))
-            }
-        },
-    )?;
+    file.flush()
+        .map_err(|error| storage_failure(&path, crate::StorageOperation::Flush, error))?;
 
     Ok(path)
+}
+
+fn storage_failure(path: &Path, operation: crate::StorageOperation, error: io::Error) -> LinkStagingError {
+    LinkStagingError::Storage(Box::new(crate::StorageError::io(path, operation, error)))
 }
 
 fn reserve_output(
@@ -379,13 +304,8 @@ fn reserve_output(
         planned.id().ordinal(),
     ));
 
-    std::fs::create_dir(&directory).map_err(|error| {
-        LinkStagingError::Storage(Box::new(crate::StorageError::io(
-            &directory,
-            crate::StorageOperation::Create,
-            error,
-        )))
-    })?;
+    std::fs::create_dir(&directory)
+        .map_err(|error| storage_failure(&directory, crate::StorageOperation::Create, error))?;
 
     Ok(directory.join(suffix))
 }
@@ -548,8 +468,8 @@ mod tests {
     use std::sync::Mutex;
 
     use bray_codegen::{
-        ArtifactContent, ArtifactDigest, ArtifactDigestAlgorithm, AssemblySyntaxKind, BackendSerializationOptions,
-        DebugInformationMode, DebugInformationOutputMode, LinkableArtifactKind,
+        ArtifactContent, AssemblySyntaxKind, BackendSerializationOptions, DebugInformationMode,
+        DebugInformationOutputMode, LinkableArtifactKind,
     };
 
     use super::{LinkStaging, linked_kind};
@@ -763,35 +683,36 @@ mod tests {
     }
 
     #[test]
-    fn staged_content_preserves_the_exact_digest_failure() {
+    fn a_failed_write_keeps_its_path_and_cause() {
         let directory = bray_testing::temporary_directory();
-
         let plan = linked_plan(directory.path().to_owned());
 
-        let planned = plan
-            .staged_artifacts()
-            .next()
-            .unwrap_or_else(|| panic!("linked test plan must stage one input"));
+        let staging = LinkStaging::prepare(&plan, [staged_contribution(&plan, b"object bytes")], &never_cancelled)
+            .unwrap_or_else(|error| panic!("link staging must complete: {error:?}"));
 
-        let content = ArtifactContent::try_new(b"object bytes".as_slice())
-            .unwrap_or_else(|error| panic!("test contribution must be valid: {error:?}"));
+        let input = staging.inputs()[0].path();
 
-        let digest = ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, [0_u8; 32])
-            .unwrap_or_else(|| panic!("test digest must be valid"));
+        let name = input
+            .file_name()
+            .and_then(std::ffi::OsStr::to_str)
+            .expect("a staged input has a textual name");
 
-        let contribution =
-            ArtifactContribution::new(planned.id().clone(), planned.producer().clone(), content, Some(digest.clone()));
-
-        let error = LinkStaging::prepare(&plan, [contribution], &never_cancelled)
-            .expect_err("invalid staged contribution must fail storage validation");
+        // Every input of a transaction has a name of its own, so an existing file is a failure.
+        let error = super::write_input(staging.directory(), name, b"other bytes", &never_cancelled)
+            .expect_err("a second input with the same name must fail");
 
         let super::LinkStagingError::Storage(error) = error else {
-            panic!("invalid staged bytes must preserve a managed-storage failure");
+            panic!("a failed write must be a storage failure: {error:?}");
         };
+
+        assert_eq!(error.path(), input);
 
         assert!(matches!(
             error.kind(),
-            crate::StorageErrorKind::ArtifactDigest { expected, .. } if expected == &digest
+            crate::StorageErrorKind::Io {
+                operation: crate::StorageOperation::Create,
+                cause: std::io::ErrorKind::AlreadyExists,
+            }
         ));
     }
 

@@ -1,7 +1,7 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionArtifactOperation, DiagnosticEmissionFailure,
-    DiagnosticEmissionLinkPlanFailure, DiagnosticEmissionStagingFailure, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticLinkInputKind, DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionFailure, DiagnosticEmissionLinkPlanFailure,
+    DiagnosticEmissionStagingFailure, DiagnosticKind, DiagnosticLinkInputKind, DiagnosticLinkedArtifactKind,
+    DiagnosticLinkedProductKind, SeverityKind,
 };
 use bray_emitter::{LinkPlanConstructionError, LinkStagingError};
 use bray_linker::{
@@ -11,7 +11,7 @@ use bray_linker::{
 use bray_symbols::ProductIdentity;
 use bray_target::TargetIdentity;
 
-use super::common::{diagnostic_artifact, emission_artifact_diagnostic, emission_failure_diagnostics};
+use super::common::{diagnostic_artifact, emission_failure_diagnostics};
 
 fn link_plan_failure(failure: DiagnosticEmissionLinkPlanFailure) -> DiagnosticEmissionFailure {
     DiagnosticEmissionFailure::LinkPlan(failure)
@@ -202,50 +202,8 @@ pub(super) fn staging_failure_diagnostics(
         LinkStagingError::InvalidStagingPath(artifact) => {
             DiagnosticEmissionStagingFailure::InvalidPath(diagnostic_artifact(artifact))
         }
-        LinkStagingError::MissingArtifacts => DiagnosticEmissionStagingFailure::MissingArtifacts,
-        LinkStagingError::Create { artifact, kind } => {
-            return staging_io_failure_diagnostics(
-                artifact,
-                *kind,
-                DiagnosticEmissionArtifactOperation::CreateStagingStorage,
-                product,
-                target,
-            );
-        }
-        LinkStagingError::Write { artifact, kind } => {
-            return staging_io_failure_diagnostics(
-                artifact,
-                *kind,
-                DiagnosticEmissionArtifactOperation::WriteStagingStorage,
-                product,
-                target,
-            );
-        }
-        LinkStagingError::Flush { artifact, kind } => {
-            return staging_io_failure_diagnostics(
-                artifact,
-                *kind,
-                DiagnosticEmissionArtifactOperation::FlushStagingStorage,
-                product,
-                target,
-            );
-        }
         LinkStagingError::Cancelled => return DiagnosticBag::new(),
     };
 
     emission_failure_diagnostics(DiagnosticEmissionFailure::Staging(failure), product, target)
-}
-
-fn staging_io_failure_diagnostics(
-    artifact: &bray_emitter::ArtifactId,
-    kind: std::io::ErrorKind,
-    operation: DiagnosticEmissionArtifactOperation,
-    product: &ProductIdentity,
-    target: &TargetIdentity,
-) -> DiagnosticBag {
-    DiagnosticBag::single(
-        emission_artifact_diagnostic(DiagnosticKind::EmissionArtifactIoFailed, artifact, product, target)
-            .with_arg(DiagnosticArg::emission_artifact_operation(operation))
-            .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind))),
-    )
 }

@@ -393,7 +393,6 @@ pub(super) fn staging_failure_context(
         | Failure::UnexpectedContribution(artifact)
         | Failure::UnsupportedOutput(artifact)
         | Failure::InvalidPath(artifact) => vec![artifact_field("artifact", *artifact)],
-        Failure::MissingArtifacts => Vec::new(),
     }
 }
 

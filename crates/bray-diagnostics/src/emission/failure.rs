@@ -140,7 +140,6 @@ pub enum DiagnosticEmissionCodegenFailure {
 /// Exact staging contract that failed before linking.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticEmissionStagingFailure {
-    MissingArtifacts,
     DuplicateContribution(DiagnosticEmissionArtifact),
     MissingContribution(DiagnosticEmissionArtifact),
     InvalidContribution(DiagnosticEmissionArtifact),
@@ -519,7 +518,6 @@ impl DiagnosticEmissionCodegenFailure {
 impl DiagnosticEmissionStagingFailure {
     pub const fn as_str(&self) -> &'static str {
         match self {
-            Self::MissingArtifacts => "missing_artifacts",
             Self::DuplicateContribution(_) => "duplicate_contribution",
             Self::MissingContribution(_) => "missing_contribution",
             Self::InvalidContribution(_) => "invalid_contribution",

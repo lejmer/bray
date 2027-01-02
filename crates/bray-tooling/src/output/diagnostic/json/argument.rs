@@ -58,7 +58,6 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     TargetValue(DiagnosticTargetValueJson),
     NativeProductFailureKind(DiagnosticNativeProductFailureJson),
     EmissionFailure(DiagnosticEmissionFailureJson),
-    EmissionArtifactOperation(&'static str),
     StorageOperation(&'static str),
     RetainedGenerationProblem {
         problem: &'static str,
@@ -207,7 +206,6 @@ impl DiagnosticArgValueJson {
             }
             DiagnosticArgValue::RetainedGenerationProblem(problem) => retained_generation_problem_json(problem),
             DiagnosticArgValue::StorageOperation(operation) => Self::StorageOperation(operation.as_str()),
-            DiagnosticArgValue::EmissionArtifactOperation(kind) => Self::EmissionArtifactOperation((*kind).as_str()),
             DiagnosticArgValue::LinkInputKind(kind) => Self::LinkInputKind((*kind).as_str()),
             DiagnosticArgValue::LinkedArtifactKind(kind) => Self::LinkedArtifactKind((*kind).as_str()),
             DiagnosticArgValue::LinkedProductKind(kind) => Self::LinkedProductKind((*kind).as_str()),

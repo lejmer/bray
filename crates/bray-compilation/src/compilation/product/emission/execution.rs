@@ -557,28 +557,19 @@ fn product_query_error(error: FactQueryError) -> ProductEmissionErrorKind {
 
 #[cfg(test)]
 mod tests {
-    use bray_codegen::CodegenPartitionPolicy;
-    use bray_codegen::test_support::codegen_partition_compatibility;
-    use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
     use bray_emitter::{
-        ArtifactKind, ArtifactRequirement, BackendEmissionPolicy, EmissionBackend, EmissionPlanner, EmissionRequest,
-        EmissionStatus, LinkStagingError, ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
+        ArtifactKind, ArtifactRequirement, EmissionRequest, EmissionStatus, ReplacementPolicy, RequestedArtifact,
+        RequestedArtifactDestination,
     };
-    use bray_ir::{MirUnit, MirUnitId};
-    use bray_lowering::{ExecutableHostLoweringInput, lower_executable_host};
     use bray_package_interface::{
         InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageInterfaceIdentity,
     };
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
-    use bray_target::test_support::test_target_profile;
     use bray_target::{TargetOutputDescription, TargetOutputKind, TargetOutputName};
-    use bray_testing::{
-        TemporaryFile, assert_goal_state_diagnostic_kind, test_bound_unit, test_executable_host_contract_for,
-        test_mir_target,
-    };
+    use bray_testing::{TemporaryFile, test_executable_host_contract_for};
 
-    use super::{ProductEmissionError, ProductEmissionErrorKind, ProductEmissionInputs};
+    use super::{ProductEmissionErrorKind, ProductEmissionInputs};
     use crate::test_support::{compilation_with_product, package_version};
     use crate::{
         CancellationToken, Compilation, CompilationOptions, CompilationRequest, PackageInterfaceExportRequest,
@@ -703,70 +694,6 @@ mod tests {
         assert_eq!(compilation.validate_product_request(&request, &outputs), Ok(()));
     }
 
-    #[test]
-    fn staging_io_failures_preserve_artifact_operation_and_io_cause() {
-        let product = ProductIdentity::try_new(package_identity(), "application")
-            .unwrap_or_else(|| panic!("test product identity must be valid"));
-
-        let host = test_executable_host_contract_for(product.clone(), test_mir_target().identity().clone());
-
-        let host_mir = executable_host_mir(host.clone());
-
-        let unit = bray_codegen::CodegenUnit::try_new(
-            CodegenPartitionPolicy::NATIVE_BALANCED,
-            codegen_partition_compatibility(),
-            [host_mir],
-            bray_testing::test_mir_content_identity,
-        )
-        .unwrap_or_else(|error| panic!("test codegen unit must be valid: {error:?}"));
-
-        let plan = async_plan(product.clone(), host, &unit);
-
-        let artifact = plan
-            .staged_artifacts()
-            .next()
-            .map(|planned| planned.id().clone())
-            .unwrap_or_else(|| panic!("linked test plan must stage one backend artifact"));
-
-        let target = plan.request().target();
-
-        let create = ProductEmissionError::new(
-            ProductEmissionErrorKind::Staging(LinkStagingError::Create {
-                artifact: artifact.clone(),
-                kind: std::io::ErrorKind::PermissionDenied,
-            }),
-            DiagnosticBag::new(),
-            &product,
-            target,
-        );
-
-        assert_goal_state_diagnostic_kind(create.diagnostics(), DiagnosticKind::EmissionArtifactIoFailed);
-
-        let write = ProductEmissionError::new(
-            ProductEmissionErrorKind::Staging(LinkStagingError::Write {
-                artifact: artifact.clone(),
-                kind: std::io::ErrorKind::WriteZero,
-            }),
-            DiagnosticBag::new(),
-            &product,
-            target,
-        );
-
-        assert_goal_state_diagnostic_kind(write.diagnostics(), DiagnosticKind::EmissionArtifactIoFailed);
-
-        let flush = ProductEmissionError::new(
-            ProductEmissionErrorKind::Staging(LinkStagingError::Flush {
-                artifact,
-                kind: std::io::ErrorKind::BrokenPipe,
-            }),
-            DiagnosticBag::new(),
-            &product,
-            target,
-        );
-
-        assert_goal_state_diagnostic_kind(flush.diagnostics(), DiagnosticKind::EmissionArtifactIoFailed);
-    }
-
     fn compilation(source: &str, workers: WorkerBudget) -> Compilation {
         let package = package_identity();
 
@@ -821,68 +748,5 @@ mod tests {
 
     fn package_identity() -> PackageIdentity {
         PackageIdentity::try_new("example.package").unwrap_or_else(|| panic!("test package identity must be valid"))
-    }
-
-    fn executable_host_mir(host: bray_runtime_interface::ExecutableHostContract) -> MirUnit {
-        let root = test_bound_unit(8).key().clone();
-
-        lower_executable_host(ExecutableHostLoweringInput::new(
-            MirUnitId::new(90),
-            [root],
-            host,
-            test_mir_target(),
-        ))
-        .unwrap_or_else(|error| panic!("test executable host must lower: {error:?}"))
-    }
-
-    fn async_plan(
-        product: ProductIdentity,
-        host: bray_runtime_interface::ExecutableHostContract,
-        unit: &bray_codegen::CodegenUnit,
-    ) -> bray_emitter::EmissionPlan {
-        let backend = EmissionBackend::new(
-            test_backend_identity(),
-            test_backend_capabilities(),
-            [unit.key().clone()],
-            BackendEmissionPolicy::new(
-                bray_codegen::DebugInformationMode::None,
-                bray_codegen::DebugInformationOutputMode::Omit,
-                Some(bray_codegen::LinkableArtifactKind::RelocatableObject),
-                bray_codegen::BackendSerializationOptions::new(bray_codegen::AssemblySyntaxKind::TargetDefault),
-            ),
-        );
-
-        let name = TargetOutputName::try_new(TargetOutputKind::Executable, "", "")
-            .unwrap_or_else(|error| panic!("test executable name must be valid: {error:?}"));
-
-        let target = TargetOutputDescription::try_new(test_target_profile(), [name])
-            .unwrap_or_else(|error| panic!("test target outputs must be valid: {error:?}"));
-
-        let request = EmissionRequest::try_new(
-            product,
-            ProductKind::Executable,
-            Some(host),
-            test_mir_target().identity().clone(),
-            RequestedArtifactDestination::FilesystemDirectory("application".into()),
-            [RequestedArtifact::new(
-                ArtifactKind::Executable,
-                ArtifactRequirement::Required,
-            )],
-            ReplacementPolicy::RequireAbsent,
-        )
-        .unwrap_or_else(|error| panic!("test emission request must be valid: {error:?}"));
-
-        EmissionPlanner::new(target, Some(backend), None)
-            .plan(request)
-            .unwrap_or_else(|error| panic!("test emission plan must be valid: {error:?}"))
-    }
-
-    fn test_backend_identity() -> bray_codegen::BackendIdentity {
-        bray_codegen::BackendIdentity::try_new("test", "bray-1", "toolchain-1")
-            .unwrap_or_else(|| panic!("test backend identity must be valid"))
-    }
-
-    fn test_backend_capabilities() -> bray_codegen::BackendCapabilities {
-        bray_codegen::test_support::codegen_backend_capabilities()
     }
 }

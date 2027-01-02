@@ -4,12 +4,12 @@ use std::sync::Arc;
 use bray_base::StableDigestHasher;
 use bray_diagnostics::{DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm};
 
-/// Immutable bytes of one artifact with their length and identity.
+/// Immutable bytes of one artifact with their length and digest.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ArtifactContent {
     bytes: Arc<[u8]>,
     byte_len: u64,
-    content_identity: [u8; 32],
+    digest: ArtifactDigest,
 }
 
 impl ArtifactContent {
@@ -21,16 +21,17 @@ impl ArtifactContent {
             return Err(ArtifactContentBuildError::LengthExceeded);
         };
 
-        Ok(Self {
-            content_identity: content_identity(&bytes),
-            bytes,
-            byte_len,
-        })
+        Ok(Self { digest: blake3_digest(&bytes), bytes, byte_len })
     }
 
     /// Returns the exact artifact byte length.
     pub const fn byte_len(&self) -> u64 {
         self.byte_len
+    }
+
+    /// Returns the BLAKE3 digest of the bytes.
+    pub const fn digest(&self) -> &ArtifactDigest {
+        &self.digest
     }
 
     /// Returns the complete immutable bytes.
@@ -47,16 +48,19 @@ impl ArtifactContent {
 impl Hash for ArtifactContent {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.byte_len.hash(state);
-        self.content_identity.hash(state);
+        self.digest.hash(state);
     }
 }
 
-fn content_identity(bytes: &[u8]) -> [u8; 32] {
+fn blake3_digest(bytes: &[u8]) -> ArtifactDigest {
     let mut hasher = StableDigestHasher::new();
 
     hasher.write(bytes);
 
-    hasher.finalize()
+    ArtifactDigest {
+        algorithm: ArtifactDigestAlgorithm::Blake3,
+        bytes: hasher.finalize(),
+    }
 }
 
 /// A contract violation that prevents immutable artifact content construction.

@@ -122,21 +122,6 @@ const EMISSION_PRODUCT_MISMATCH: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" because this compilation loaded package "),
     MessageTemplatePart::Arg(DiagnosticArgName::ExpectedPackageIdentity),
 ];
-const EMISSION_ARTIFACT_IO_FAILED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("could not "),
-    MessageTemplatePart::Arg(DiagnosticArgName::EmissionArtifactOperation),
-    MessageTemplatePart::Text(" for "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ArtifactKind),
-    MessageTemplatePart::Text(" artifact "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ArtifactOrdinal),
-    MessageTemplatePart::Text(" of product "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ActualProductIdentity),
-    MessageTemplatePart::Text(" for target "),
-    MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
-    MessageTemplatePart::Text(": "),
-    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
-];
-
 const LINKER_UNSUPPORTED_TARGET: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("selected linker does not support target "),
     MessageTemplatePart::Arg(DiagnosticArgName::LinkRequirement),
@@ -3800,7 +3785,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::EmissionFailed => MessageTemplate::new(EMISSION_FAILED),
         DiagnosticKind::EmissionTargetMismatch => MessageTemplate::new(EMISSION_TARGET_MISMATCH),
         DiagnosticKind::EmissionProductMismatch => MessageTemplate::new(EMISSION_PRODUCT_MISMATCH),
-        DiagnosticKind::EmissionArtifactIoFailed => MessageTemplate::new(EMISSION_ARTIFACT_IO_FAILED),
         DiagnosticKind::CodegenUnsupportedTarget => MessageTemplate::new(CODEGEN_UNSUPPORTED_TARGET),
         DiagnosticKind::CodegenUnbuiltTarget => MessageTemplate::new(CODEGEN_UNBUILT_TARGET),
         DiagnosticKind::CodegenTargetMachineUnavailable => MessageTemplate::new(CODEGEN_TARGET_MACHINE_UNAVAILABLE),

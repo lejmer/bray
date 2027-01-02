@@ -6,13 +6,12 @@ use bray_syntax::SyntaxKind;
 use super::{
     DiagnosticAlignmentKind, DiagnosticArtifactDigest, DiagnosticArtifactKind, DiagnosticArtifactRequirement,
     DiagnosticAssemblySyntaxKind, DiagnosticCallableAbi, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode,
-    DiagnosticDocumentParseKind, DiagnosticEmissionArtifactOperation, DiagnosticExternalToolFailureKind,
-    DiagnosticExternalToolOperation, DiagnosticIoErrorKind, DiagnosticLinkInputKind,
-    DiagnosticLinkOptimizationReportProblem, DiagnosticLinkRequirement, DiagnosticLinkedArtifactKind,
-    DiagnosticLinkedProductKind, DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticNativeProductFailureKind,
-    DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
-    DiagnosticSelectionKind, DiagnosticStandardLibraryManifestProblem, DiagnosticTargetRepresentation, DiagnosticType,
-    DiagnosticVisibility,
+    DiagnosticDocumentParseKind, DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation,
+    DiagnosticIoErrorKind, DiagnosticLinkInputKind, DiagnosticLinkOptimizationReportProblem, DiagnosticLinkRequirement,
+    DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind, DiagnosticModuleTrust, DiagnosticNameKind,
+    DiagnosticNativeProductFailureKind, DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion,
+    DiagnosticRuntimeArtifactProblem, DiagnosticSelectionKind, DiagnosticStandardLibraryManifestProblem,
+    DiagnosticTargetRepresentation, DiagnosticType, DiagnosticVisibility,
 };
 use super::{DiagnosticForeignText, DiagnosticName, DiagnosticSnippet};
 use crate::{DiagnosticInterfaceLimit, DiagnosticInterfaceSection};
@@ -132,7 +131,6 @@ pub enum DiagnosticArgName {
     /// Exact terminal phase of an unsuccessful emission operation.
     EmissionFailure,
     /// Exact artifact operation that failed during emission.
-    EmissionArtifactOperation,
     /// Operation attempted on managed build state.
     StorageOperation,
     /// Exact retained-generation validation failure.
@@ -376,7 +374,6 @@ impl DiagnosticArgName {
             Self::ActualTargetTriple => "actual_target_triple",
             Self::NativeProductFailureKind => "native_product_failure_kind",
             Self::EmissionFailure => "emission_failure",
-            Self::EmissionArtifactOperation => "emission_artifact_operation",
             Self::StorageOperation => "storage_operation",
             Self::RetainedGenerationProblem => "retained_generation_problem",
             Self::LinkInputOrdinal => "link_input_ordinal",
@@ -560,7 +557,6 @@ pub enum DiagnosticArgValue {
     /// Exact terminal phase of an unsuccessful emission operation.
     EmissionFailure(crate::DiagnosticEmissionFailure),
     /// Exact artifact operation that failed during emission.
-    EmissionArtifactOperation(DiagnosticEmissionArtifactOperation),
     /// Operation attempted on managed build state.
     StorageOperation(crate::DiagnosticStorageOperation),
     /// Exact retained-generation validation failure.
